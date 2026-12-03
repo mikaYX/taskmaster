@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.3] - 2026-12-03
+
+Third beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`).
+
+**Database migration:** the migrations are folded again into one file, `20261203181601_baseline`. Compared with 1.2.3-beta.2 it adds the tables `task_escalations` and `task_templates`. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
+
+**New dependency:** `sharp`, a native image library, prepares the photos of the audit file.
+
+### Added
+
+- **Task template library.** Managers and super admins save a task as a template and deploy it to several sites at once, from Task definitions → Templates. Its author or a super admin can edit it.
+- **Audit file export.** In Analytics → Reports, managers (for their sites) and super admins download one PDF for a site and a period: occurrences, checklists, photos (JPEG, PNG and WebP), corrective actions, skipped or moved occurrences and, for super admins, the audit log. The file follows the language of the app (French or English).
+- **Alert escalation.** On a task, choose a delay after the deadline and who to alert (people, groups, e-mail addresses, team channels) when a missed occurrence is still missed, or a failed one has no closed corrective action. One escalation per occurrence; deadlines that passed before activation are not concerned.
+
+### Fixed
+
+- **Missed-task alerts:** a delivery failure on one occurrence no longer stops the audit run for the following ones.
+- **Editing a task** with a custom recurrence no longer shows it as daily, weekly or monthly, nor converts it on save.
+- **Editing a task** no longer resets its priority and custom time window: the form now receives the saved values.
+
 ## [1.2.3-beta.2] - 2026-12-03
 
 Second beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.1.
