@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.2] - 2026-12-03
+
+Second beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.1.
+
+### Changed
+
+- **Task validation.** Checklist steps are labelled **Required** or **Optional** instead of an asterisk. Optional steps are folded under "Optional steps (N)"; each person's choice to open them is remembered in their browser. The title and buttons stay in place while the steps scroll.
+- **Scrollbars** are thinner and follow the light or dark theme across the application.
+
+### Security
+
+- Updated dependencies so that `npm audit` reports no known vulnerability (including `cross-spawn`, `react-router`, `minimatch`, `glob`, `terser` and `i18next`, now 26).
+- Removed the outdated `backend/package-lock.json` and `frontend/package-lock.json`; the root lockfile is the only one, and the Docker image no longer ships the old copy.
+- The release pipeline now scans the Docker image and does not push it to Docker Hub if it has a fixable HIGH or CRITICAL vulnerability.
+
 ## [1.2.3-beta.1] - 2026-11-19
 
 First beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`).
