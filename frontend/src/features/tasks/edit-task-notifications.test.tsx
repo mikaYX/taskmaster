@@ -8,6 +8,7 @@ import i18n from '@/lib/i18n';
 import { EditTaskPage } from './edit-task-page';
 
 const mutateAsync = vi.fn();
+const saveEscalation = vi.fn();
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 // Stable references, like react-query: a new object per render would re-run the form reset forever.
 const fixtures = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const fixtures = vi.hoisted(() => ({
     },
     taskResult: null as unknown,
     notifications: { data: [] as unknown[] },
+    escalation: { data: { enabled: false, delayHours: 24, emailUserIds: [] as number[], emailGroupIds: [] as number[], emailCustom: [] as string[], channelIds: [] as number[] } },
     channels: { data: [{ id: 1, name: 'SMTP', type: 'EMAIL', enabled: true }], isLoading: false },
     updateTask: { mutateAsync: vi.fn(), isPending: false },
     settings: { getSettingAsBool: () => false },
@@ -34,6 +36,10 @@ vi.mock('@/hooks/use-notifications', () => ({
     useTaskNotifications: () => fixtures.notifications,
     useSaveTaskNotifications: () => ({ mutateAsync, isPending: false }),
     useChannels: () => fixtures.channels,
+}));
+vi.mock('@/hooks/use-escalation', () => ({
+    useTaskEscalation: () => fixtures.escalation,
+    useSaveTaskEscalation: () => ({ mutateAsync: saveEscalation, isPending: false }),
 }));
 vi.mock('@/features/settings/hooks/use-settings', () => ({
     useSettings: () => fixtures.settings,
@@ -65,7 +71,7 @@ describe('EditTaskPage - notifications tab', () => {
         );
 
         await user.click(screen.getByRole('tab', { name: /Notifications/ }));
-        await user.click(await screen.findByRole('switch'));
+        await user.click((await screen.findAllByRole('switch'))[0]);
         await user.click(screen.getByRole('checkbox', { name: /Rappel/ }));
         expect(screen.getByTestId('reminder-offset')).toBeInTheDocument();
 
@@ -88,7 +94,7 @@ describe('EditTaskPage - notifications tab', () => {
         );
 
         await user.click(screen.getByRole('tab', { name: /Notifications/ }));
-        await user.click(await screen.findByRole('switch'));
+        await user.click((await screen.findAllByRole('switch'))[0]);
         await user.click(screen.getByRole('checkbox', { name: /Rappel/ }));
 
         await user.click(screen.getAllByRole('button', { name: /Enregistrer les modifications/ })[0]);
@@ -100,5 +106,25 @@ describe('EditTaskPage - notifications tab', () => {
         const dto = fixtures.updateTask.mutateAsync.mock.calls[0][0].dto;
         expect(dto).not.toHaveProperty('startDate', expect.any(String));
         expect(dto.name).toBe('test');
+    });
+
+    it('saves an escalation with its recipient', async () => {
+        const user = userEvent.setup();
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <MemoryRouter initialEntries={['/task-definitions/1/edit']}>
+                    <Routes><Route path="/task-definitions/:id/edit" element={<EditTaskPage />} /></Routes>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+
+        await user.click(screen.getByRole('tab', { name: /Notifications/ }));
+        await user.click(await screen.findByRole('switch', { name: 'Escalade' }));
+        await user.type(document.getElementById('escalation-emails')!, 'chef@example.com');
+        await user.tab();
+        await user.click(screen.getByRole('button', { name: /Enregistrer les notifications/ }));
+
+        await waitFor(() => expect(saveEscalation).toHaveBeenCalled());
+        expect(saveEscalation.mock.calls[0][0].escalation).toMatchObject({ enabled: true, delayHours: 24, emailCustom: ['chef@example.com'] });
     });
 });

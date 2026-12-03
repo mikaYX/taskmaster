@@ -1,0 +1,112 @@
+export type AuditFileLang = 'fr' | 'en';
+
+const fr = {
+  locale: 'fr-FR',
+  fileName: 'dossier_audit',
+  title: "Dossier d'audit",
+  period: 'Période du {start} au {end}',
+  generated: 'Généré le {date} par {name}',
+  timeZone: 'Heures exprimées dans le fuseau {zone}',
+  summary: 'Synthèse',
+  statusSuccess: 'Réalisée',
+  statusFailed: 'En échec',
+  statusMissing: 'Non réalisée',
+  statusRunning: 'En cours',
+  count: '{label} : {value}',
+  actionCount: 'Actions correctives',
+  recordedOnly:
+    'Seules les occurrences enregistrées figurent dans ce dossier : une occurrence à venir ou encore ouverte sans saisie n’y apparaît pas.',
+  occurrences: 'Occurrences, checklists et photos',
+  noOccurrence: 'Aucune occurrence sur cette période.',
+  deletedTask: '{name} (tâche supprimée)',
+  recordedAt: 'enregistrée le {date}',
+  comment: 'Commentaire : {text}',
+  done: 'Effectué',
+  notDone: 'Non effectué',
+  photo: '{label} : photo {id}',
+  photoFormat: 'format non pris en charge dans le PDF',
+  photoLimit: 'limite de photos du document atteinte',
+  photoMissing: 'fichier introuvable sur le serveur',
+  photoUnreadable: 'image illisible',
+  actions: 'Actions correctives',
+  noAction: 'Aucune action corrective sur cette période.',
+  closed: 'Clôturée',
+  closedAt: 'Clôturée le {date}',
+  open: 'Ouverte',
+  assignedTo: 'assignée à {name}',
+  due: 'échéance {date}',
+  resolution: 'Résolution : {text}',
+  overrides: 'Occurrences annulées ou déplacées',
+  moved: 'déplacée au {date}',
+  skipped: 'annulée',
+  log: "Journal d'audit",
+  logRestricted:
+    "Le journal d'audit n'est inclus que pour un super administrateur.",
+  logRetention:
+    'Attention : le journal est conservé {days} jours. Le début de la période peut manquer.',
+  noLog: 'Aucune entrée sur cette période.',
+  system: 'Système',
+  logTruncated:
+    'Liste tronquée : réduisez la période pour obtenir toutes les entrées.',
+  page: 'Taskmaster · page {page} / {total}',
+};
+
+const en: typeof fr = {
+  locale: 'en-US',
+  fileName: 'audit_file',
+  title: 'Audit file',
+  period: 'Period from {start} to {end}',
+  generated: 'Generated on {date} by {name}',
+  timeZone: 'Times are given in the {zone} time zone',
+  summary: 'Summary',
+  statusSuccess: 'Done',
+  statusFailed: 'Failed',
+  statusMissing: 'Missed',
+  statusRunning: 'In progress',
+  count: '{label}: {value}',
+  actionCount: 'Corrective actions',
+  recordedOnly:
+    'Only recorded occurrences are listed: an upcoming occurrence, or one still open with nothing entered, does not appear.',
+  occurrences: 'Occurrences, checklists and photos',
+  noOccurrence: 'No occurrence in this period.',
+  deletedTask: '{name} (deleted task)',
+  recordedAt: 'recorded on {date}',
+  comment: 'Comment: {text}',
+  done: 'Done',
+  notDone: 'Not done',
+  photo: '{label}: photo {id}',
+  photoFormat: 'format not supported in the PDF',
+  photoLimit: 'photo limit of the document reached',
+  photoMissing: 'file not found on the server',
+  photoUnreadable: 'unreadable image',
+  actions: 'Corrective actions',
+  noAction: 'No corrective action in this period.',
+  closed: 'Closed',
+  closedAt: 'Closed on {date}',
+  open: 'Open',
+  assignedTo: 'assigned to {name}',
+  due: 'due {date}',
+  resolution: 'Resolution: {text}',
+  overrides: 'Skipped or moved occurrences',
+  moved: 'moved to {date}',
+  skipped: 'skipped',
+  log: 'Audit log',
+  logRestricted: 'The audit log is only included for a super administrator.',
+  logRetention:
+    'Warning: the log is kept for {days} days. The beginning of the period may be missing.',
+  noLog: 'No entry in this period.',
+  system: 'System',
+  logTruncated: 'List truncated: shorten the period to get every entry.',
+  page: 'Taskmaster · page {page} / {total}',
+};
+
+export const AUDIT_FILE_TEXT: Record<AuditFileLang, typeof fr> = { fr, en };
+
+export function fill(
+  text: string,
+  values: Record<string, string | number>,
+): string {
+  return text.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}

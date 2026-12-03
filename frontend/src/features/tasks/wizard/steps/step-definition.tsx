@@ -28,7 +28,8 @@ const PERIODICITIES = [
     { id: 'custom', icon: Users },
 ] as const;
 
-export function StepDefinition() {
+/** `withoutProcedure`: a template keeps the procedure of the task it was saved from. */
+export function StepDefinition({ withoutProcedure = false }: { withoutProcedure?: boolean }) {
     const { t } = useTranslation();
     const { control, watch, setValue } = useFormContext<CreateTaskFormValues>();
     const selectedPeriodicity = watch("periodicity");
@@ -78,7 +79,7 @@ export function StepDefinition() {
                     )}
                 />
             </div>
-            <div className="space-y-1">
+            {!withoutProcedure && <div className="space-y-1">
                 <Tabs defaultValue="URL" value={watch('procedureMode')} onValueChange={(v) => setValue('procedureMode', v as 'URL' | 'UPLOAD')} className="space-y-0">
                     <div className="flex flex-wrap items-center gap-2">
                         <FormLabel className="shrink-0 h-7 flex items-center">{t('taskWizard.definition.procedure')}</FormLabel>
@@ -128,7 +129,7 @@ export function StepDefinition() {
                         </div>
                     </div>
                 </Tabs>
-            </div>
+            </div>}
 
             <FormField
                 control={control}

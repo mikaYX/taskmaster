@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReminderOffsetField } from "./reminder-offset-field";
+import { EscalationSection } from "./escalation-section";
 
 const TypeIcon = ({ type }: { type: string }) => {
     switch (type) {
@@ -66,8 +67,11 @@ export function StepNotifications() {
         );
     }
 
+    const escalation = <EscalationSection channels={channels} users={users} groups={groups} />;
+
     if (channels.length === 0) {
         return (
+            <div className="space-y-6">
             <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle>{t('taskWizard.notifications.noChannelsTitle')}</AlertTitle>
@@ -84,6 +88,8 @@ export function StepNotifications() {
                     )}
                 </AlertDescription>
             </Alert>
+            {escalation}
+            </div>
         );
     }
 
@@ -289,6 +295,8 @@ export function StepNotifications() {
                     </Card>
                 );
             })}
+
+            {escalation}
         </div>
     );
 }

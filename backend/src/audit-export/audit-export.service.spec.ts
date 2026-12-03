@@ -1,0 +1,136 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { AuditExportService, auditLogTaskId } from './audit-export.service';
+import { renderAuditFile } from './audit-file';
+
+const day = new Date('2026-11-10T00:00:00Z');
+const photoId = '12345678-1234-4234-8234-123456789012';
+
+function setup(superAdmin: boolean) {
+  const client = {
+    site: {
+      findUnique: jest.fn(async () => ({
+        name: 'Nord',
+        code: 'N',
+        timezone: null,
+      })),
+    },
+    status: {
+      count: jest.fn(async () => 1),
+      findMany: jest.fn(async () => [
+        {
+          taskId: 7,
+          instanceDate: day,
+          status: 'SUCCESS',
+          comment: 'RAS\nTout va bien',
+          updatedByUsername: 'bob',
+          updatedAt: day,
+          executionRecord: [
+            { id: 'c', label: 'Contrôle', kind: 'CHECK', value: true },
+            { id: 'p', label: 'Photo', kind: 'PHOTO', value: photoId },
+          ],
+          task: { name: 'Ronde', deletedAt: day },
+        },
+      ]),
+    },
+    correctiveAction: { findMany: jest.fn(async () => []) },
+    taskOccurrenceOverride: { findMany: jest.fn(async () => []) },
+    taskEvidence: {
+      findMany: jest.fn(async () => [
+        {
+          id: photoId,
+          taskId: 7,
+          instanceDate: day,
+          mimeType: 'image/webp',
+          size: 10,
+        },
+      ]),
+    },
+    task: { findMany: jest.fn(async () => [{ id: 7, name: 'Ronde' }]) },
+    auditLog: {
+      findMany: jest.fn(async () => [
+        {
+          timestamp: day,
+          actorName: 'bob',
+          action: 'TASK_UPDATED',
+          category: 'TASK',
+          target: 'Task:7',
+          details: null,
+        },
+        {
+          timestamp: day,
+          actorName: 'eve',
+          action: 'TASK_UPDATED',
+          category: 'TASK',
+          target: 'Task:99',
+          details: null,
+        },
+      ]),
+    },
+  };
+  const service = new AuditExportService(
+    {
+      client,
+      isSuperAdmin: () => superAdmin,
+      getUserSiteIds: () => [1],
+    } as never,
+    { getRawValue: async () => 'Europe/Paris' } as never,
+  );
+  return { service, client };
+}
+const query = { siteId: 1, startDate: '2026-11-01', endDate: '2026-11-30' };
+
+describe('AuditExportService', () => {
+  it('refuses a site the manager does not belong to', async () => {
+    const { service, client } = setup(false);
+    await expect(
+      service.collect({ ...query, siteId: 2 }, 'alice'),
+    ).rejects.toThrow(ForbiddenException);
+    expect(client.status.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2026-11-30', '2026-11-01'],
+    ['2025-01-01', '2026-11-01'],
+    ['2026-02-31', '2026-03-05'],
+  ])('refuses the period %s to %s', async (startDate, endDate) => {
+    const { service } = setup(true);
+    await expect(
+      service.collect({ siteId: 1, startDate, endDate }, 'alice'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('keeps the audit log for super admins, limited to the tasks of the site', async () => {
+    const manager = await setup(false).service.collect(query, 'alice');
+    expect(manager.log).toBeNull();
+    const admin = await setup(true).service.collect(query, 'alice');
+    expect(admin.log?.entries.map((entry) => entry.actor)).toEqual(['bob']);
+  });
+
+  it('reports a missing photo file and renders the file in both languages', async () => {
+    for (const lang of ['fr', 'en'] as const) {
+      const data = await setup(true).service.collect(
+        { ...query, lang },
+        'alice',
+      );
+      expect(data.lang).toBe(lang);
+      expect(data.occurrences[0].taskDeleted).toBe(true);
+      expect(data.occurrences[0].answers[1].photo?.omitted).toBe('missing');
+      const pdf = await renderAuditFile(data);
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    }
+  });
+
+  it('finds the task of every kind of log entry', () => {
+    const entry = { category: 'TASK', details: null };
+    expect(auditLogTaskId({ ...entry, target: 'Task:3' })).toBe(3);
+    expect(auditLogTaskId({ ...entry, target: '4' })).toBe(4);
+    expect(
+      auditLogTaskId({
+        ...entry,
+        target: '/api/tasks/:id/status',
+        details: JSON.stringify({ url: '/api/tasks/5/status' }),
+      }),
+    ).toBe(5);
+    expect(auditLogTaskId({ ...entry, target: 'User:5' })).toBeNull();
+  });
+});

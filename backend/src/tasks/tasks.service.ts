@@ -662,7 +662,11 @@ export class TasksService {
     return toTaskResponse(task);
   }
 
-  async create(dto: CreateTaskDto): Promise<TaskResponseDto> {
+  async create(
+    dto: CreateTaskDto,
+    /** Creates on a given, already authorised site, inside a transaction. */
+    target?: { siteId: number; tx: Prisma.TransactionClient },
+  ): Promise<TaskResponseDto> {
     // === Recurrence Mode Validation ===
     if (dto.recurrenceMode === 'FROM_COMPLETION') {
       const fcEnabled = await this.settings.getRawValue(
@@ -687,7 +691,7 @@ export class TasksService {
       }
     }
 
-    const task = await this.prisma.client.task.create({
+    const task = await (target?.tx ?? this.prisma.client).task.create({
       data: {
         name: dto.name,
         priority: dto.priority ?? 'MEDIUM',
@@ -703,7 +707,7 @@ export class TasksService {
         skipWeekends: dto.skipWeekends ?? true,
         skipHolidays: dto.skipHolidays ?? true,
         siteId: (() => {
-          const resolved = this.prisma.getCurrentSiteId();
+          const resolved = target?.siteId ?? this.prisma.getCurrentSiteId();
           if (!resolved) {
             throw new BadRequestException(
               'Cannot create task: no default site found for the current user. Ensure a valid X-Site-Id header is provided.',

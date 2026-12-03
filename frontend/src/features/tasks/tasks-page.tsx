@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
     Plus,
     Archive,
+    Copy,
     ClipboardList,
     ChevronUp,
     ChevronDown,
@@ -329,6 +330,12 @@ export function TasksPage() {
                             <Archive className="h-4 w-4" />
                             {t('taskList.archiveLink')}
                         </Button>
+                        {isManager && (
+                            <Button variant="outline" className="gap-2" onClick={() => navigate('/task-definitions/templates')}>
+                                <Copy className="h-4 w-4" />
+                                {t('taskTemplates.link')}
+                            </Button>
+                        )}
                         <Button onClick={handleCreate} className="gap-2 shadow-sm">
                             <Plus className="h-4 w-4" />
                             {t('tasks.addTask')}

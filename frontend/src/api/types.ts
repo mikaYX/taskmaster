@@ -265,6 +265,7 @@ export interface UpdateTaskDto {
 
   userIds?: number[];
   groupIds?: number[];
+    isContinuousBlock?: boolean;
 }
 
 export interface TaskAssignmentDto {

@@ -19,7 +19,7 @@ import { useCreateTask } from "@/hooks/use-tasks";
 import { generateRRuleFromForm } from "../utils/rrule-utils";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import { tasksApi } from "@/api/tasks";
-import { notificationsApi } from "@/api/notifications";
+import { escalationApi, notificationsApi } from "@/api/notifications";
 
 const STEP_KEYS = ['definition', 'scheduling', 'assignment', 'notifications', 'review'] as const;
 const STEP_ICONS = [FileText, CalendarClock, Users, Bell, ClipboardCheck];
@@ -164,6 +164,15 @@ export default function WizardPage() {
             }
 
             const createdTask = await createTaskMutation.mutateAsync(payload);
+
+            if (data.escalation?.enabled) {
+                try {
+                    await escalationApi.save(createdTask.id, data.escalation);
+                } catch (err) {
+                    console.error("Failed to save escalation", err);
+                    toast.warning(t('taskWizard.escalation.saveFailed'));
+                }
+            }
 
             if (data.notifications && data.notifications.length > 0) {
                 try {

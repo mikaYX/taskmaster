@@ -14,6 +14,7 @@ import {
   ReminderNotificationJob,
   TodoReminderJob,
   TodoMaintenanceJob,
+  TaskEscalationJob,
 } from './jobs';
 import { JobRunnerModule } from './job-runner.module';
 import { SettingsModule } from '../settings';
@@ -55,6 +56,7 @@ import { DelegationsModule } from '../modules/delegations/delegations.module';
     ReminderNotificationJob,
     TodoReminderJob,
     TodoMaintenanceJob,
+    TaskEscalationJob,
   ],
   exports: [SchedulerService],
 })

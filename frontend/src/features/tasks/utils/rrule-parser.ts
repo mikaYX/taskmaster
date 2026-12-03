@@ -81,3 +81,27 @@ export const parseRRuleToForm = (rruleString: string | null | undefined): Partia
         return {};
     }
 };
+
+const CUSTOM_RULE_TYPES = {
+    [RRule.DAILY]: 'every_x_days',
+    [RRule.WEEKLY]: 'selected_weekdays',
+    [RRule.MONTHLY]: 'weeks_of_month',
+    [RRule.YEARLY]: 'days_of_year',
+} as const;
+
+/**
+ * Form values of a saved recurrence. A custom task keeps its periodicity: the rule
+ * only names a frequency, which would otherwise turn it into a daily or weekly one.
+ */
+export const restoreRecurrence = (periodicity: string | null | undefined, rrule: string | null | undefined): Partial<CreateTaskFormValues> => {
+    const parsed = parseRRuleToForm(rrule);
+    if (periodicity !== 'custom' || !rrule || !parsed.periodicity) return parsed;
+    const options = RRule.parseString(rrule);
+    const byYearDay = [options.byyearday ?? []].flat();
+    return {
+        ...parsed,
+        periodicity: 'custom',
+        customRuleType: CUSTOM_RULE_TYPES[options.freq as keyof typeof CUSTOM_RULE_TYPES],
+        ...(byYearDay.length ? { byYearDay } : {}),
+    } as Partial<CreateTaskFormValues>;
+};

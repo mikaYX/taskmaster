@@ -92,6 +92,7 @@ export class AuditScheduler {
         .map((s) => `${s.taskId}:${format(s.instanceDate, 'yyyy-MM-dd')}`),
     );
     let missingCount = 0;
+    const failures: unknown[] = [];
 
     // Optimize: Fetch settings once
     const { countryForSite, windowDefaults, fromCompletion } =
@@ -146,22 +147,31 @@ export class AuditScheduler {
           !delivered.has(key) &&
           isWithinAlertCatchUp(periodEnd, now)
         ) {
-          await delivery.run(
-            task.id,
-            { type: 'audit', date: dateKey },
-            () =>
-              this.notificationsService.dispatchTaskNotifications(
-                task.id,
-                'OVERDUE',
-                {
-                  instanceDate: dateKey,
-                  deadline: periodEnd,
-                  deliveryKey: UniqueDelivery.auditChannelKey(dateKey),
-                },
-              ),
-            true,
-          );
-          delivered.add(key);
+          // One unreachable channel must not stop the audit of the other occurrences.
+          try {
+            await delivery.run(
+              task.id,
+              { type: 'audit', date: dateKey },
+              () =>
+                this.notificationsService.dispatchTaskNotifications(
+                  task.id,
+                  'OVERDUE',
+                  {
+                    instanceDate: dateKey,
+                    deadline: periodEnd,
+                    deliveryKey: UniqueDelivery.auditChannelKey(dateKey),
+                  },
+                ),
+              true,
+            );
+            delivered.add(key);
+          } catch (error) {
+            this.logger.error(
+              `Failed to send the missed-task alert of task ${task.id} (${dateKey})`,
+              error,
+            );
+            failures.push(error);
+          }
         }
       }
     }
@@ -170,5 +180,7 @@ export class AuditScheduler {
     this.logger.log(
       `Audit completed in ${Date.now() - startedAt} ms: ${tasks.length} tasks, ${missingCount} instances marked MISSING.`,
     );
+    // The run is still reported as failed, once every occurrence has had its turn.
+    if (failures.length) throw failures[0];
   }
 }

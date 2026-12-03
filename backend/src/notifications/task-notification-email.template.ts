@@ -5,7 +5,8 @@ import {
   escapeHtml,
 } from '../users/credentials-email.template';
 
-export type TaskNotificationEvent = 'FAILED' | 'OVERDUE' | 'REMINDER';
+export type TaskNotificationEvent =
+  'FAILED' | 'OVERDUE' | 'REMINDER' | 'ESCALATION';
 
 export interface TaskNotificationEmailData {
   event: TaskNotificationEvent;
@@ -36,6 +37,13 @@ const EVENTS: Record<
     lead: "Cette occurrence n'a pas été validée avant son échéance.",
     color: '#b45309',
     bg: '#fef3c7',
+  },
+  ESCALATION: {
+    badge: 'Escalade',
+    title: 'Une tâche attend toujours un traitement',
+    lead: "Le délai d'escalade est dépassé sans que la situation soit réglée.",
+    color: '#7c2d12',
+    bg: '#ffedd5',
   },
   REMINDER: {
     badge: 'Rappel',

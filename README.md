@@ -33,12 +33,12 @@ Most task tools are built for projects. Taskmaster is built for **recurring work
 
 | | |
 | --- | --- |
-| **Operations** | Live task board with filters and saved views · TV mode and read-only guest screens · execution checklists with photo evidence · corrective actions · delegations · personal and collective Todo lists |
+| **Operations** | Live task board with filters and saved views · TV mode and read-only guest screens · execution checklists with photo evidence · corrective actions · delegations · task templates deployed to several sites · personal and collective Todo lists |
 | **Scheduling** | Daily, weekly, monthly, yearly or custom (RRULE) · skip weekends and public holidays by country · time windows and time zones · recurrence from the last completion |
-| **Analytics** | Compliance rate against a goal · trends by day or week · rankings by task and by user · CSV and PDF reports · full-screen TV layout |
+| **Analytics** | Compliance rate against a goal · trends by day or week · rankings by task and by user · CSV and PDF reports · audit file for a site and a period · full-screen TV layout |
 | **Organization** | Multiple sites with a hierarchy · groups · roles: Super Admin, Manager, User, Guest · audit log |
 | **Sign-in and security** | Local accounts, LDAP / Active Directory, Azure AD / Entra ID, Google Workspace, OIDC, SAML 2.0 · TOTP MFA and passkeys · API keys with scopes · encrypted settings and backups |
-| **Notifications** | Email (SMTP, SendGrid, Mailgun, Mailjet), Slack, Microsoft Teams, Telegram and web push, on failure, missed task or as a reminder |
+| **Notifications** | Email (SMTP, SendGrid, Mailgun, Mailjet), Slack, Microsoft Teams, Telegram and web push, on failure, missed task or as a reminder · escalation when a problem stays unresolved |
 | **Operations-ready** | Single Docker image or Windows MSI · scheduled, encrypted backups with restore · health check, Prometheus metrics, OpenTelemetry · English and French |
 
 ## Screenshots
@@ -157,12 +157,6 @@ Contributions are welcome: features, fixes, translations, documentation and test
 - Outgoing webhooks (an incoming webhook already exists, see [API keys](docs/api-keys.md))
 - An installable mobile app (PWA)
 - More interface languages
-
-### Planned for 1.2.3
-
-- **Alert escalation:** notify a manager or a group when a missed or failed task stays unresolved after a set time
-- **Audit file export:** one PDF for a period and a site, with occurrences, checklists, photo evidence, corrective actions and the audit log
-- **Task template library:** reusable task templates, deployed to several sites at once
 
 ## Support the project
 

@@ -34,10 +34,11 @@ import {
 } from "@/components/ui/popover";
 
 interface RecurrenceSelectorProps {
+    withoutTimezone?: boolean;
     fcEnabled: boolean; // prop for FROM_COMPLETION flag
 }
 
-export function RecurrenceSelector({ fcEnabled }: RecurrenceSelectorProps) {
+export function RecurrenceSelector({ fcEnabled, withoutTimezone = false }: RecurrenceSelectorProps) {
     const { t } = useTranslation();
     const { control, watch, setValue, getValues } = useFormContext();
     const periodicity = watch("periodicity");
@@ -104,7 +105,7 @@ export function RecurrenceSelector({ fcEnabled }: RecurrenceSelectorProps) {
                     />
                 )}
 
-                <FormField
+                {!withoutTimezone && <FormField
                     control={control}
                     name="timezone"
                     render={({ field }) => (
@@ -127,7 +128,7 @@ export function RecurrenceSelector({ fcEnabled }: RecurrenceSelectorProps) {
                             <FormMessage />
                         </FormItem>
                     )}
-                />
+                />}
 
                 <FormField
                     control={control}

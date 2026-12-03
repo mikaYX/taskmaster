@@ -1,3 +1,4 @@
+import { SaveTaskEscalationDto } from './dto/task-escalation.dto';
 import {
   Controller,
   Get,
@@ -86,5 +87,20 @@ export class NotificationsController {
     @Body() dto: SaveTaskNotificationsDto,
   ) {
     return this.notificationsService.saveTaskNotifications(taskId, dto);
+  }
+
+  @Get('tasks/:taskId/escalation')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.MANAGER)
+  getTaskEscalation(@Param('taskId', ParseIntPipe) taskId: number) {
+    return this.notificationsService.getTaskEscalation(taskId);
+  }
+
+  @Put('tasks/:taskId/escalation')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.MANAGER)
+  saveTaskEscalation(
+    @Param('taskId', ParseIntPipe) taskId: number,
+    @Body() dto: SaveTaskEscalationDto,
+  ) {
+    return this.notificationsService.saveTaskEscalation(taskId, dto);
   }
 }

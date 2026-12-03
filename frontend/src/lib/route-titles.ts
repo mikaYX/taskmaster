@@ -2,6 +2,7 @@
 const ROUTE_TITLES: [string, string][] = [
     ['/task-definitions/new', 'taskWizard.title'],
     ['/task-definitions/archive', 'taskArchive.title'],
+    ['/task-definitions/templates', 'taskTemplates.title'],
     ['/task-definitions', 'nav.taskDefinitions'],
     ['/corrective-actions', 'nav.correctiveActions'],
     ['/todos', 'nav.todoList'],

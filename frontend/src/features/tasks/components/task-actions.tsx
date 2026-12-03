@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   MoreHorizontal,
+  Copy,
   Pencil,
   Users,
   Power,
@@ -33,6 +34,8 @@ import type { Task } from "@/api/types";
 import { useDeactivateTask, useReactivateTask } from "@/hooks/use-tasks";
 import { toast } from "sonner";
 import { DeleteTaskDialog } from "./delete-task-dialog";
+import { useIsAdminOrManager } from "@/stores/auth-store";
+import { SaveTemplateDialog } from "../templates/save-template-dialog";
 
 interface TaskActionsProps {
   task: Task;
@@ -52,6 +55,8 @@ export function TaskActions({
 }: TaskActionsProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const isManager = useIsAdminOrManager();
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
   const [showDeactivateAlert, setShowDeactivateAlert] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const deactivateTask = useDeactivateTask();
@@ -97,6 +102,12 @@ export function TaskActions({
             <CalendarClock className="h-4 w-4 text-orange-600 dark:text-orange-400" />
             {t("taskList.actions.manageDelegations")}
           </DropdownMenuItem>
+          {isManager && (
+            <DropdownMenuItem className="gap-2.5 rounded-lg py-2" onClick={() => setShowTemplateDialog(true)}>
+              <Copy className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              {t("taskTemplates.saveTitle")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {task.isActive ? (
             <DropdownMenuItem
@@ -149,6 +160,8 @@ export function TaskActions({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {showTemplateDialog && <SaveTemplateDialog task={task} onClose={() => setShowTemplateDialog(false)} />}
 
       <DeleteTaskDialog
         task={task}

@@ -6,6 +6,7 @@ type Delivery =
   | { type: 'audit'; date: string }
   | { type: 'reminder'; notificationId: number; date: string; deadline: Date }
   | { type: 'overdue' }
+  | { type: 'escalation'; date: string }
   | { type: 'channel'; key: string; notificationId: number };
 
 const RESERVATION_TIME = new Date(0);
@@ -18,6 +19,26 @@ export class UniqueDelivery {
 
   static auditChannelKey(date: string): string {
     return `audit:${date}`;
+  }
+
+  static escalationKey(date: string): string {
+    return `escalation:${date}`;
+  }
+
+  /** Occurrences (`<taskId>:<date>`) whose escalation was fully delivered. */
+  async escalationReceipts(taskIds: number[]): Promise<Set<string>> {
+    const prefix = 'escalation:';
+    const receipts = await this.client.notification.findMany({
+      where: {
+        taskId: { in: taskIds },
+        kind: { startsWith: prefix },
+        sentAt: { gt: RESERVATION_TIME },
+      },
+      select: { taskId: true, kind: true },
+    });
+    return new Set(
+      receipts.map((r) => `${r.taskId}:${r.kind.slice(prefix.length)}`),
+    );
   }
 
   private identity(delivery: Delivery) {
@@ -33,6 +54,12 @@ export class UniqueDelivery {
           kind: `reminder:${delivery.notificationId}:${delivery.date}`,
           rolling: false,
           sentAt: delivery.deadline,
+        };
+      case 'escalation':
+        return {
+          kind: UniqueDelivery.escalationKey(delivery.date),
+          rolling: false,
+          sentAt: RESERVATION_TIME,
         };
       case 'overdue':
         return { kind: 'OVERDUE', rolling: true, sentAt: RESERVATION_TIME };
@@ -166,7 +193,8 @@ export class UniqueDelivery {
     if (
       rolling ||
       delivery.type === 'audit' ||
-      (delivery.type === 'channel' && delivery.key.startsWith('audit:'))
+      delivery.type === 'escalation' ||
+      (delivery.type === 'channel' && /^(audit|escalation):/.test(delivery.key))
     ) {
       return this.runLeased(taskId, kind, rolling, send);
     }

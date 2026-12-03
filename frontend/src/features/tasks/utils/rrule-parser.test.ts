@@ -1,5 +1,7 @@
+import { RRule } from 'rrule';
+import { generateRRuleFromForm } from './rrule-utils';
 import { describe, it, expect } from 'vitest';
-import { parseRRuleToForm } from './rrule-parser';
+import { parseRRuleToForm, restoreRecurrence } from './rrule-parser';
 
 describe('rrule-parser', () => {
 
@@ -37,5 +39,44 @@ describe('rrule-parser', () => {
         // RRule.parseString implementation dependent
         // If it fails, we might need manual handling or check how RRule parses it.
         // Assuming RRule library normalizes it.
+    });
+});
+
+describe('restoreRecurrence', () => {
+    it.each([
+        ['RRULE:FREQ=DAILY;INTERVAL=3', 'every_x_days'],
+        ['RRULE:FREQ=WEEKLY;BYDAY=MO,TH', 'selected_weekdays'],
+        ['RRULE:FREQ=MONTHLY;BYSETPOS=2;BYDAY=MO', 'weeks_of_month'],
+        ['RRULE:FREQ=YEARLY;BYYEARDAY=12,200', 'days_of_year'],
+    ])('keeps a custom task custom (%s)', (rrule, customRuleType) => {
+        expect(restoreRecurrence('custom', rrule)).toMatchObject({ periodicity: 'custom', customRuleType });
+    });
+
+    it('leaves the other periodicities to the rule', () => {
+        expect(restoreRecurrence('weekly', 'RRULE:FREQ=WEEKLY;BYDAY=MO').periodicity).toBe('weekly');
+    });
+});
+
+describe('custom recurrence round trip', () => {
+    const day = new Date(Date.UTC(2026, 11, 3));
+    const shape = (rrule: string) => {
+        const { freq, interval, byweekday, bysetpos, byyearday } = RRule.parseString(rrule);
+        return {
+            freq,
+            interval: interval ?? 1,
+            byweekday: [byweekday ?? []].flat().map(w => (typeof w === 'object' ? w.weekday : w)),
+            bysetpos: [bysetpos ?? []].flat(),
+            byyearday: [byyearday ?? []].flat(),
+        };
+    };
+
+    it.each([
+        'RRULE:FREQ=DAILY;INTERVAL=3',
+        'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH',
+        'RRULE:FREQ=MONTHLY;BYSETPOS=2;BYDAY=MO',
+        'RRULE:FREQ=YEARLY;BYYEARDAY=12,200',
+    ])('saves %s as it was', (rrule) => {
+        const values = { ...restoreRecurrence('custom', rrule), startDate: day };
+        expect(shape(generateRRuleFromForm(values)!)).toEqual(shape(rrule));
     });
 });

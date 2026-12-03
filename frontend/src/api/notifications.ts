@@ -84,3 +84,20 @@ export const pushApi = {
     unsubscribe: (endpoint: string) =>
         http.delete<{ success: boolean }>('/push/unsubscribe', { endpoint }),
 };
+
+// ─── Escalation API ────────────────────────────────────────────────────────
+
+export interface TaskEscalationDto {
+    enabled: boolean;
+    delayHours: number;
+    emailUserIds: number[];
+    emailGroupIds: number[];
+    emailCustom: string[];
+    channelIds: number[];
+}
+
+export const escalationApi = {
+    get: (taskId: number) => http.get<TaskEscalationDto>(`/tasks/${taskId}/escalation`),
+    save: (taskId: number, dto: TaskEscalationDto) =>
+        http.put<TaskEscalationDto>(`/tasks/${taskId}/escalation`, dto),
+};

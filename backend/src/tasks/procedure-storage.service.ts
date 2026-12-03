@@ -90,6 +90,14 @@ export class ProcedureStorageService {
     }
   }
 
+  /** Duplicates a stored file under another name. */
+  async copyFile(source: string, target: string): Promise<void> {
+    await fs.promises.copyFile(
+      this.getFilePath(source),
+      this.getFilePath(target),
+    );
+  }
+
   /**
    * Wipes any uploaded file linked to a taskId, regardless of extension.
    */

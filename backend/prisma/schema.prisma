@@ -220,6 +220,7 @@ model Task {
   delegations             TaskDelegation[]
   groupAssignments        TaskGroupAssignment[]
   taskNotifications       TaskNotification[]
+  escalation        TaskEscalation?
   overrides               TaskOccurrenceOverride[]
   evidence                TaskEvidence[]
   correctiveActions       CorrectiveAction[]
@@ -425,6 +426,21 @@ model NotificationChannel {
   taskNotifications TaskNotification[]
 
   @@map("notification_channels")
+}
+
+/// Alerts someone else when a missed or failed occurrence is left unresolved.
+model TaskEscalation {
+  taskId       Int      @id @map("task_id")
+  delayHours   Int      @map("delay_hours")
+  /// Occurrences that were due before this moment are never escalated.
+  enabledAt    DateTime @default(now()) @map("enabled_at") @db.Timestamptz(3)
+  emailUserIds Json?    @map("email_user_ids")
+  emailGroupIds Json?   @map("email_group_ids")
+  emailCustom  Json?    @map("email_custom")
+  channelIds   Json?    @map("channel_ids")
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_escalations")
 }
 
 model TaskNotification {
@@ -700,4 +716,18 @@ model CorrectiveAction {
   @@index([assigneeGroupId, state])
   @@index([state, dueDate])
   @@map("corrective_actions")
+}
+
+/// Reusable task definition, shared by all sites: nothing in it belongs to one site.
+model TaskTemplate {
+  id            Int      @id @default(autoincrement())
+  name          String   @unique @db.VarChar(255)
+  definition    Json
+  /// File name of the template's own copy of an uploaded procedure.
+  procedureFile String?  @map("procedure_file") @db.VarChar(255)
+  createdById   Int?     @map("created_by_id")
+  createdByName String   @map("created_by_name") @db.VarChar(255)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("task_templates")
 }

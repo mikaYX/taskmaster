@@ -54,6 +54,14 @@ describe('Audit OVERDUE delivery', () => {
     expect(dispatchTaskNotifications).toHaveBeenCalledTimes(2);
     expect(receipts).toHaveLength(1);
   });
+  it('alerts the following occurrences when one delivery fails', async () => {
+    client.task.findMany.mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+    dispatchTaskNotifications.mockReset();
+    dispatchTaskNotifications.mockRejectedValueOnce(new Error('offline'));
+    await expect(scheduler.work()).rejects.toThrow('offline');
+    expect(dispatchTaskNotifications).toHaveBeenCalledTimes(2);
+    expect(receipts).toHaveLength(1);
+  });
   it('retries a crashed audit lease and ignores pending rows in auditReceipts', async () => {
     statuses.push({ taskId: 1, instanceDate: date, status: 'MISSING' });
     receipts.push({

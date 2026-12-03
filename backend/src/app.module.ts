@@ -37,6 +37,8 @@ import { SitesModule } from './sites/sites.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TodosModule } from './todos/todos.module';
 import { AnalyticsModule } from './analytics';
+import { AuditExportModule } from './audit-export/audit-export.module';
+import { TaskTemplatesModule } from './task-templates/task-templates.module';
 
 import { IntegrationsModule } from './integrations/integrations.module';
 import { SystemModule } from './system';
@@ -151,6 +153,8 @@ import { SystemModule } from './system';
     NotificationsModule,
     TodosModule,
     AnalyticsModule,
+    AuditExportModule,
+    TaskTemplatesModule,
     IntegrationsModule,
     GuestsModule,
     SystemModule,

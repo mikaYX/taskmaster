@@ -31,6 +31,15 @@ export class TaskResponseDto {
   timezone?: string | null;
   dueOffset?: number | null;
   excludeFromAnalytics?: boolean;
+
+  priority?: string;
+  project?: string | null;
+  category?: string | null;
+  useGlobalWindowDefaults?: boolean;
+  windowStartTime?: string | null;
+  windowEndTime?: string | null;
+  isContinuousBlock?: boolean;
+  siteId?: number;
 }
 
 export class TaskAssigneeDto {
@@ -82,6 +91,14 @@ export function toTaskResponse(task: {
   timezone?: string | null;
   dueOffset?: number | null;
   excludeFromAnalytics?: boolean;
+  priority?: string;
+  project?: string | null;
+  category?: string | null;
+  useGlobalWindowDefaults?: boolean;
+  windowStartTime?: string | null;
+  windowEndTime?: string | null;
+  isContinuousBlock?: boolean;
+  siteId?: number;
 
   userAssignments?: {
     user: { id: number; username: string; fullname: string | null };
@@ -124,6 +141,15 @@ export function toTaskResponse(task: {
     deletedBy: task.deletedBy,
     isActive,
     excludeFromAnalytics: task.excludeFromAnalytics ?? false,
+    // The edit page saves back what it receives: a field missing here would be reset.
+    priority: task.priority,
+    project: task.project,
+    category: task.category,
+    useGlobalWindowDefaults: task.useGlobalWindowDefaults,
+    windowStartTime: task.windowStartTime,
+    windowEndTime: task.windowEndTime,
+    isContinuousBlock: task.isContinuousBlock,
+    siteId: task.siteId,
     assignedUserIds: task.userAssignments?.map((a) => a.user.id) || [],
     assignedGroupIds: task.groupAssignments?.map((a) => a.group.id) || [],
     assignedUsers: task.userAssignments?.map((a) => ({

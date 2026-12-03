@@ -80,6 +80,13 @@ export const JOB_DEFINITIONS = {
       'Detects past task occurrences with no status and marks them MISSING (runs every 5 min + at startup)',
     lockTtlSeconds: 600,
   },
+  'task-escalation': {
+    name: 'task-escalation',
+    cron: '30 */5 * * * *',
+    description:
+      'Escalates missed or failed task occurrences left unresolved (runs every 5 min)',
+    lockTtlSeconds: 600,
+  },
   'delegation-expiry': {
     name: 'delegation-expiry',
     cron: '*/1 * * * *',

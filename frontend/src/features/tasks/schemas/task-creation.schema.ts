@@ -56,6 +56,14 @@ const baseSchema = z.object({
     windowStartTime: z.string().nullable().optional(),
     windowEndTime: z.string().nullable().optional(),
     notifications: z.array(notificationsSchema).optional(),
+    escalation: z.object({
+        enabled: z.boolean(),
+        delayHours: z.number().int().min(1).max(720),
+        emailUserIds: z.array(z.number()),
+        emailGroupIds: z.array(z.number()),
+        emailCustom: z.array(z.string().email("taskWizard.validation.invalidEmail")),
+        channelIds: z.array(z.number()),
+    }).optional(),
 });
 
 const schedulingSchema = z.object({

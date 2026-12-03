@@ -150,6 +150,7 @@ export class SitesService {
             description: true,
             country: true,
             timezone: true,
+            isActive: true,
           },
         },
       },

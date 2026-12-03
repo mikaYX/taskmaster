@@ -53,10 +53,12 @@ function isConsecutiveDays(days: number[]): boolean {
 const EMPTY_WEEKDAYS: number[] = [];
 
 interface StepSchedulingProps {
+    /** For a template: dates and time zone are set at deployment. */
+    template?: boolean;
     fcEnabled?: boolean;
 }
 
-export function StepScheduling({ fcEnabled = false }: StepSchedulingProps) {
+export function StepScheduling({ fcEnabled = false, template = false }: StepSchedulingProps) {
     const { t } = useTranslation();
     const dateLocale = getDateLocale();
     const { control, watch, setValue } = useFormContext<CreateTaskFormValues>();
@@ -134,7 +136,7 @@ export function StepScheduling({ fcEnabled = false }: StepSchedulingProps) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Start Date */}
-                <FormField
+                {!template && <FormField
                     control={control}
                     name="startDate"
                     render={({ field }) => (
@@ -193,10 +195,10 @@ export function StepScheduling({ fcEnabled = false }: StepSchedulingProps) {
                             <FormMessage />
                         </FormItem>
                     )}
-                />
+                />}
 
                 {/* End Date (Yearly Only) */}
-                {periodicity === 'yearly' && (
+                {periodicity === 'yearly' && !template && (
                     <FormField
                         control={control}
                         name="endDate"
@@ -505,7 +507,7 @@ export function StepScheduling({ fcEnabled = false }: StepSchedulingProps) {
             </div>
 
             {/* Recurrence Selector */}
-            <RecurrenceSelector fcEnabled={fcEnabled} />
+            <RecurrenceSelector fcEnabled={fcEnabled} withoutTimezone={template} />
         </div>
     );
 }

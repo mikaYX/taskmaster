@@ -1520,6 +1520,15 @@
         "backToBoard": "Back to the board"
     },
     "taskWizard": {
+        "escalation": {
+            "title": "Escalation",
+            "description": "Alert someone else if a missed or failed occurrence is left unresolved.",
+            "delay": "Delay after the deadline (hours)",
+            "delayHint": "Escalation stops if the missed occurrence changes status or the corrective action of a failure is closed. Only deadlines after activation are concerned.",
+            "teamChannels": "Team channels",
+            "noRecipient": "Choose at least one recipient or team channel.",
+            "saveFailed": "Task created, but the escalation could not be saved."
+        },
         "title": "Create Task",
         "subtitle": "Follow the steps to configure your new task.",
         "fillDetails": "Please fill in the details below.",
@@ -2826,6 +2835,15 @@
         "profile": "Loading profile…"
     },
     "analytics": {
+        "auditFile": {
+            "title": "Audit file",
+            "description": "One PDF for a site and a period: occurrences, checklists, photos, corrective actions and, for a super admin, the audit log.",
+            "site": "Site",
+            "from": "From",
+            "to": "To",
+            "download": "Download the file",
+            "failed": "The audit file could not be generated."
+        },
         "status": {
             "good": "Goal reached",
             "warning": "Below goal",
@@ -2992,6 +3010,49 @@
             "export": "Automatic exports and reports",
             "backup": "Backups of the database and their restoration",
             "updates": "Version of the application and available updates"
+        }
+    },
+    "taskTemplates": {
+        "edit": "Edit",
+        "backToList": "Back to templates",
+        "editHint": "The start date and time zone are chosen at deployment. The template keeps its procedure. Tasks already deployed do not change.",
+        "title": "Task templates",
+        "description": "Reusable tasks, to deploy to one or several sites.",
+        "link": "Templates",
+        "back": "Back to tasks",
+        "empty": "No template yet. In the task list, open a task’s menu and choose “Save as template”.",
+        "loadFailed": "The templates could not be loaded.",
+        "saveTitle": "Save as template",
+        "notCopied": "The template keeps the definition, recurrence, checklist and procedure. It does not keep dates, assigned people and groups, notifications or escalation.",
+        "name": "Template name",
+        "save": "Save",
+        "saved": "Template saved.",
+        "saveFailed": "The template could not be saved.",
+        "deploy": "Deploy",
+        "deployTitle": "Deploy “{{name}}”",
+        "deployHint": "One task is created on each chosen site, in its time zone (yours if the site has none). Then assign people and notifications.",
+        "startDate": "Start date",
+        "sites": "Sites",
+        "allSites": "All sites",
+        "deployed_one": "{{count}} task created.",
+        "deployed_other": "{{count}} tasks created.",
+        "deployFailed": "The deployment failed: no task was created.",
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "procedure": "Procedure",
+        "author": "Created by {{name}}",
+        "delete": "Delete",
+        "deleteTitle": "Delete “{{name}}”?",
+        "deleteBody": "Tasks already deployed are kept.",
+        "deleted": "Template deleted.",
+        "deleteFailed": "The template could not be deleted.",
+        "periodicity": {
+            "once": "One-off",
+            "daily": "Daily",
+            "weekly": "Weekly",
+            "monthly": "Monthly",
+            "yearly": "Yearly",
+            "custom": "Custom"
         }
     }
 }

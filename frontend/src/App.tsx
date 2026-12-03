@@ -31,6 +31,8 @@ const WizardPage = lazyWithRetry(() => import('@/features/tasks/wizard/wizard-pa
 const TaskDetailsPage = lazyWithRetry(() => import('@/features/tasks/task-details-page').then(m => ({ default: m.TaskDetailsPage })));
 const EditTaskPage = lazyWithRetry(() => import('@/features/tasks/edit-task-page').then(m => ({ default: m.EditTaskPage })));
 const TasksArchivePage = lazyWithRetry(() => import('@/features/tasks/pages/tasks-archive-page').then(m => ({ default: m.TasksArchivePage })));
+const TaskTemplatesPage = lazyWithRetry(() => import('@/features/tasks/templates/templates-page').then(m => ({ default: m.TaskTemplatesPage })));
+const EditTemplatePage = lazyWithRetry(() => import('@/features/tasks/templates/edit-template-page').then(m => ({ default: m.EditTemplatePage })));
 const SettingsPage = lazyWithRetry(() => import('@/features/settings').then(m => ({ default: m.SettingsPage })));
 const ExportSettingsPage = lazyWithRetry(() => import('@/features/settings/pages/export-settings-page').then(m => ({ default: m.ExportSettingsPage })));
 const BackupSettingsPage = lazyWithRetry(() => import('@/features/settings/pages/backup-settings-page').then(m => ({ default: m.BackupSettingsPage })));
@@ -118,6 +120,8 @@ function App() {
                 {/* Task definitions — routes regroupées sous /task-definitions */}
                 <Route path="/task-definitions" element={<NoGuestGuard><ErrorBoundary variant="section" context="Tâches"><Suspense fallback={<TablePageSkeleton />}><TasksPage /></Suspense></ErrorBoundary></NoGuestGuard>} />
                 <Route path="/task-definitions/new" element={<NoGuestGuard><ErrorBoundary variant="section" context="Nouvelle tâche"><Suspense fallback={<PageSkeleton />}><WizardPage /></Suspense></ErrorBoundary></NoGuestGuard>} />
+                <Route path="/task-definitions/templates/:id/edit" element={<ManagerGuard><ErrorBoundary variant="section" context="Modèle"><Suspense fallback={<PageSkeleton />}><EditTemplatePage /></Suspense></ErrorBoundary></ManagerGuard>} />
+                <Route path="/task-definitions/templates" element={<ManagerGuard><ErrorBoundary variant="section" context="Modèles"><Suspense fallback={<TablePageSkeleton />}><TaskTemplatesPage /></Suspense></ErrorBoundary></ManagerGuard>} />
                 <Route path="/task-definitions/archive" element={<NoGuestGuard><ErrorBoundary variant="section" context="Archives"><Suspense fallback={<TablePageSkeleton />}><TasksArchivePage /></Suspense></ErrorBoundary></NoGuestGuard>} />
                 <Route path="/task-definitions/:id" element={<NoGuestGuard><ErrorBoundary variant="section" context="Détail tâche"><Suspense fallback={<PageSkeleton />}><TaskDetailsPage /></Suspense></ErrorBoundary></NoGuestGuard>} />
                 <Route path="/task-definitions/:id/edit" element={<NoGuestGuard><ErrorBoundary variant="section" context="Édition tâche"><Suspense fallback={<PageSkeleton />}><EditTaskPage /></Suspense></ErrorBoundary></NoGuestGuard>} />

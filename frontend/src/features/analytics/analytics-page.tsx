@@ -1,3 +1,4 @@
+import { AuditFileCard } from './audit-file-card';
 import { useState, useMemo, useCallback } from 'react';
 import {
     LayoutDashboard, ListChecks, Users, FileDown,
@@ -614,7 +615,7 @@ function ByUserTab({ period, thresholds }: { period: PeriodKey; thresholds: Comp
 // Reports Tab
 // ─────────────────────────────────────────────────────────
 
-function ReportsTab({ period }: { period: PeriodKey }) {
+function ReportsTab({ period, withAuditFile }: { period: PeriodKey; withAuditFile: boolean }) {
     const { t } = useTranslation();
     const dateRange = useDateRange(period);
     const periodLabel = `${dateRange.startDate} → ${dateRange.endDate}`;
@@ -674,6 +675,7 @@ function ReportsTab({ period }: { period: PeriodKey }) {
                     </section>
                 );
             })}
+            {withAuditFile && <AuditFileCard />}
         </div>
     );
 }
@@ -1189,7 +1191,7 @@ export function AnalyticsPage() {
 
                 {!isGuest && (
                     <TabsContent value="reports">
-                        <ReportsTab period={period} />
+                        <ReportsTab period={period} withAuditFile={isManagerOrAbove} />
                     </TabsContent>
                 )}
             </Tabs>

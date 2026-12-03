@@ -9,3 +9,4 @@ export * from './missing-tasks-notification.job';
 export * from './reminder-notification.job';
 export * from './todo-reminder.job';
 export * from './todo-maintenance.job';
+export * from './task-escalation.job';

@@ -1520,6 +1520,15 @@
         "backToBoard": "Retour au tableau de bord"
     },
     "taskWizard": {
+        "escalation": {
+            "title": "Escalade",
+            "description": "Prévenir quelqu’un d’autre si une occurrence manquée ou en échec reste sans traitement.",
+            "delay": "Délai après l’échéance (heures)",
+            "delayHint": "L’escalade s’arrête si l’occurrence manquée change de statut ou si l’action corrective de l’échec est clôturée. Seules les échéances postérieures à l’activation sont concernées.",
+            "teamChannels": "Canaux d’équipe",
+            "noRecipient": "Choisissez au moins un destinataire ou un canal d’équipe.",
+            "saveFailed": "Tâche créée, mais l’escalade n’a pas pu être enregistrée."
+        },
         "title": "Créer une tâche",
         "subtitle": "Suivez les étapes pour configurer votre nouvelle tâche.",
         "fillDetails": "Renseignez les informations ci-dessous.",
@@ -2826,6 +2835,15 @@
         "profile": "Chargement du profil…"
     },
     "analytics": {
+        "auditFile": {
+            "title": "Dossier d’audit",
+            "description": "Un PDF pour un site et une période : occurrences, checklists, photos, actions correctives et, pour un super administrateur, journal d’audit.",
+            "site": "Site",
+            "from": "Du",
+            "to": "Au",
+            "download": "Télécharger le dossier",
+            "failed": "Le dossier d’audit n’a pas pu être généré."
+        },
         "status": {
             "good": "Objectif atteint",
             "warning": "Sous l'objectif",
@@ -2992,6 +3010,49 @@
             "export": "Exports automatiques et rapports",
             "backup": "Sauvegardes de la base et restauration",
             "updates": "Version de l'application et mises à jour disponibles"
+        }
+    },
+    "taskTemplates": {
+        "edit": "Modifier",
+        "backToList": "Retour aux modèles",
+        "editHint": "La date de début et le fuseau horaire sont choisis au déploiement. La procédure du modèle est conservée. Les tâches déjà déployées ne changent pas.",
+        "title": "Modèles de tâches",
+        "description": "Des tâches réutilisables, à déployer sur un ou plusieurs sites.",
+        "link": "Modèles",
+        "back": "Retour aux tâches",
+        "empty": "Aucun modèle. Depuis la liste des tâches, ouvrez le menu d’une tâche et choisissez « Enregistrer comme modèle ».",
+        "loadFailed": "Les modèles n’ont pas pu être chargés.",
+        "saveTitle": "Enregistrer comme modèle",
+        "notCopied": "Le modèle reprend la définition, la récurrence, la checklist et la procédure. Il ne reprend ni les dates, ni les personnes et groupes assignés, ni les notifications et l’escalade.",
+        "name": "Nom du modèle",
+        "save": "Enregistrer",
+        "saved": "Modèle enregistré.",
+        "saveFailed": "Le modèle n’a pas pu être enregistré.",
+        "deploy": "Déployer",
+        "deployTitle": "Déployer « {{name}} »",
+        "deployHint": "Une tâche est créée sur chaque site choisi, dans son fuseau horaire (le vôtre si le site n’en a pas). Assignez ensuite les personnes et les notifications.",
+        "startDate": "Date de début",
+        "sites": "Sites",
+        "allSites": "Tous les sites",
+        "deployed_one": "{{count}} tâche créée.",
+        "deployed_other": "{{count}} tâches créées.",
+        "deployFailed": "Le déploiement a échoué : aucune tâche n’a été créée.",
+        "steps_one": "{{count}} étape",
+        "steps_other": "{{count}} étapes",
+        "procedure": "Procédure",
+        "author": "Créé par {{name}}",
+        "delete": "Supprimer",
+        "deleteTitle": "Supprimer « {{name}} » ?",
+        "deleteBody": "Les tâches déjà déployées sont conservées.",
+        "deleted": "Modèle supprimé.",
+        "deleteFailed": "Le modèle n’a pas pu être supprimé.",
+        "periodicity": {
+            "once": "Ponctuelle",
+            "daily": "Quotidienne",
+            "weekly": "Hebdomadaire",
+            "monthly": "Mensuelle",
+            "yearly": "Annuelle",
+            "custom": "Personnalisée"
         }
     }
 }

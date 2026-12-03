@@ -1,3 +1,4 @@
+import { SaveTaskEscalationDto } from './dto/task-escalation.dto';
 import { resolveEmailRecipients } from './email-recipients';
 import {
   BadRequestException,
@@ -11,6 +12,7 @@ import {
   NotificationChannelType,
   Prisma,
   TaskNotification,
+  TaskEscalation,
   NotificationChannel,
 } from '@prisma/client';
 import { formatInTimeZone } from 'date-fns-tz';
@@ -168,6 +170,13 @@ export function formatChecklistSteps(
 export const TODO_CHANNELS_SETTING = 'addons.todolist.notify.channelIds';
 
 /** Email and push reach a person; every other channel posts one message for the whole team. */
+const DEFAULT_ESCALATION_DELAY_HOURS = 24;
+
+const numberList = (value: unknown): number[] =>
+  Array.isArray(value) ? value.filter((v) => typeof v === 'number') : [];
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+
 const PERSONAL_CHANNEL_TYPES: NotificationChannelType[] = ['EMAIL', 'PUSH'];
 
 const DEFAULT_REMINDER_OFFSET_MINUTES = 60;
@@ -451,6 +460,171 @@ export class NotificationsService {
   }
 
   // ==========================================
+  // Escalation
+  // ==========================================
+
+  async getTaskEscalation(taskId: number) {
+    await this.assertTaskSiteAccess(taskId);
+    const row = await this.prisma.client.taskEscalation.findUnique({
+      where: { taskId },
+    });
+    return {
+      enabled: !!row,
+      delayHours: row?.delayHours ?? DEFAULT_ESCALATION_DELAY_HOURS,
+      emailUserIds: numberList(row?.emailUserIds),
+      emailGroupIds: numberList(row?.emailGroupIds),
+      emailCustom: stringList(row?.emailCustom),
+      channelIds: numberList(row?.channelIds),
+    };
+  }
+
+  async saveTaskEscalation(taskId: number, dto: SaveTaskEscalationDto) {
+    await this.assertTaskSiteAccess(taskId);
+    if (!dto.enabled) {
+      await this.prisma.client.taskEscalation.deleteMany({ where: { taskId } });
+      return this.getTaskEscalation(taskId);
+    }
+    const data = {
+      delayHours: dto.delayHours!,
+      emailUserIds: dto.emailUserIds ?? [],
+      emailGroupIds: dto.emailGroupIds ?? [],
+      emailCustom: dto.emailCustom ?? [],
+      channelIds: dto.channelIds ?? [],
+    };
+    if (
+      !data.emailUserIds.length &&
+      !data.emailGroupIds.length &&
+      !data.emailCustom.length &&
+      !data.channelIds.length
+    ) {
+      throw new BadRequestException(
+        'An escalation needs at least one recipient or team channel',
+      );
+    }
+    // `enabledAt` is only set on creation: editing must not skip pending occurrences.
+    await this.prisma.client.taskEscalation.upsert({
+      where: { taskId },
+      create: { taskId, ...data },
+      update: data,
+    });
+    return this.getTaskEscalation(taskId);
+  }
+
+  /**
+   * Sends one escalation to its e-mail recipients and team channels. Each target keeps
+   * its own receipt, so a retry only repeats what failed. Throws when nothing could
+   * be sent, so that the caller tries again.
+   */
+  async dispatchEscalation(
+    escalation: TaskEscalation,
+    context: {
+      instanceDate: string;
+      deadline: Date;
+      status: 'MISSING' | 'FAILED';
+    },
+  ): Promise<void> {
+    const { taskId } = escalation;
+    const task = await this.prisma.client.task.findUnique({
+      where: { id: taskId },
+      select: {
+        name: true,
+        description: true,
+        priority: true,
+        timezone: true,
+        procedureUrl: true,
+        executionChecklist: true,
+      },
+    });
+    if (!task) return;
+
+    const facts = await this.loadOccurrenceFacts(
+      taskId,
+      context.status === 'FAILED' ? 'FAILED' : 'OVERDUE',
+      context.instanceDate,
+    );
+    const details: DetailLine[] = [
+      {
+        label: 'Situation',
+        value: `${
+          context.status === 'FAILED' ? 'En échec' : 'Non réalisée'
+        }, toujours sans traitement ${escalation.delayHours} h après l'échéance`,
+      },
+      ...this.buildDetails(taskId, task, context, facts, 'ESCALATION'),
+    ];
+    const eventLabel = 'Escalade';
+    const subject = `${eventLabel} : ${task.name} — ${frenchDate(context.instanceDate)}`;
+
+    const targets: { id: number; send: () => Promise<unknown> }[] = [];
+    const recipients = await resolveEmailRecipients(this.prisma.client, {
+      emails: stringList(escalation.emailCustom),
+      userIds: numberList(escalation.emailUserIds),
+      groupIds: numberList(escalation.emailGroupIds),
+    });
+    if (recipients.length) {
+      targets.push({
+        id: 0,
+        send: () =>
+          this.sendTaskEmail(
+            recipients,
+            subject,
+            details,
+            'ESCALATION',
+            task.name,
+          ),
+      });
+    }
+    const channelIds = numberList(escalation.channelIds);
+    const channels = channelIds.length
+      ? await this.prisma.client.notificationChannel.findMany({
+          where: {
+            id: { in: channelIds },
+            enabled: true,
+            type: { notIn: PERSONAL_CHANNEL_TYPES },
+          },
+        })
+      : [];
+    const message = this.buildNotificationMessage(eventLabel, details);
+    for (const channel of channels) {
+      targets.push({
+        id: channel.id,
+        send: async () => {
+          const result = await this.deliverChannel(channel, {
+            scope: 'broadcast',
+            message,
+            subject,
+            details,
+          });
+          if (!result.ok) throw result.error;
+        },
+      });
+    }
+    if (!targets.length) {
+      throw new Error(
+        `Escalation of task ${taskId} has no reachable recipient or enabled channel`,
+      );
+    }
+
+    const delivery = new UniqueDelivery(this.prisma.client);
+    const failures: unknown[] = [];
+    for (const target of targets) {
+      try {
+        await delivery.run(
+          taskId,
+          {
+            type: 'channel',
+            key: UniqueDelivery.escalationKey(context.instanceDate),
+            notificationId: target.id,
+          },
+          target.send,
+        );
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw failures[0];
+  }
+
+  // ==========================================
   // Dispatch Notifications
   // ==========================================
 
@@ -701,7 +875,7 @@ export class NotificationsService {
           .join('\n'),
       });
     }
-    if (event === 'FAILED' || event === 'OVERDUE') {
+    if (event && event !== 'REMINDER') {
       const steps = formatChecklistSteps(task.executionChecklist, facts.record);
       if (steps) lines.push({ label: 'Étapes', value: steps });
     }
@@ -937,6 +1111,16 @@ export class NotificationsService {
       return;
     }
 
+    await this.sendTaskEmail(recipients, subject, details, event, taskName);
+  }
+
+  private async sendTaskEmail(
+    recipients: string[],
+    subject: string,
+    details: DetailLine[],
+    event: TaskNotificationEvent,
+    taskName: string,
+  ) {
     const [appTitle, logo] = await Promise.all([
       this.settingsService.getRawValue('app.title'),
       this.settingsService.getRawValue('app.logoUrl'),

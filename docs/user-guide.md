@@ -72,6 +72,23 @@ The **Corrective actions** page lists open and closed actions.
 - **Search and filters**: search covers the action title, the task name and the owner. **My actions** keeps the actions you own. **Overdue only** keeps open actions whose due date is before today. Actions due today or without a due date are not overdue.
 - **Sorting and pages**: results are sorted by due date, actions without one last, 50 per page.
 
+## Task templates
+
+A manager or super admin saves a task as a template from its row menu in **Task definitions**, then deploys it from **Task definitions → Templates** to one or several sites: one task per site is created, or none if one of them fails.
+
+- A template keeps the definition, recurrence, scheduling window, checklist and procedure (an uploaded file is copied). It keeps no date, assignee, notification or escalation: set them on the deployed tasks.
+- The start date is chosen at deployment. Each task takes the time zone of its site, or yours if the site has none.
+- The library is shared by all sites. Managers deploy to their own sites only. A template is edited or deleted by its author or a super admin; deployed tasks stay.
+- Its author or a super admin edits it from the template list: name, description, priority, checklist, recurrence and scheduling window. The procedure is kept as saved, and tasks already deployed do not change.
+
+## Alert escalation
+
+On a task, in the **Notifications** step or tab, switch **Escalation** on to alert someone else when nobody handles a problem. Set the delay after the deadline (1 to 720 hours) and who to alert: people, groups, e-mail addresses (these need e-mail to be configured) or team channels such as Slack or Teams.
+
+- A **missed** occurrence is escalated if it is still missed after the delay.
+- A **failed** occurrence is escalated if it has no closed corrective action after the delay.
+- Each occurrence is escalated once. Deadlines that passed before you switched escalation on are not concerned, and neither is anything more than 48 hours past the escalation time (for example after a long outage).
+
 ## Delegations
 
 A delegation hands a task to other users or groups for a period, for example during leave. They then see it on their board and can validate it.
@@ -139,7 +156,7 @@ Anything else stays in the title. The French words (`@demain`, `!haute`…) work
 - **Overview**: compliance rate against the goal, success, failure and missing counts, a status trend by day or week, and the tasks below the goal under **Needs attention**;
 - **By task**: ranking of the tasks over the selected period;
 - **By user** (managers and super admins): ranking of the users;
-- **Reports** (managers and super admins): export to CSV or PDF;
+- **Reports** (managers and super admins): export to CSV or PDF, and the **audit file**: one PDF for a site and a period of up to a year, with the recorded occurrences, checklists, photos, corrective actions, skipped or moved occurrences and, for super admins only, the audit log of the site's tasks. It is written in the language of the app (French or English), includes deleted tasks and those excluded from analytics, and shows the photos, WebP included. Each download is recorded in the audit log;
 - **TV mode**: a full-screen layout for a 1080p wall screen, refreshed every 30 seconds.
 
 To keep a task out of the figures (a test task, a housekeeping routine), tick **Exclude from analytics** when you create or edit it. Its past and future activity then no longer counts in the overview, trends, rankings, compliance, exports or reports, and ticking the box off brings it back. The task still runs, appears on the task board, and notifies as usual.
@@ -161,6 +178,8 @@ Your role and email address are managed by an administrator. The MFA recovery co
 | Task Board, Todo, Corrective actions | ✓ | ✓ | ✓ | Board only |
 | Analytics | ✓ | ✓ | Without By user and exports | Through an analytics guest link |
 | Task Definitions | ✓ | ✓ | Read only | |
+| Task templates | ✓ | Deploys to their sites | | |
+| Audit file export | ✓ | Their sites, without the audit log | | |
 | Settings | ✓ | Users only | | |
 | Audit Log | ✓ | | | |
 

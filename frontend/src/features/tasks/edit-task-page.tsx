@@ -1,3 +1,4 @@
+import { useSaveTaskEscalation, useTaskEscalation } from '@/hooks/use-escalation';
 import { useEffect } from "react";
 import { format } from "date-fns";
 import { useForm, FormProvider } from "react-hook-form";
@@ -15,7 +16,7 @@ import { normalizeNotifications } from "./utils/normalize-notifications";
 import { useTaskNotifications, useSaveTaskNotifications } from "@/hooks/use-notifications";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { parseRRuleToForm } from "./utils/rrule-parser";
+import { restoreRecurrence } from "./utils/rrule-parser";
 import { generateRRuleFromForm } from "./utils/rrule-utils";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -42,6 +43,8 @@ export function EditTaskPage() {
     const saveNotificationsMutation = useSaveTaskNotifications();
     const { data: existingNotifications } = useTaskNotifications(taskId);
     const { getSettingAsBool } = useSettings();
+    const { data: existingEscalation } = useTaskEscalation(taskId);
+    const saveEscalationMutation = useSaveTaskEscalation();
     const fcEnabled = getSettingAsBool('FROM_COMPLETION_ENABLED');
 
     // A task that already started in the past must stay editable.
@@ -73,9 +76,7 @@ export function EditTaskPage() {
             // Parse V2 fields if available
             // If mode is FROM_COMPLETION, we also rely on rrule, but specific parsing might differ if not standard rrule
             // For now assuming existing parser works or we just take raw values if needed
-            const v2Values = (task.rrule)
-                ? parseRRuleToForm(task.rrule)
-                : {};
+            const v2Values = restoreRecurrence(task.periodicity, task.rrule);
 
             // Map Backend Task to Form Values
             const isUpload = task.procedureUrl && task.procedureUrl.startsWith('local:');
@@ -110,6 +111,7 @@ export function EditTaskPage() {
 
 
                 notifications: normalizeNotifications(existingNotifications),
+                escalation: existingEscalation,
 
                 // Merge V2 parsed values (interval, byWeekday, etc.)
                 ...v2Values,
@@ -117,7 +119,12 @@ export function EditTaskPage() {
 
             reset(formValues as CreateTaskFormValues);
         }
-    }, [task, existingNotifications, reset]);
+    }, [task, existingNotifications, existingEscalation, reset]);
+
+    // Nothing is sent while the saved escalation has not been loaded: it would be erased.
+    const saveEscalation = async (escalation = getValues('escalation')) => {
+        if (existingEscalation && escalation) await saveEscalationMutation.mutateAsync({ taskId, escalation });
+    };
 
     const saveNotifications = async () => {
         const notifications = getValues('notifications');
@@ -126,6 +133,7 @@ export function EditTaskPage() {
                 taskId,
                 notifications: notifications ?? [],
             });
+            await saveEscalation();
             toast.success(t('taskEdit.toasts.notificationsSaved'));
         } catch {
             toast.error(t('taskEdit.toasts.notificationsFailed'));
@@ -190,6 +198,8 @@ export function EditTaskPage() {
                     notifications: data.notifications,
                 });
             }
+
+            await saveEscalation(data.escalation);
 
             if (data.procedureMode === 'UPLOAD' && data.procedureFile && data.procedureFile instanceof File) {
                 try {
