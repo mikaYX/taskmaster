@@ -1,7 +1,7 @@
 name: Release
 
 # One pipeline per tag: quality checks → Docker image → GitHub release.
-# Nothing is published if the checks fail, and the GitHub release only
+# Nothing is published if the checks or the image CVE scan fail, and the GitHub release only
 # appears once its image is on Docker Hub.
 
 'on':
@@ -118,6 +118,43 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=beta,enable=${{ needs.changelog.outputs.prerelease == 'true' }}
 
+      # Gate before anything reaches Docker Hub: the image is built locally, scanned,
+      # and only then pushed from the same builder cache.
+      - name: Build image for scanning
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: taskmaster:release
+          build-args: |
+            APP_VERSION=${{ needs.changelog.outputs.version }}
+            VCS_REF=${{ github.sha }}
+          platforms: linux/amd64
+          pull: true
+          # Re-run the runtime stage so cached layers cannot retain already-fixed OS CVEs.
+          no-cache-filters: production
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Regenerates .trivyignore from security/trivy-exceptions.json (expired entries are left out).
+      - name: Build .trivyignore from security exceptions
+        run: node scripts/validate-trivy-exceptions.js || true
+
+      - name: Scan image (block fixable HIGH/CRITICAL)
+        # Pinned by commit: trivy-action tags were hijacked in March 2026.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: taskmaster:release
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+
+      # No `pull` nor `no-cache-filters` here: they would rebuild layers that were not scanned.
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -130,10 +167,7 @@ jobs:
             APP_VERSION=${{ needs.changelog.outputs.version }}
             VCS_REF=${{ github.sha }}
           platforms: linux/amd64
-          pull: true
-          no-cache-filters: production
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   windows:
     name: Build Windows MSI
