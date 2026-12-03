@@ -22,7 +22,7 @@ function show(overrides: Partial<BoardItem> = {}, status: 'SUCCESS' | 'FAILED' =
     return onClose;
 }
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(tasksApi.setStatus).mockResolvedValue(undefined); });
-afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); });
+afterEach(() => { cleanup(); localStorage.clear(); useAuthStore.setState({ userId: null }); clients.splice(0).forEach(client => client.clear()); });
 
 describe('execution submission', () => {
     it('requires mandatory steps and accepts a zero measurement', async () => {
@@ -71,5 +71,38 @@ describe('execution submission', () => {
         expect(screen.getByText('Original panel label')).toBeDefined();
         expect(screen.queryByText('Panel inspected')).toBeNull();
         expect(screen.queryByRole('button', { name: 'taskBoard.validate' })).toBeNull();
+    });
+    it('folds optional steps away, remembers the choice per person and keeps their answers', async () => {
+        useAuthStore.setState({ userId: 4 });
+        const executionChecklist: BoardItem['executionChecklist'] = [
+            { id: 'check', label: 'Panel inspected', kind: 'CHECK', required: true },
+            { id: 'note', label: 'Remark', kind: 'TEXT', required: false },
+        ];
+        show({ executionChecklist });
+        expect(screen.getByText('execution.required')).toBeDefined();
+        expect(screen.queryByRole('textbox', { name: 'Remark' })).toBeNull();
+        const toggle = screen.getByRole('button', { name: 'execution.optionalSteps' });
+        fireEvent.click(toggle);
+        expect(screen.getByText('execution.optional')).toBeDefined();
+        fireEvent.change(screen.getByRole('textbox', { name: 'Remark' }), { target: { value: 'ok' } });
+        fireEvent.click(toggle);
+        fireEvent.click(toggle);
+        expect((screen.getByRole('textbox', { name: 'Remark' }) as HTMLInputElement).value).toBe('ok');
+        fireEvent.click(toggle);
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Panel inspected' }));
+        fireEvent.click(screen.getByRole('button', { name: 'taskBoard.validate' }));
+        await waitFor(() => expect(tasksApi.setStatus).toHaveBeenCalled());
+        expect(tasksApi.setStatus).toHaveBeenCalledWith(1, '2026-10-16', 'SUCCESS', undefined, { executionAnswers: [{ id: 'check', value: true }, { id: 'note', value: 'ok' }] });
+        cleanup();
+        show({ executionChecklist });
+        fireEvent.click(screen.getByRole('button', { name: 'execution.optionalSteps' }));
+        cleanup();
+        show({ executionChecklist });
+        expect(screen.getByRole('textbox', { name: 'Remark' })).toBeDefined();
+    });
+    it('shows every step without requirement badges when reporting a failure', () => {
+        show({ executionChecklist: [{ id: 'note', label: 'Remark', kind: 'TEXT', required: false }] }, 'FAILED');
+        expect(screen.getByRole('textbox', { name: 'Remark' })).toBeDefined();
+        expect(screen.queryByText('execution.optional')).toBeNull();
     });
 });

@@ -1445,6 +1445,8 @@
         "stepLabel": "Step {{number}} label",
         "stepKind": "Step {{number}} type",
         "required": "Required",
+        "optional": "Optional",
+        "optionalSteps": "Optional steps ({{count}})",
         "removeStep": "Remove step {{number}}",
         "addStep": "Add a step",
         "kind": {

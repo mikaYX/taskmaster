@@ -1445,6 +1445,8 @@
         "stepLabel": "Libellé de l’étape {{number}}",
         "stepKind": "Type de l’étape {{number}}",
         "required": "Obligatoire",
+        "optional": "Facultatif",
+        "optionalSteps": "Étapes facultatives ({{count}})",
         "removeStep": "Supprimer l’étape {{number}}",
         "addStep": "Ajouter une étape",
         "kind": {

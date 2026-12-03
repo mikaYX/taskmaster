@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { ChevronDown } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +17,7 @@ import type { BoardItem, ExecutionSubmission } from '@/api/types';
 import { DateInput } from '@/components/ui/date-input';
 import { TargetPicker } from '@/components/target-picker';
 import { applyAssignment, assignmentSections } from '@/features/todos/todo-assignment';
+import { readOptionalStepsOpen, writeOptionalStepsOpen } from '../lib/optional-steps';
 
 export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
     item: BoardItem; status: 'SUCCESS' | 'FAILED'; onClose: () => void; readOnly?: boolean;
@@ -32,6 +35,12 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
     // Empty means the person submitting; otherwise `user:<id>` or `group:<id>`.
     const [target, setTarget] = useState<string[]>([]);
     const [uploading, setUploading] = useState(false);
+    const userId = useAuthStore(state => state.userId);
+    const [showOptional, setShowOptional] = useState(() => readOptionalStepsOpen(userId));
+    const toggleOptional = () => {
+        setShowOptional(!showOptional);
+        writeOptionalStepsOpen(userId, !showOptional);
+    };
     const assignees = useQuery({ queryKey: ['execution-assignees', item.taskId], queryFn: () => tasksApi.executionAssignees(item.taskId), enabled: createAction && canAssign });
     const save = useMutation({
         mutationKey: ['task-execution', item.taskId, item.instanceDate],
@@ -72,23 +81,41 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) { toast.error(getErrorMessage(error, t('execution.downloadFailed'))); }
     };
+    // Required and optional steps are only told apart where it matters: while validating a success.
+    const distinguish = !readOnly && status === 'SUCCESS';
+    const mainSteps = distinguish ? steps.filter(step => step.required) : steps;
+    const optionalSteps = distinguish ? steps.filter(step => !step.required) : [];
+    const renderStep = (step: (typeof steps)[number]) => {
+        const record = item.executionRecord?.find(answer => answer.id === step.id);
+        const requirementId = `execution-${step.id}-requirement`;
+        const field = { id: `execution-${step.id}`, disabled: busy, 'aria-required': distinguish && step.required, 'aria-describedby': distinguish ? requirementId : undefined };
+        return <div key={step.id} className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
+                <Label htmlFor={`execution-${step.id}`}>{step.label}</Label>
+                {distinguish && <Badge id={requirementId} variant={step.required ? 'default' : 'outline'}>{t(step.required ? 'execution.required' : 'execution.optional')}</Badge>}
+            </div>
+            {readOnly ? (step.kind === 'PHOTO' ? <Button variant="outline" onClick={() => download(String(record?.value))}>{t('execution.viewPhoto')}</Button> : <p className="text-sm whitespace-pre-wrap">{typeof record?.value === 'boolean' ? t(record.value ? 'execution.checked' : 'execution.unchecked') : String(record?.value ?? '')}</p>)
+                : step.kind === 'CHECK' ? <Checkbox {...field} checked={values[step.id] === true} onCheckedChange={checked => setValues(current => ({ ...current, [step.id]: checked === true }))} />
+                : step.kind === 'PHOTO' ? <><Input {...field} type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void upload(step.id, event.target.files?.[0]); }} /><p className="text-xs text-muted-foreground">{values[step.id] ? t('execution.photoReady') : t('execution.photoLimit')}</p></>
+                : <Input {...field} type={step.kind === 'NUMBER' ? 'number' : 'text'} step={step.kind === 'NUMBER' ? 'any' : undefined} className={step.kind === 'NUMBER' ? '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none' : undefined} maxLength={2000} value={String(values[step.id] ?? '')} onChange={event => setValues(current => ({ ...current, [step.id]: step.kind === 'NUMBER' && event.target.value !== '' ? Number(event.target.value) : event.target.value }))} />}
+        </div>;
+    };
     return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden">
             <DialogHeader>
                 <DialogTitle>{readOnly ? t('execution.report') : status === 'FAILED' ? t('taskBoard.failDialogTitle') : t('execution.complete')}</DialogTitle>
                 <DialogDescription>{item.taskName} · {item.instanceDate}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-5">
-                {steps.map(step => {
-                    const record = item.executionRecord?.find(answer => answer.id === step.id);
-                    return <div key={step.id} className="space-y-2">
-                        <Label htmlFor={`execution-${step.id}`}>{step.label}{step.required && !readOnly ? ' *' : ''}</Label>
-                        {readOnly ? (step.kind === 'PHOTO' ? <Button variant="outline" onClick={() => download(String(record?.value))}>{t('execution.viewPhoto')}</Button> : <p className="text-sm whitespace-pre-wrap">{typeof record?.value === 'boolean' ? t(record.value ? 'execution.checked' : 'execution.unchecked') : String(record?.value ?? '')}</p>)
-                            : step.kind === 'CHECK' ? <Checkbox id={`execution-${step.id}`} disabled={busy} checked={values[step.id] === true} onCheckedChange={checked => setValues(current => ({ ...current, [step.id]: checked === true }))} />
-                            : step.kind === 'PHOTO' ? <><Input id={`execution-${step.id}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={event => { void upload(step.id, event.target.files?.[0]); }} /><p className="text-xs text-muted-foreground">{values[step.id] ? t('execution.photoReady') : t('execution.photoLimit')}</p></>
-                            : <Input id={`execution-${step.id}`} type={step.kind === 'NUMBER' ? 'number' : 'text'} step={step.kind === 'NUMBER' ? 'any' : undefined} className={step.kind === 'NUMBER' ? '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none' : undefined} maxLength={2000} disabled={busy} value={String(values[step.id] ?? '')} onChange={event => setValues(current => ({ ...current, [step.id]: step.kind === 'NUMBER' && event.target.value !== '' ? Number(event.target.value) : event.target.value }))} />}
-                    </div>;
-                })}
+            {/* Only this area scrolls, so the title and the actions stay in view. */}
+            <div className="-mr-4 -ml-1 min-h-0 flex-1 space-y-5 overflow-y-auto py-1 pr-4 pl-1">
+                {mainSteps.map(renderStep)}
+                {optionalSteps.length > 0 && <div className="space-y-4">
+                    <Button type="button" variant="ghost" className="w-full justify-between border border-dashed" aria-expanded={showOptional} onClick={toggleOptional}>
+                        {t('execution.optionalSteps', { count: optionalSteps.length })}
+                        <ChevronDown aria-hidden="true" className={showOptional ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                    </Button>
+                    {showOptional && optionalSteps.map(renderStep)}
+                </div>}
                 {!readOnly && <>
                     <Label htmlFor="execution-comment">{t('execution.comment')}</Label>
                     <Textarea id="execution-comment" placeholder={t('taskBoard.failCommentPlaceholder')} maxLength={2000} disabled={busy} value={comment} onChange={event => setComment(event.target.value)} />
