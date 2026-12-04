@@ -1071,7 +1071,10 @@ describe('TodosService attachments', () => {
 
     const file = await service.downloadAttachment(2, saved.id, actor());
     expect(file.filename).toBe('a.pdf');
-    file.stream.destroy();
+    // Read to the end: a stream still opening when the folder is removed throws in a later suite.
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.stream) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks)).toEqual(PDF);
 
     attachment.findFirst.mockResolvedValue({
       id: 'missing-on-disk',
