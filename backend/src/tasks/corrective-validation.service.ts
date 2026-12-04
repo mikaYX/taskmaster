@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import {
+  activeMembers,
   assertValidator,
   validatorUsersWhere,
   ValidatorChoice,
@@ -47,17 +48,20 @@ export class CorrectiveValidationService {
         select: {
           id: true,
           name: true,
-          _count: { select: { members: true } },
+          _count: { select: { members: { where: activeMembers() } } },
         },
         orderBy: { name: 'asc' },
       }),
     ]);
     return {
       users,
-      groups: groups.map(({ _count, ...group }) => ({
-        ...group,
-        memberCount: _count.members,
-      })),
+      // A team nobody belongs to would leave the action waiting for ever.
+      groups: groups
+        .filter(({ _count }) => _count.members > 0)
+        .map(({ _count, ...group }) => ({
+          ...group,
+          memberCount: _count.members,
+        })),
     };
   }
 
@@ -241,6 +245,8 @@ export class CorrectiveValidationService {
     }
     if (dto.assigneeId || dto.assigneeGroupId) {
       await this.assertAssignee(action.task.siteId, dto);
+      if (dto.assigneeId)
+        await this.assertCanStillValidate(action, dto.assigneeId);
       change.assigneeId = dto.assigneeId ?? null;
       change.assigneeGroupId = dto.assigneeGroupId ?? null;
     }
@@ -255,6 +261,30 @@ export class CorrectiveValidationService {
     });
     this.notifications.notifyActionValidation(id, 'REJECTED', user.sub);
     return result;
+  }
+
+  /** Handing the action to its only possible validator would block it. */
+  private async assertCanStillValidate(
+    action: {
+      validatorId: number | null;
+      validatorGroupId: number | null;
+      task: { siteId: number };
+    },
+    assigneeId: number,
+  ) {
+    if (action.validatorId === assigneeId) {
+      throw new BadRequestException(
+        'The validator must differ from the person or team doing the action',
+      );
+    }
+    if (action.validatorGroupId) {
+      await assertValidator(
+        this.prisma,
+        action.task.siteId,
+        { validatorGroupId: action.validatorGroupId },
+        assigneeId,
+      );
+    }
   }
 
   private async assertAssignee(
@@ -292,7 +322,12 @@ export class CorrectiveValidationService {
     if (action.state === 'CLOSED') {
       throw new BadRequestException('This action is already closed');
     }
-    await assertValidator(this.prisma, action.task.siteId, choice);
+    await assertValidator(
+      this.prisma,
+      action.task.siteId,
+      choice,
+      action.assigneeId,
+    );
     const result = await this.transition(action, {
       validatorId: choice.validatorId ?? null,
       validatorGroupId: choice.validatorGroupId ?? null,

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Corrective action validation:** a team without an active member, or whose only member is the person doing the action, can no longer be chosen as validator, and empty teams are no longer offered.
+- **Corrective action validation:** a validator who submitted the action is now told why there is nothing to approve.
+- **Audit file:** each corrective action lists who submitted, approved, refused or reopened it, when and why, and the audit log of the file includes the operations on corrective actions.
+
 ## [1.2.3-beta.5] - 2026-12-04
 
 Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). It includes the changes prepared as 1.2.3-beta.4, which was not published.

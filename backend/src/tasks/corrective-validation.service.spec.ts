@@ -33,6 +33,7 @@ function setup(overrides: Record<string, unknown> = {}) {
       findFirst: jest.fn().mockResolvedValue({ id: 9 }),
     },
     group: { findFirst: jest.fn().mockResolvedValue(null) },
+    userGroupMembership: { count: jest.fn().mockResolvedValue(1) },
     taskActionValidation: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   const prisma = {
@@ -190,5 +191,46 @@ describe('validator of a new corrective action', () => {
     await expect(
       resolveNewValidation(prisma, task, { validatorId: 9 }, {}),
     ).rejects.toThrow('manager or a team');
+  });
+});
+
+describe('a validating team nobody could answer for', () => {
+  it('is refused when it has no other active member', async () => {
+    const { prisma, client } = setup();
+    client.group.findFirst.mockResolvedValue({ id: 4 });
+    client.userGroupMembership.count.mockResolvedValue(0);
+    await expect(
+      resolveNewValidation(
+        prisma,
+        { id: 1, siteId: 1 },
+        { validatorGroupId: 4 },
+        { assigneeId: 1 },
+      ),
+    ).rejects.toThrow('active member');
+    expect(client.userGroupMembership.count).toHaveBeenCalledWith({
+      where: { groupId: 4, user: { deletedAt: null, id: { not: 1 } } },
+    });
+  });
+
+  it('cannot be left with only the new assignee on a refusal', async () => {
+    const { service, client } = setup({
+      state: 'PENDING',
+      validatorId: null,
+      validatorGroupId: 4,
+      validatorGroup: { deletedAt: null, members: [{ userId: 2 }] },
+    });
+    client.group.findFirst.mockResolvedValue({ id: 4 });
+    client.userGroupMembership.count.mockResolvedValue(0);
+    await expect(
+      service.reject(5, { reason: 'Again', assigneeId: 9 }, validator),
+    ).rejects.toThrow('active member');
+    expect(client.correctiveAction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refusal from handing the action to its validator', async () => {
+    const { service } = setup({ state: 'PENDING', submittedById: 1 });
+    await expect(
+      service.reject(5, { reason: 'Again', assigneeId: 2 }, validator),
+    ).rejects.toThrow('must differ');
   });
 });

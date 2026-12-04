@@ -42,6 +42,42 @@ const personName = (
   user?: { username: string; fullname: string | null } | null,
 ) => user?.fullname || user?.username || null;
 
+/** The validation history kept on a corrective action. */
+const actionHistory = (history: unknown) =>
+  (Array.isArray(history)
+    ? (history as {
+        event: string;
+        byName: string;
+        at: string;
+        comment?: string;
+      }[])
+    : []
+  ).map((entry) => ({
+    event: entry.event,
+    by: entry.byName,
+    at: new Date(entry.at),
+    comment: entry.comment ?? null,
+  }));
+
+/**
+ * The corrective action a successful log entry is about. Their routes do not name the
+ * task, and a refused attempt is logged under the same action name.
+ */
+export function auditLogActionId(entry: { details: string | null }) {
+  try {
+    const { url, status } = JSON.parse(entry.details ?? '{}') as {
+      url?: unknown;
+      status?: unknown;
+    };
+    const found = /\/corrective-actions\/(\d+)/.exec(
+      typeof url === 'string' ? url : '',
+    );
+    return found && status === 'SUCCESS' ? Number(found[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The task an audit log entry is about, whichever way it was written. */
 export function auditLogTaskId(entry: {
   category: string;
@@ -185,6 +221,7 @@ export class AuditExportService {
         resolution: action.resolution,
         validator:
           personName(action.validator) ?? action.validatorGroup?.name ?? null,
+        history: actionHistory(action.history),
         closedAt: action.closedAt,
       })),
       overrides: overrides.map((override) => ({
@@ -297,6 +334,11 @@ export class AuditExportService {
       select: { id: true, name: true },
     });
     const names = new Map(tasks.map((task) => [task.id, task.name]));
+    const actions = await this.prisma.client.correctiveAction.findMany({
+      where: { task: { siteId } },
+      select: { id: true, taskId: true },
+    });
+    const actionTasks = new Map(actions.map((a) => [a.id, a.taskId]));
     const rows = await this.prisma.client.auditLog.findMany({
       where: {
         timestamp: { gte: start, lt: new Date(+end + DAY_MS) },
@@ -310,7 +352,10 @@ export class AuditExportService {
       take: MAX_LOG_SCANNED + 1,
     });
     const matching = rows.slice(0, MAX_LOG_SCANNED).flatMap((row) => {
-      const taskId = auditLogTaskId(row);
+      const actionId = auditLogActionId(row);
+      const taskId =
+        auditLogTaskId(row) ??
+        (actionId === null ? null : (actionTasks.get(actionId) ?? null));
       const taskName = taskId === null ? undefined : names.get(taskId);
       return taskName === undefined
         ? []

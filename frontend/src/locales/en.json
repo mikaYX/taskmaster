@@ -1440,6 +1440,8 @@
         "context": "Context: {{context}}"
     },
     "actionValidation": {
+        "ownSubmission": "You submitted this action and are its validator: change the validator, or withdraw the request so that someone else submits it.",
+        "ownSubmissionTeam": "You submitted this action: another member of the team must validate it, or a manager must change the validator.",
         "title": "Corrective action validation",
         "description": "Corrective actions of this task only close once approved.",
         "validator": "Validator",

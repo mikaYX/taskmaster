@@ -49,6 +49,8 @@ export interface AuditFileData {
     resolution: string | null;
     /** Set on actions whose closing needs an approval. */
     validator?: string | null;
+    /** Who submitted, approved, refused or reopened, and why. */
+    history?: { event: string; by: string; at: Date; comment: string | null }[];
     closedAt: Date | null;
   }[];
   overrides: {
@@ -77,6 +79,12 @@ const STATUS = {
   FAILED: { key: 'statusFailed', color: '#dc2626' },
   MISSING: { key: 'statusMissing', color: '#d97706' },
   RUNNING: { key: 'statusRunning', color: '#2563eb' },
+} as const;
+const HISTORY = {
+  SUBMITTED: 'historySubmitted',
+  APPROVED: 'historyApproved',
+  REJECTED: 'historyRejected',
+  REOPENED: 'historyReopened',
 } as const;
 const OMITTED = {
   format: 'photoFormat',
@@ -328,6 +336,18 @@ export function renderAuditFile(data: AuditFileData): Promise<Buffer> {
     );
     if (action.resolution) {
       write(fill(text.resolution, { text: action.resolution }), { indent: 12 });
+    }
+    for (const entry of action.history ?? []) {
+      const key = HISTORY[entry.event as keyof typeof HISTORY];
+      if (!key) continue;
+      const line = fill(text[key], {
+        date: dateTime(entry.at),
+        name: entry.by,
+      });
+      write(entry.comment ? `${line} — ${entry.comment}` : line, {
+        size: 8,
+        indent: 12,
+      });
     }
     doc.moveDown(0.4);
   }

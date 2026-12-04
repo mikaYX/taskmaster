@@ -16,10 +16,25 @@ export const validatorUsersWhere = (siteId: number): Prisma.UserWhereInput => ({
   ],
 });
 
+/** Active members of a team: only they can give an approval. */
+export const activeMembers = (
+  excludedUserId?: number | null,
+): Prisma.UserGroupMembershipWhereInput => ({
+  user: {
+    deletedAt: null,
+    ...(excludedUserId && { id: { not: excludedUserId } }),
+  },
+});
+
+/**
+ * `assigneeId` is the person doing the action: a team whose only member is that person
+ * could never approve anything.
+ */
 export async function assertValidator(
   prisma: PrismaService,
   siteId: number,
   { validatorId, validatorGroupId }: ValidatorChoice,
+  assigneeId?: number | null,
 ): Promise<void> {
   if (!validatorId === !validatorGroupId) {
     throw new BadRequestException('Choose one validator: a person or a team');
@@ -36,6 +51,16 @@ export async function assertValidator(
   if (!found) {
     throw new BadRequestException(
       'The validator must be a manager or a team of the task site',
+    );
+  }
+  if (
+    validatorGroupId &&
+    !(await prisma.client.userGroupMembership.count({
+      where: { groupId: validatorGroupId, ...activeMembers(assigneeId) },
+    }))
+  ) {
+    throw new BadRequestException(
+      'The validating team needs an active member other than the person doing the action',
     );
   }
 }
@@ -65,7 +90,7 @@ export async function resolveNewValidation(
   }
   const { validatorId, validatorGroupId } = requested;
   if (!validatorId && !validatorGroupId) return {};
-  await assertValidator(prisma, task.siteId, requested);
+  await assertValidator(prisma, task.siteId, requested, assignee.assigneeId);
   if (
     (validatorId && validatorId === assignee.assigneeId) ||
     (validatorGroupId && validatorGroupId === assignee.assigneeGroupId)

@@ -74,7 +74,8 @@ Switch **Have the closing validated** on in the failure dialog and pick a manage
 
 - The assignee describes the resolution and **submits** it: the action moves to **To validate**.
 - The validator **approves** it (it closes) or **sends it back** with a reason, and may change what to do, the due date or the assignee. It returns to **Open**.
-- Nobody approves their own submission. A manager can change the validator, for instance when that person has left.
+- Nobody approves their own submission. A team needs a member other than the person doing the action. A manager can change the validator, for instance when that person has left.
+- The audit file lists every submission, approval, refusal and reopening.
 - The occurrence stays failed throughout, and an escalation treats the action as unresolved until it closes.
 
 The **Corrective actions** page lists open, to validate and closed actions.

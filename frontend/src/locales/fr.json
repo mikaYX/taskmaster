@@ -1440,6 +1440,8 @@
         "context": "Contexte : {{context}}"
     },
     "actionValidation": {
+        "ownSubmission": "Vous avez soumis cette action et en êtes le validateur : changez de validateur, ou retirez la demande pour qu’une autre personne la soumette.",
+        "ownSubmissionTeam": "Vous avez soumis cette action : un autre membre de l’équipe doit la valider, ou un manager doit changer de validateur.",
         "title": "Validation des actions correctives",
         "description": "Les actions correctives de cette tâche ne se clôturent qu’après approbation.",
         "validator": "Validateur",

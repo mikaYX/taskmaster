@@ -40,6 +40,11 @@ describe('corrective action card', () => {
         fireEvent.click(screen.getByRole('button', { name: 'actionValidation.approve' }));
         await waitFor(() => expect(correctiveActionsApi.approve).toHaveBeenCalledWith(3));
     });
+    it('tells a validator why their own submission cannot be approved by them', () => {
+        show({ state: 'PENDING', resolution: 'Done', ownSubmission: true });
+        expect(screen.getByText('actionValidation.ownSubmission')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'actionValidation.approve' })).toBeNull();
+    });
     it('requires a reason to send an action back, and can change what to do', async () => {
         show({ state: 'PENDING', resolution: 'Done', canUpdate: false, canValidate: true });
         fireEvent.click(screen.getByRole('button', { name: 'actionValidation.refuse' }));

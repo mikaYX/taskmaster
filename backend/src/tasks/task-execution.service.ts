@@ -225,6 +225,12 @@ export class TaskExecutionService {
         action.state === 'PENDING' &&
         isValidator &&
         action.submittedById !== user.sub,
+      // Said to a validator who submitted the action, instead of hiding the buttons silently.
+      ownSubmission:
+        action.needsValidation &&
+        action.state === 'PENDING' &&
+        isValidator &&
+        action.submittedById === user.sub,
       canChangeValidator:
         action.needsValidation &&
         action.state !== 'CLOSED' &&

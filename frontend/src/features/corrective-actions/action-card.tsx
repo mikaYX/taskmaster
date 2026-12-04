@@ -142,6 +142,10 @@ export function ActionCard({ action, canUpdate, onUpdated }: { action: Correctiv
                 <p className="whitespace-pre-wrap text-sm">{action.resolution}</p>
             </div>}
 
+            {isPending && action.ownSubmission && <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs">
+                {t(action.validatorGroup ? 'actionValidation.ownSubmissionTeam' : 'actionValidation.ownSubmission')}
+            </p>}
+
             {isPending && (action.canValidate || canUpdate) && <div className="flex flex-wrap justify-end gap-2">
                 {canUpdate && <Button variant="ghost" className="gap-2" disabled={update.isPending} onClick={() => update.mutate(() => correctiveActionsApi.update(action.id, 'OPEN', action.resolution ?? undefined))}>
                     <Undo2 aria-hidden="true" className="h-4 w-4" />

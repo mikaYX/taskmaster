@@ -358,7 +358,26 @@ postgresTests('execution against isolated PostgreSQL', () => {
       } as unknown as PrismaService,
       { notifyActionValidation: jest.fn() } as unknown as NotificationsService,
     );
+    const empty = await client.group.create({
+      data: { name: `empty-${randomUUID()}`, siteId },
+    });
+    const alone = await client.group.create({
+      data: {
+        name: `alone-${randomUUID()}`,
+        siteId,
+        members: { create: { userId: manager.id } },
+      },
+    });
     try {
+      const offered = await validation.candidates(siteId);
+      expect(offered.groups.map((group) => group.id)).toEqual([alone.id]);
+      await expect(
+        validation.saveTaskValidation(
+          task.id,
+          { validatorGroupId: empty.id },
+          boss,
+        ),
+      ).rejects.toThrow('active member');
       await validation.saveTaskValidation(
         task.id,
         { validatorId: manager.id },
@@ -401,6 +420,9 @@ postgresTests('execution against isolated PostgreSQL', () => {
       expect(failed.status).toBe('FAILED');
     } finally {
       await client.task.delete({ where: { id: task.id } });
+      await client.group.deleteMany({
+        where: { id: { in: [empty.id, alone.id] } },
+      });
       await client.user.delete({ where: { id: manager.id } });
     }
   });

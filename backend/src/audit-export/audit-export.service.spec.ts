@@ -1,5 +1,9 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { AuditExportService, auditLogTaskId } from './audit-export.service';
+import {
+  AuditExportService,
+  auditLogActionId,
+  auditLogTaskId,
+} from './audit-export.service';
 import { renderAuditFile } from './audit-file';
 
 const day = new Date('2026-11-10T00:00:00Z');
@@ -204,4 +208,62 @@ describe('AuditExportService', () => {
     ).toBe(5);
     expect(auditLogTaskId({ ...entry, target: 'User:5' })).toBeNull();
   });
+});
+
+describe('corrective actions in the audit log', () => {
+  const entry = (url: string, status: string) => ({
+    details: JSON.stringify({ url, status }),
+  });
+
+  it('names the action of a successful operation only', () => {
+    const url = '/api/corrective-actions/5/approve';
+    expect(auditLogActionId(entry(url, 'SUCCESS'))).toBe(5);
+    expect(auditLogActionId(entry(url, 'FAILURE'))).toBeNull();
+    expect(auditLogActionId(entry('/api/tasks/5', 'SUCCESS'))).toBeNull();
+    expect(auditLogActionId({ details: 'not json' })).toBeNull();
+  });
+});
+
+it('keeps the validation history and the operations of corrective actions', async () => {
+  const { service, client } = setup(true);
+  client.correctiveAction.findMany.mockResolvedValue([
+    {
+      id: 5,
+      taskId: 7,
+      instanceDate: day,
+      task: { name: 'Ronde', deletedAt: null },
+      title: 'Repair',
+      state: 'CLOSED',
+      history: [
+        { event: 'REJECTED', byName: 'chief', at: day, comment: 'Again' },
+      ],
+    },
+  ] as never);
+  client.auditLog.findMany.mockResolvedValue([
+    {
+      timestamp: day,
+      actorName: 'chief',
+      action: 'CORRECTIVE_ACTION_REJECTED',
+      category: 'TASK',
+      target: '/api/corrective-actions/:id/reject',
+      details: JSON.stringify({
+        url: '/api/corrective-actions/5/reject',
+        status: 'SUCCESS',
+      }),
+    },
+  ] as never);
+  const data = await service.collect(
+    { siteId: 1, startDate: '2026-11-01', endDate: '2026-11-30' },
+    'admin',
+  );
+  expect(data.actions[0].history).toEqual([
+    { event: 'REJECTED', by: 'chief', at: day, comment: 'Again' },
+  ]);
+  expect(data.log?.entries).toEqual([
+    expect.objectContaining({
+      action: 'CORRECTIVE_ACTION_REJECTED',
+      taskName: 'Ronde',
+    }),
+  ]);
+  expect((await renderAuditFile(data)).length).toBeGreaterThan(1000);
 });

@@ -227,6 +227,8 @@ export interface CorrectiveAction {
   validatorGroup?: { id: number; name: string } | null;
   history?: CorrectiveActionEvent[];
   canValidate?: boolean;
+  /** The reader is a validator but submitted the action. */
+  ownSubmission?: boolean;
   canChangeValidator?: boolean;
   task: { name: string; siteId: number };
   assignee: { id: number; username: string; fullname: string | null } | null;
