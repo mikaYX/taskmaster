@@ -49,19 +49,12 @@ if (-not (Test-Path $exePath) -or -not (Test-Path $xmlPath)) {
 
 Write-Stage 'Installation du service Windows...'
 
-$existing = Get-Service -Name 'Taskmaster' -ErrorAction SilentlyContinue
-if ($existing) {
+if (Get-TaskmasterServiceStatus) {
     Write-Stage 'Service Taskmaster deja enregistre, arret avant reconfiguration.'
-    if ($existing.Status -ne 'Stopped') {
-        & $exePath stop
-    }
-    & $exePath uninstall
+    Remove-TaskmasterService -ExePath $exePath
 }
 
-& $exePath install
-if ($LASTEXITCODE -ne 0) {
-    throw "WinSW 'install' failed with exit code $LASTEXITCODE"
-}
+Register-TaskmasterService -ExePath $exePath
 
 # WinSW has no native delayed-auto-start flag or "run as" element that avoids
 # ever writing a password - configure both via sc.exe instead. LocalService

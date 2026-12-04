@@ -18,26 +18,12 @@ param(
 
 $exePath = Join-Path $ServiceDir 'taskmaster-service.exe'
 
-$existing = Get-Service -Name 'Taskmaster' -ErrorAction SilentlyContinue
-if (-not $existing) {
+if (-not (Get-TaskmasterServiceStatus)) {
     Write-Stage 'Service Taskmaster deja absent, rien a faire.'
     exit 0
 }
 
-Write-Stage 'Arret du service Taskmaster...'
-if ($existing.Status -ne 'Stopped') {
-    if (Test-Path $exePath) {
-        & $exePath stop
-    } else {
-        Stop-Service -Name 'Taskmaster' -Force -ErrorAction SilentlyContinue
-    }
-}
-
-Write-Stage 'Suppression du service Taskmaster...'
-if (Test-Path $exePath) {
-    & $exePath uninstall
-} else {
-    & sc.exe delete Taskmaster | Out-Null
-}
+Write-Stage 'Arret et suppression du service Taskmaster...'
+Remove-TaskmasterService -ExePath $exePath
 
 Write-Stage 'Service Taskmaster supprime (ProgramData conserve).'

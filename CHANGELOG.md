@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows installer:** an update no longer fails now and then with `WinSW 'install' failed with exit code 1073`: the service is unregistered only once it has stopped.
+- **Windows installer:** a failed update no longer removes the existing Taskmaster service.
+
+### Security
+
+- **Windows installer:** the database passwords passed on the command line are masked in `install.log`, including the entries of earlier installations. Passwords already written to a log should be changed.
+
 ## [1.2.3-beta.6] - 2026-12-04
 
 Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5.

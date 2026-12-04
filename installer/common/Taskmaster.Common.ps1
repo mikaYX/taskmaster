@@ -33,6 +33,92 @@ function Write-Stage {
     Write-Host "==> $Message" -ForegroundColor Cyan
 }
 
+function Get-TaskmasterServiceStatus {
+    <# Status of a service as text, or $null when it is not registered. The handle is released: an open one keeps a deleted service "marked for deletion". #>
+    param([string] $Name = 'Taskmaster')
+    $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if (-not $svc) { return $null }
+    $status = "$($svc.Status)"
+    if ($svc -is [System.IDisposable]) { $svc.Dispose() }
+    return $status
+}
+
+function Remove-TaskmasterService {
+    <#
+      Stops then unregisters the service, waiting for each step to really end.
+      WinSW's `stop` returns before the service is stopped; uninstalling at that
+      point only marks it for deletion and the following `install` fails with
+      error 1073 ("the specified service already exists").
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [int] $TimeoutSeconds = 90
+    )
+    $status = Get-TaskmasterServiceStatus
+    if (-not $status) { return }
+    $hasExe = Test-Path $ExePath
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ($status -and $status -ne 'Stopped') {
+        if ((Get-Date) -ge $deadline) {
+            throw "Le service Taskmaster ne s'arrete pas (etat : $status) apres $TimeoutSeconds secondes."
+        }
+        # 'Running' again means a restart-on-failure fired meanwhile: stop it again.
+        if ($status -eq 'Running') {
+            if ($hasExe) { & $ExePath stop | Out-Host } else { Stop-Service -Name 'Taskmaster' -Force -ErrorAction SilentlyContinue }
+        }
+        Start-Sleep -Seconds 1
+        $status = Get-TaskmasterServiceStatus
+    }
+    if (-not $status) { return }
+
+    if ($hasExe) { & $ExePath uninstall | Out-Host } else { & sc.exe delete Taskmaster | Out-Null }
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while (Get-TaskmasterServiceStatus) {
+        if ((Get-Date) -ge $deadline) {
+            throw "Le service Taskmaster reste marque pour suppression apres $TimeoutSeconds secondes. Fermez la console Services (services.msc) et le Gestionnaire des taches, ou redemarrez le serveur, puis relancez l'installation."
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+
+function Register-TaskmasterService {
+    <# Runs WinSW `install`, retrying while Windows is still releasing the previous registration. #>
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [int] $Attempts = 5,
+        [int] $DelaySeconds = 3
+    )
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & $ExePath install | Out-Host
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($attempt -lt $Attempts) { Start-Sleep -Seconds $DelaySeconds }
+    }
+    throw "WinSW 'install' failed with exit code $LASTEXITCODE"
+}
+
+function Hide-TaskmasterCommandLineSecrets {
+    <#
+      Masks the passwords and connection strings passed to orchestrate-install.ps1
+      in a line of text. Start-Transcript copies the whole command line into the
+      log header and PowerShell 5.1 has no option to leave it out.
+    #>
+    param([AllowEmptyString()] [string] $Line)
+    if ($Line -notmatch 'orchestrate-install\.ps1') { return $Line }
+    # A value ends at the next parameter of orchestrate-install.ps1, not at any " -word" a password may contain.
+    $parameters = 'Port|AccessMode|HostName|PublicUrl|OfflineMode|BackupPath|DataDir|InstallDir|PostgresMode|PostgresInstallerPath|ExistingDatabaseUrl|ExistingPgBinPath|PostgresDbHost|PostgresDbPort|PostgresDb|PostgresUser|PostgresPassword|PostgresAdminUser|PostgresAdminPassword|RedisMode|MemuraiInstallerPath|ExistingRedisUrl|RedisDbHost|RedisDbPort'
+    return $Line -replace "(-(?:PostgresPassword|PostgresAdminPassword|ExistingDatabaseUrl|ExistingRedisUrl) )(?=\S).+?(?=\s-(?:$parameters)(?:\s|`$)|`$)", '$1********'
+}
+
+function Protect-TaskmasterLog {
+    <# Rewrites the install log with the secrets masked, earlier runs included. #>
+    param([Parameter(Mandatory)] [string] $Path)
+    if (-not (Test-Path $Path)) { return }
+    $lines = @(Get-Content -Path $Path -Encoding UTF8 | ForEach-Object { Hide-TaskmasterCommandLineSecrets $_ })
+    Set-Content -Path $Path -Value $lines -Encoding UTF8
+}
+
 function New-RandomSecret {
     <# Cryptographically random secret, base64url-encoded (no padding), for AUTH_SECRET / BOOTSTRAP_SECRET / BACKUP_ENCRYPTION_KEY. #>
     param(

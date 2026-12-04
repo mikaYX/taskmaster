@@ -102,6 +102,9 @@ Start-Transcript -Path $logPath -Append | Out-Null
 # real failure. Confirmed on a real install that failed before reaching
 # New-EnvFileIfMissing.
 $wasCreated = $false
+$isUpgrade = Test-Path $envFilePath
+$serviceStepStarted = $false
+$serviceDependencies = @()
 
 try {
     # Dot-sourced, not Import-Module'd: see Taskmaster.Common.ps1's own header
@@ -128,7 +131,6 @@ try {
     # TaskmasterConfigDlg is now skipped and never collects on upgrade - and
     # run `prisma migrate deploy` against the wrong target instead of the
     # real production database this instance has actually been using.
-    $isUpgrade = Test-Path $envFilePath
     $existingEnv = @{}
     if ($isUpgrade) {
         Write-Stage 'Installation existante detectee : reutilisation de la configuration (.env) existante...'
@@ -332,9 +334,9 @@ try {
     # migration) succeeded, only this un-parameterized call failed with
     # "WinSW service files not found in C:\Program Files\Taskmaster\service".
     $serviceDir = Join-Path (Split-Path $InstallDir -Parent) 'service'
-    $serviceDependencies = @()
     if ($PostgresMode -eq 'Local') { $serviceDependencies += 'postgresql-x64-18' }
     if ($RedisMode -eq 'Local') { $serviceDependencies += 'Memurai' }
+    $serviceStepStarted = $true
     & (Join-Path $PSScriptRoot 'service\install-service.ps1') -ServiceDir $serviceDir -Dependencies $serviceDependencies
 
     # ---- Start Menu shortcut: write it here, not via MSI's CreateShortcuts -
@@ -435,20 +437,28 @@ try {
     # "Existing" servers, or a separate system component in "Local" mode) or
     # ProgramData\Taskmaster's data/backups/logs, only what THIS run itself
     # just created: a brand-new .env (never one that already existed - see
-    # $wasCreated from New-EnvFileIfMissing) and the Taskmaster service (if
-    # InstallService above ran before the later failure).
+    # $wasCreated from New-EnvFileIfMissing) and, on a fresh install only, the
+    # Taskmaster service. On an upgrade the service existed before this run:
+    # removing it would leave a working server without any service.
     try {
         if ($wasCreated -and (Test-Path $envFilePath)) {
             Remove-Item $envFilePath -Force -ErrorAction SilentlyContinue
         }
         $serviceDir = Join-Path (Split-Path $InstallDir -Parent) 'service'
-        & (Join-Path $PSScriptRoot 'service\uninstall-service.ps1') -ServiceDir $serviceDir
+        if (-not $isUpgrade) {
+            & (Join-Path $PSScriptRoot 'service\uninstall-service.ps1') -ServiceDir $serviceDir
+        } elseif ($serviceStepStarted -and -not (Get-TaskmasterServiceStatus)) {
+            & (Join-Path $PSScriptRoot 'service\install-service.ps1') -ServiceDir $serviceDir -Dependencies $serviceDependencies
+        }
     } catch {
         Write-Host "Nettoyage partiel echoue : $($_.Exception.Message)" -ForegroundColor Yellow
     }
 
     Write-Host "Journal d'installation (aucun secret n'y est ecrit) : $logPath"
     Stop-Transcript | Out-Null
+    if (Get-Command Protect-TaskmasterLog -ErrorAction SilentlyContinue) {
+        try { Protect-TaskmasterLog -Path $logPath } catch { Write-Warning "Masquage des secrets du journal impossible : $logPath" }
+    }
     # PowerShell runs hidden during install (no console to read this from) -
     # open the transcript directly so the failure is visible without the
     # admin having to go hunt for the file themselves.
@@ -457,3 +467,4 @@ try {
 }
 
 Stop-Transcript | Out-Null
+try { Protect-TaskmasterLog -Path $logPath } catch { Write-Warning "Masquage des secrets du journal impossible : $logPath" }

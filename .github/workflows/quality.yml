@@ -61,6 +61,9 @@ jobs:
       - name: Windows installer public URL checks
         shell: powershell
         run: ./installer/test-public-url.ps1
+      - name: Windows installer service control and log masking checks
+        shell: powershell
+        run: ./installer/test-service-control.ps1
       - name: Windows verification failure and redaction checks
         shell: powershell
         run: ./installer/test-verify-report.ps1
