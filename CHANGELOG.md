@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.6] - 2026-12-04
+
+Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5.
+
 ### Fixed
 
 - **Corrective action validation:** a team without an active member, or whose only member is the person doing the action, can no longer be chosen as validator, and empty teams are no longer offered.
