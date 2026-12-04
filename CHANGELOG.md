@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.5] - 2026-12-04
+
+Fifth beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.4.
+
 ### Fixed
 
 - **Validation dialog:** clicking the checkbox itself now ticks it directly; the clickable area of the card covered it.
