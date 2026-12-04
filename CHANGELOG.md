@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.4] - 2026-12-04
+
+Fourth beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`).
+
 **Database migration:** the migrations are folded again into one file, `20261204120001_baseline`. Compared with 1.2.3-beta.3 it adds the validation columns of `corrective_actions`, the `task_action_validations` table and the `PENDING` state. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
 
 ### Added
