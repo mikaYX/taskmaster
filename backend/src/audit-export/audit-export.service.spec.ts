@@ -120,6 +120,77 @@ describe('AuditExportService', () => {
     }
   });
 
+  it('keeps the checklist hierarchy and names the main step of an orphan sub-step', async () => {
+    const { service, client } = setup(false);
+    const [status] = await client.status.findMany();
+    client.status.findMany.mockResolvedValue([
+      {
+        ...status,
+        executionRecord: [
+          {
+            id: 'files',
+            label: 'Fichiers',
+            kind: 'CHECK',
+            value: false,
+            conditional: true,
+          },
+          {
+            id: 'run',
+            label: 'Relance',
+            kind: 'CHECK',
+            value: true,
+            parentId: 'files',
+            parentLabel: 'Fichiers',
+          },
+          {
+            id: 'note',
+            label: 'Remarque',
+            kind: 'TEXT',
+            value: 'ok',
+            parentId: 'gone',
+            parentLabel: 'Archivage',
+          },
+        ],
+      },
+    ] as never);
+
+    const data = await service.collect(query, 'alice');
+
+    expect(data.occurrences[0].answers).toMatchObject([
+      { label: 'Fichiers', conditional: true, nested: false },
+      { label: 'Relance', nested: true },
+      { label: 'Archivage › Remarque', nested: false },
+    ]);
+    for (const lang of ['fr', 'en'] as const) {
+      const pdf = await renderAuditFile({ ...data, lang });
+      expect(pdf.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('lists every photo of a step as its own entry', async () => {
+    const { service, client } = setup(false);
+    const [status] = await client.status.findMany();
+    const other = '12345678-1234-4234-8234-000000000002';
+    client.status.findMany.mockResolvedValue([
+      {
+        ...status,
+        executionRecord: [
+          { id: 'p', label: 'Photo', kind: 'PHOTO', value: [photoId, other] },
+        ],
+      },
+    ] as never);
+
+    const data = await service.collect(query, 'alice');
+
+    expect(data.occurrences[0].answers).toMatchObject([
+      { label: 'Photo (1/2)', value: photoId },
+      { label: 'Photo (2/2)', value: other },
+    ]);
+    expect(client.taskEvidence.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [photoId, other] } },
+    });
+  });
+
   it('finds the task of every kind of log entry', () => {
     const entry = { category: 'TASK', details: null };
     expect(auditLogTaskId({ ...entry, target: 'Task:3' })).toBe(3);

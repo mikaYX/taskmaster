@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   StreamableFile,
   UploadedFile,
@@ -24,6 +25,12 @@ import { Audit } from '../audit/decorators/audit.decorator';
 import { AuditCategory } from '../audit/audit.constants';
 import { ListCorrectiveActionsDto } from './dto/list-corrective-actions.dto';
 import { TaskExecutionService } from './task-execution.service';
+import { CorrectiveValidationService } from './corrective-validation.service';
+import {
+  RejectActionDto,
+  SubmitActionDto,
+  ValidatorDto,
+} from './dto/corrective-validation.dto';
 
 class UpdateCorrectiveActionDto {
   @IsIn(['OPEN', 'CLOSED']) state: 'OPEN' | 'CLOSED';
@@ -34,7 +41,89 @@ class UpdateCorrectiveActionDto {
 @UseGuards(CompositeAuthGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'MANAGER', 'USER')
 export class TaskExecutionController {
-  constructor(private readonly execution: TaskExecutionService) {}
+  constructor(
+    private readonly execution: TaskExecutionService,
+    private readonly validation: CorrectiveValidationService,
+  ) {}
+
+  @Get('tasks/:taskId/action-validation')
+  taskValidation(
+    @Param('taskId', ParseIntPipe) taskId: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.taskValidation(taskId, user);
+  }
+
+  @Put('tasks/:taskId/action-validation')
+  @Audit({
+    action: 'TASK_ACTION_VALIDATION_UPDATED',
+    category: AuditCategory.TASK,
+  })
+  saveTaskValidation(
+    @Param('taskId', ParseIntPipe) taskId: number,
+    @Body() dto: ValidatorDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.saveTaskValidation(taskId, dto, user);
+  }
+
+  @Get('corrective-actions/validators')
+  validators(@CurrentUser() user: JwtPayload) {
+    return this.validation.siteCandidates(user);
+  }
+
+  @Get('corrective-actions/:id/options')
+  options(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.options(id, user);
+  }
+
+  @Post('corrective-actions/:id/submit')
+  @Audit({
+    action: 'CORRECTIVE_ACTION_SUBMITTED',
+    category: AuditCategory.TASK,
+  })
+  submit(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SubmitActionDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.submit(id, dto, user);
+  }
+
+  @Post('corrective-actions/:id/approve')
+  @Audit({ action: 'CORRECTIVE_ACTION_APPROVED', category: AuditCategory.TASK })
+  approve(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.approve(id, user);
+  }
+
+  @Post('corrective-actions/:id/reject')
+  @Audit({ action: 'CORRECTIVE_ACTION_REJECTED', category: AuditCategory.TASK })
+  reject(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectActionDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.reject(id, dto, user);
+  }
+
+  @Put('corrective-actions/:id/validator')
+  @Audit({
+    action: 'CORRECTIVE_ACTION_VALIDATOR_CHANGED',
+    category: AuditCategory.TASK,
+  })
+  setValidator(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ValidatorDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.validation.setValidator(id, dto, user);
+  }
 
   @Post('tasks/:taskId/execution/evidence')
   @Audit({ action: 'TASK_EVIDENCE_UPLOADED', category: AuditCategory.TASK })

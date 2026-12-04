@@ -18,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReminderOffsetField } from "./reminder-offset-field";
 import { EscalationSection } from "./escalation-section";
+import { ActionValidationSection } from "./action-validation-section";
 
 const TypeIcon = ({ type }: { type: string }) => {
     switch (type) {
@@ -67,7 +68,10 @@ export function StepNotifications() {
         );
     }
 
-    const escalation = <EscalationSection channels={channels} users={users} groups={groups} />;
+    const escalation = <>
+        <EscalationSection channels={channels} users={users} groups={groups} />
+        <ActionValidationSection />
+    </>;
 
     if (channels.length === 0) {
         return (

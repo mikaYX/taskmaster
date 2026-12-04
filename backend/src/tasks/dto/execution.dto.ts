@@ -30,6 +30,10 @@ export class ChecklistStepDto {
   @IsIn(['CHECK', 'TEXT', 'NUMBER', 'PHOTO']) kind:
     'CHECK' | 'TEXT' | 'NUMBER' | 'PHOTO';
   @IsBoolean() required: boolean;
+  /** Sub-step of the closest main step above it (one level only). */
+  @IsOptional() @IsBoolean() sub?: boolean;
+  /** On a main checkbox step: show its sub-steps always, or only when non-compliant. */
+  @IsOptional() @IsIn(['ALWAYS', 'FAILED']) subStepsWhen?: 'ALWAYS' | 'FAILED';
 }
 
 export class ExecutionAnswerDto {
@@ -53,9 +57,20 @@ export class CorrectiveActionDto {
   @IsOptional() @IsInt() @Min(1) assigneeId?: number;
   /** A team takes the action together; mutually exclusive with `assigneeId`. */
   @IsOptional() @IsInt() @Min(1) assigneeGroupId?: number;
+  /** Who approves the closing; ignored when the task imposes its own validator. */
+  @IsOptional() @IsInt() @Min(1) validatorId?: number;
+  @IsOptional() @IsInt() @Min(1) validatorGroupId?: number;
 }
 
 export class ExecutionSubmissionDto {
+  /** Steps pointed out as the cause of a failure. */
+  @ValidateIf((_o, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @Matches(/^[a-zA-Z0-9_-]{1,64}$/, { each: true })
+  problemStepIds?: string[];
+
   @ValidateIf((_o, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(50)

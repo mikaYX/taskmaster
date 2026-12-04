@@ -2,35 +2,29 @@ import { format } from 'date-fns';
 import { Input } from '@/components/ui/input';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import {
     AlertTriangle,
-    CalendarDays,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
     CircleDot,
-    ClipboardList,
-    Clock,
-    Loader2,
-    RotateCcw,
+    Hourglass,
     Search,
     ShieldCheck,
     User,
 } from 'lucide-react';
 import { correctiveActionsApi } from '@/api/corrective-actions';
 import { getErrorMessage } from '@/api/http';
-import type { CorrectiveAction } from '@/api/types';
+import type { CorrectiveActionState } from '@/api/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSiteStore } from '@/stores/site-store';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Textarea } from '@/components/ui/textarea';
-import { getDateLocale } from '@/lib/date-locale';
 import { cn } from '@/lib/utils';
+import { ActionCard } from './action-card';
 
 export default function CorrectiveActionsPage() {
     const userId = useAuthStore(state => state.userId);
@@ -38,16 +32,12 @@ export default function CorrectiveActionsPage() {
     return <ActionsWorkspace key={`${userId}:${siteId}`} />;
 }
 
-/** "2026-10-20…" → a short date in the app language. */
-const shortDate = (iso: string) =>
-    new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(getDateLocale().code, { day: 'numeric', month: 'short', year: 'numeric' });
-
 function ActionsWorkspace() {
     const { t } = useTranslation();
     const client = useQueryClient();
     const siteId = useSiteStore(state => state.currentSiteId);
     const { userId } = useAuthStore();
-    const [filter, setFilter] = useState<'OPEN' | 'CLOSED'>('OPEN');
+    const [filter, setFilter] = useState<CorrectiveActionState>('OPEN');
     const [search, setSearch] = useState('');
     const [mine, setMine] = useState(false);
     const [overdueOnly, setOverdueOnly] = useState(false);
@@ -89,8 +79,8 @@ function ActionsWorkspace() {
 
         {/* ========== STATE TABS ========== */}
         <div role="group" aria-label={t('correctiveList.stateLabel')} className="inline-flex rounded-xl border bg-muted/40 p-1">
-            {(['OPEN', 'CLOSED'] as const).map(state => {
-                const Icon = state === 'OPEN' ? CircleDot : CheckCircle2;
+            {(['OPEN', 'PENDING', 'CLOSED'] as const).map(state => {
+                const Icon = state === 'OPEN' ? CircleDot : state === 'PENDING' ? Hourglass : CheckCircle2;
                 const active = filter === state;
                 return <button
                     key={state}
@@ -102,7 +92,7 @@ function ActionsWorkspace() {
                         active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                     )}
                 >
-                    <Icon className={cn('h-4 w-4', active && (state === 'OPEN' ? 'text-amber-500' : 'text-emerald-500'))} />
+                    <Icon className={cn('h-4 w-4', active && (state === 'OPEN' ? 'text-amber-500' : state === 'PENDING' ? 'text-sky-500' : 'text-emerald-500'))} />
                     {t(`execution.state.${state}`)}
                     {active && actions.data && (
                         <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{actions.data.total}</span>
@@ -126,7 +116,7 @@ function ActionsWorkspace() {
                 />
             </div>
             <div className="flex flex-wrap gap-2">
-                {toggle(mine, () => { setMine(value => !value); setPage(1); }, User, t('execution.onlyMine'))}
+                {toggle(mine, () => { setMine(value => !value); setPage(1); }, User, t(filter === 'PENDING' ? 'actionValidation.onlyMine' : 'execution.onlyMine'))}
                 {filter === 'OPEN' && toggle(overdueOnly, () => { setOverdueOnly(value => !value); setPage(1); }, AlertTriangle, t('execution.onlyOverdue'))}
             </div>
         </div>
@@ -163,95 +153,4 @@ function ActionsWorkspace() {
             </Button>
         </nav>}
     </div>;
-}
-
-function ActionCard({ action, canUpdate, onUpdated }: { action: CorrectiveAction; canUpdate: boolean; onUpdated: () => Promise<unknown> }) {
-    const { t } = useTranslation();
-    const [resolution, setResolution] = useState(action.resolution ?? '');
-    const update = useMutation({ mutationFn: (state: 'OPEN' | 'CLOSED') => correctiveActionsApi.update(action.id, state, resolution), onSuccess: onUpdated });
-    const isOpen = action.state === 'OPEN';
-    const overdue = isOpen && action.dueDate && action.dueDate.slice(0, 10) < format(new Date(), 'yyyy-MM-dd');
-    const assignee = action.assigneeGroup?.name ?? (action.assignee?.fullname || action.assignee?.username) ?? '';
-
-    return <article className="relative overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md">
-        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', overdue ? 'bg-red-500' : isOpen ? 'bg-amber-500' : 'bg-emerald-500')} />
-        <div className="space-y-4 p-5 pl-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
-                            isOpen ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-                        )}>
-                            {isOpen ? <CircleDot className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
-                            {t(isOpen ? 'correctiveList.open' : 'correctiveList.closed')}
-                        </span>
-                        {overdue && <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
-                            <AlertTriangle className="h-3 w-3" />
-                            {t('execution.overdue')}
-                        </span>}
-                    </div>
-                    <h2 className="break-words text-base font-semibold leading-snug">{action.title}</h2>
-                </div>
-                {!isOpen && action.closedAt && <span className="text-xs text-muted-foreground">{t('correctiveList.closedOn', { date: shortDate(action.closedAt) })}</span>}
-            </div>
-
-            <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                <li className="flex min-w-0 items-center gap-2">
-                    <span className="sr-only">{t('correctiveList.task')}</span>
-                    <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 truncate">
-                        <Link className="font-medium text-primary hover:underline" to={`/task-definitions/${action.taskId}`}>{action.task.name}</Link>
-                    </span>
-                </li>
-                <li className="flex items-center gap-2">
-                    <span className="sr-only">{t('correctiveList.failedOn')}</span>
-                    <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="text-muted-foreground">{t('correctiveList.failedOnValue', { date: shortDate(action.instanceDate) })}</span>
-                </li>
-                <li className="flex min-w-0 items-center gap-2">
-                    <span className="sr-only">{t('execution.assignee')}</span>
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                        {assignee.substring(0, 2).toUpperCase()}
-                    </span>
-                    <span className="truncate">{assignee}</span>
-                </li>
-                {action.dueDate && <li className="flex items-center gap-2">
-                    <span className="sr-only">{t('correctiveList.due')}</span>
-                    <Clock className={cn('h-4 w-4 shrink-0', overdue ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')} />
-                    <span className={cn(overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground')}>{t('correctiveList.dueValue', { date: shortDate(action.dueDate) })}</span>
-                </li>}
-            </ul>
-
-            {canUpdate && <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
-                <Label htmlFor={`resolution-${action.id}`} className="text-xs">{t('execution.resolution')}</Label>
-                <Textarea
-                    id={`resolution-${action.id}`}
-                    value={resolution}
-                    maxLength={2000}
-                    rows={isOpen ? 3 : 2}
-                    placeholder={isOpen ? t('correctiveList.resolutionPlaceholder') : undefined}
-                    className="bg-background"
-                    disabled={update.isPending}
-                    onChange={event => setResolution(event.target.value)}
-                />
-                <div className="flex items-center justify-end">
-                    <Button
-                        variant={isOpen ? 'default' : 'outline'}
-                        className="gap-2"
-                        disabled={update.isPending || (isOpen && !resolution.trim())}
-                        onClick={() => update.mutate(isOpen ? 'CLOSED' : 'OPEN')}
-                    >
-                        {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : isOpen ? <CheckCircle2 className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                        {t(isOpen ? 'execution.closeAction' : 'execution.reopenAction')}
-                    </Button>
-                </div>
-            </div>}
-            {!canUpdate && action.resolution && <div className="rounded-lg border bg-muted/20 p-3">
-                <p className="mb-1 text-xs font-medium text-muted-foreground">{t('execution.resolution')}</p>
-                <p className="whitespace-pre-wrap text-sm">{action.resolution}</p>
-            </div>}
-            {update.isError && <p role="alert" className="text-sm text-destructive">{getErrorMessage(update.error, t('execution.updateFailed'))}</p>}
-        </div>
-    </article>;
 }

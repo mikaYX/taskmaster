@@ -20,8 +20,8 @@ export class ListCorrectiveActionsDto {
   page?: number;
 
   @IsOptional()
-  @IsIn(['OPEN', 'CLOSED'])
-  state?: 'OPEN' | 'CLOSED';
+  @IsIn(['OPEN', 'PENDING', 'CLOSED'])
+  state?: 'OPEN' | 'PENDING' | 'CLOSED';
 
   @IsOptional()
   @IsString()

@@ -1,3 +1,4 @@
+import { photoIdsOf } from '../tasks/photo-answer';
 import {
   BadRequestException,
   ForbiddenException,
@@ -26,7 +27,16 @@ export const MAX_LOG_ENTRIES = 1000;
 const MAX_LOG_SCANNED = 20_000;
 const DAY_MS = 86_400_000;
 
-type Answer = { id: string; label: string; kind: string; value: unknown };
+type Answer = {
+  id: string;
+  label: string;
+  kind: string;
+  value: unknown;
+  parentId?: string;
+  parentLabel?: string;
+  conditional?: boolean;
+  problem?: boolean;
+};
 
 const personName = (
   user?: { username: string; fullname: string | null } | null,
@@ -118,6 +128,8 @@ export class AuditExportService {
           task,
           assignee: { select: { username: true, fullname: true } },
           assigneeGroup: { select: { name: true } },
+          validator: { select: { username: true, fullname: true } },
+          validatorGroup: { select: { name: true } },
         },
         orderBy: [{ instanceDate: 'asc' }, { taskId: 'asc' }],
       }),
@@ -145,18 +157,7 @@ export class AuditExportService {
       by: status.updatedByUsername,
       updatedAt: status.updatedAt,
       comment: status.comment,
-      answers: (Array.isArray(status.executionRecord)
-        ? (status.executionRecord as unknown as Answer[])
-        : []
-      ).map((answer) => ({
-        label: answer.label,
-        kind: answer.kind,
-        value: answer.value,
-        photo:
-          answer.kind === 'PHOTO'
-            ? photos.get(String(answer.value))
-            : undefined,
-      })),
+      answers: this.describeAnswers(status.executionRecord, photos),
     }));
 
     const timeZone = String(
@@ -182,6 +183,8 @@ export class AuditExportService {
           personName(action.assignee) ?? action.assigneeGroup?.name ?? null,
         dueDate: action.dueDate ? day(action.dueDate) : null,
         resolution: action.resolution,
+        validator:
+          personName(action.validator) ?? action.validatorGroup?.name ?? null,
         closedAt: action.closedAt,
       })),
       overrides: overrides.map((override) => ({
@@ -196,6 +199,43 @@ export class AuditExportService {
     };
   }
 
+  private describeAnswers(
+    record: unknown,
+    photos: Map<string, AuditFilePhoto>,
+  ): AuditFileOccurrence['answers'] {
+    if (!Array.isArray(record)) return [];
+    const answers = record as Answer[];
+    const recorded = new Set(answers.map((answer) => answer.id));
+    return answers.flatMap<AuditFileOccurrence['answers'][number]>((answer) => {
+      const nested = !!answer.parentId && recorded.has(answer.parentId);
+      // A sub-step whose main step has no answer names it instead.
+      const label =
+        answer.parentLabel && !nested
+          ? `${answer.parentLabel} › ${answer.label}`
+          : answer.label;
+      const common = {
+        kind: answer.kind,
+        nested,
+        conditional: answer.conditional,
+        problem: answer.problem,
+      };
+      // A photo step only pointed out as a problem has no picture to list.
+      if (answer.kind !== 'PHOTO' || !photoIdsOf(answer.value).length) {
+        const kind = answer.kind === 'PHOTO' ? 'TEXT' : answer.kind;
+        return [
+          { ...common, kind, label, value: answer.value, photo: undefined },
+        ];
+      }
+      // One entry, hence one picture and one reference, per photo of the step.
+      return photoIdsOf(answer.value).map((id, index, ids) => ({
+        ...common,
+        label: ids.length > 1 ? `${label} (${index + 1}/${ids.length})` : label,
+        value: id,
+        photo: photos.get(id),
+      }));
+    });
+  }
+
   /** The photos named by the checklist answers, checked against their occurrence. */
   private async loadPhotos(
     statuses: {
@@ -208,11 +248,9 @@ export class AuditExportService {
     for (const status of statuses) {
       if (!Array.isArray(status.executionRecord)) continue;
       for (const answer of status.executionRecord as Answer[]) {
-        if (answer.kind === 'PHOTO') {
-          owners.set(
-            String(answer.value),
-            `${status.taskId}:${+status.instanceDate}`,
-          );
+        if (answer.kind !== 'PHOTO') continue;
+        for (const id of photoIdsOf(answer.value)) {
+          owners.set(id, `${status.taskId}:${+status.instanceDate}`);
         }
       }
     }

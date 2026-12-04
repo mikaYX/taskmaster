@@ -20,6 +20,12 @@ export interface AuditFileOccurrence {
     label: string;
     kind: string;
     value: unknown;
+    /** Sub-step listed under its main step. */
+    nested?: boolean;
+    /** Answered "compliant / non-compliant" rather than ticked. */
+    conditional?: boolean;
+    /** Pointed out as the cause of the failure. */
+    problem?: boolean;
     photo?: AuditFilePhoto;
   }[];
 }
@@ -41,6 +47,8 @@ export interface AuditFileData {
     assignee: string | null;
     dueDate: string | null;
     resolution: string | null;
+    /** Set on actions whose closing needs an approval. */
+    validator?: string | null;
     closedAt: Date | null;
   }[];
   overrides: {
@@ -243,35 +251,47 @@ export function renderAuditFile(data: AuditFileData): Promise<Buffer> {
       write(fill(text.comment, { text: occurrence.comment }), { indent: 12 });
     }
     for (const answer of occurrence.answers) {
+      const indent = answer.nested ? 24 : 12;
       if (answer.kind !== 'PHOTO') {
+        const [yes, no] = answer.conditional
+          ? [text.compliant, text.nonCompliant]
+          : [text.done, text.notDone];
         const value =
           typeof answer.value === 'boolean'
             ? answer.value
-              ? text.done
-              : text.notDone
+              ? yes
+              : no
             : String(answer.value ?? '');
-        write(fill(text.count, { label: answer.label, value }), { indent: 12 });
+        const shown = [value, answer.problem ? text.problem : '']
+          .filter(Boolean)
+          .join(' — ');
+        write(fill(text.count, { label: answer.label, value: shown }), {
+          indent,
+          ...(answer.problem && { color: '#be123c' }),
+        });
         continue;
       }
       const photo = answer.photo;
       const reference = fill(text.photo, {
-        label: answer.label,
+        label: answer.problem
+          ? `${answer.label} — ${text.problem}`
+          : answer.label,
         id: String(answer.value),
       });
       if (!photo?.data) {
         write(`${reference} (${text[OMITTED[photo?.omitted ?? 'missing']]})`, {
-          indent: 12,
+          indent,
         });
         continue;
       }
       room(PHOTO_BOX[1] + 30);
-      write(reference, { indent: 12 });
+      write(reference, { indent });
       try {
         const top = doc.y + 4;
-        doc.image(photo.data, MARGIN + 12, top, { fit: PHOTO_BOX });
+        doc.image(photo.data, MARGIN + indent, top, { fit: PHOTO_BOX });
         doc.y = top + PHOTO_BOX[1] + 4;
       } catch {
-        write(`(${text.photoUnreadable})`, { indent: 12 });
+        write(`(${text.photoUnreadable})`, { indent });
       }
     }
     doc.moveDown(0.6);
@@ -286,11 +306,16 @@ export function renderAuditFile(data: AuditFileData): Promise<Buffer> {
     });
     write(
       [
-        action.state !== 'CLOSED'
-          ? text.open
-          : action.closedAt
-            ? fill(text.closedAt, { date: dateTime(action.closedAt) })
-            : text.closed,
+        action.state === 'PENDING'
+          ? text.pending
+          : action.state !== 'CLOSED'
+            ? text.open
+            : action.closedAt
+              ? fill(text.closedAt, { date: dateTime(action.closedAt) })
+              : text.closed,
+        action.validator
+          ? fill(text.validator, { name: action.validator })
+          : null,
         action.assignee
           ? fill(text.assignedTo, { name: action.assignee })
           : null,

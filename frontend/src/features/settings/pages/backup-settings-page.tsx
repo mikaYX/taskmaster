@@ -28,7 +28,7 @@ export function BackupSettingsPage() {
     const { settings, getSetting, getSettingAsBool, updateSettings, isLoading: isSettingsLoading, isUpdating } = useSettings();
     const [backups, setBackups] = useState<BackupFile[]>([]);
     const [isHistoryLoading, setIsHistoryLoading] = useState(true);
-    const [statusData, setStatusData] = useState<{ storagePath?: string; encryptionKeyPresent: boolean; encryptionKeyIsDefault: boolean; timezone: string } | null>(null);
+    const [statusData, setStatusData] = useState<{ storagePath?: string; encryptionKeyPresent: boolean; encryptionKeyIsDefault: boolean; timezone: string; nextRunAt: string | null } | null>(null);
 
     // Restore zone state
     const [selectedBackupForRestore, setSelectedBackupForRestore] = useState<BackupFile | null>(null);
@@ -78,11 +78,16 @@ export function BackupSettingsPage() {
         setTimeout(() => fetchBackups(), 5000);
     };
 
+    // The server computes the next run: reload it once a saved schedule changes.
+    const savedSchedule = ['enabled', 'scheduleType', 'time', 'dayOfWeek', 'cron']
+        .map((key) => String(getSetting(`backup.${key}`)))
+        .join('|');
+
     useEffect(() => {
-        // One-shot fetch on mount, not a derived-state sync — safe to keep as an effect.
+        // Server fetch, not a derived-state sync — safe to keep as an effect.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchBackups();
-    }, []);
+    }, [savedSchedule]);
 
     // Sync Settings to Form
     useEffect(() => {
@@ -136,15 +141,14 @@ export function BackupSettingsPage() {
     };
 
     // Calculate Status for Header
-    // Status reflects SAVED state (from settings), not form state
-    const savedEnabled = getSettingAsBool('backup.enabled');
+    // Status reflects SAVED state (from the server), not form state
 
     const status = {
         lastBackupAt: backups && backups.length > 0 ? new Date(backups[0].createdAt) : null,
         lastBackupStatus: backups && backups.length > 0 ? 'SUCCESS' : null as 'SUCCESS' | null,
         // The folder the server really writes to; the stored setting is only a default.
         storagePath: statusData?.storagePath || getSetting('backup.path') || './backups',
-        nextRunAt: savedEnabled ? new Date() : null, // Would need cron parser to be accurate
+        nextRunAt: statusData?.nextRunAt ? new Date(statusData.nextRunAt) : null,
     };
 
     if (isSettingsLoading) {

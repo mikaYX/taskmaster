@@ -36,6 +36,8 @@ data/
 backend/coverage/
 backend/flaky-report/
 backend/backups/
+# Fichiers déposés en développement (photos de preuve, procédures)
+backend/storage/
 backend/test/coverage-auth/
 exports/*
 client/public/uploads/

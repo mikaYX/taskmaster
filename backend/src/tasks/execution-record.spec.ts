@@ -111,6 +111,161 @@ describe('execution record validation', () => {
       ),
     ).toThrow();
   });
+  it('accepts several photos on a step, within limits and without duplicates', () => {
+    const photo: ChecklistStepDto = { ...check, kind: 'PHOTO' };
+    const id = (n: number) =>
+      `12345678-1234-4234-8234-${String(n).padStart(12, '0')}`;
+    const submit = (value: unknown) =>
+      prepareExecutionRecord([photo], [{ id: 'check', value }], 'SUCCESS');
+    expect(submit([id(1), id(2)])?.[0].value).toEqual([id(1), id(2)]);
+    expect(submit(id(1))?.[0].value).toBe(id(1));
+    expect(() => submit([])).toThrow('incomplete');
+    for (const value of [
+      [id(1), id(1)],
+      [id(1), 'https://example.com/photo'],
+      Array.from({ length: 11 }, (_, n) => id(n)),
+    ]) {
+      expect(() => submit(value)).toThrow('Invalid answer');
+    }
+  });
+  describe('problems pointed out on a failure', () => {
+    const steps: ChecklistStepDto[] = [
+      { ...check, id: 'files', subStepsWhen: 'FAILED' },
+      { ...check, id: 'run', sub: true },
+      { ...check, id: 'shot', kind: 'PHOTO' },
+    ];
+    it('keeps a flagged step without an answer, hidden sub-steps included', () => {
+      const record = prepareExecutionRecord(steps, [], 'FAILED', [
+        'run',
+        'shot',
+      ]);
+      expect(record).toEqual([
+        expect.objectContaining({ id: 'run', problem: true }),
+        expect.objectContaining({ id: 'shot', problem: true }),
+      ]);
+      expect(record?.[0]).not.toHaveProperty('value');
+    });
+    it('keeps the answer of a sub-step of a compliant step on a failure', () => {
+      const record = prepareExecutionRecord(
+        steps,
+        [
+          { id: 'files', value: true },
+          { id: 'run', value: false },
+        ],
+        'FAILED',
+      );
+      expect(record?.map((answer) => answer.id)).toEqual(['files', 'run']);
+    });
+    it('refuses a problem on a success or on an unknown step', () => {
+      expect(() =>
+        prepareExecutionRecord(steps, [], 'SUCCESS', ['run']),
+      ).toThrow('Only a failure');
+      expect(() =>
+        prepareExecutionRecord(steps, [], 'FAILED', ['other']),
+      ).toThrow('Unknown');
+    });
+  });
+  describe('sub-steps', () => {
+    const files: ChecklistStepDto = {
+      ...check,
+      id: 'files',
+      label: 'Files opened',
+      subStepsWhen: 'FAILED',
+    };
+    const run: ChecklistStepDto = {
+      ...check,
+      id: 'run',
+      label: 'Run the job by hand',
+      sub: true,
+    };
+    const steps = [files, run];
+
+    it('ignores the sub-steps of a compliant step', () => {
+      const record = prepareExecutionRecord(
+        steps,
+        [
+          { id: 'files', value: true },
+          { id: 'run', value: true },
+        ],
+        'SUCCESS',
+      );
+      expect(record).toEqual([
+        {
+          id: 'files',
+          label: 'Files opened',
+          kind: 'CHECK',
+          required: true,
+          value: true,
+          conditional: true,
+        },
+      ]);
+    });
+
+    it('requires the mandatory sub-steps of a non-compliant step', () => {
+      expect(() =>
+        prepareExecutionRecord(
+          steps,
+          [{ id: 'files', value: false }],
+          'SUCCESS',
+        ),
+      ).toThrow('Run the job by hand');
+      const record = prepareExecutionRecord(
+        steps,
+        [
+          { id: 'files', value: false },
+          { id: 'run', value: true },
+        ],
+        'SUCCESS',
+      );
+      expect(record?.[1]).toMatchObject({
+        parentId: 'files',
+        parentLabel: 'Files opened',
+      });
+    });
+
+    it('still requires an answer on the mandatory main step', () => {
+      expect(() => prepareExecutionRecord(steps, [], 'SUCCESS')).toThrow(
+        'Files opened',
+      );
+    });
+
+    it('treats sub-steps shown at all times like ordinary steps', () => {
+      expect(() =>
+        prepareExecutionRecord(
+          [check, run],
+          [{ id: 'check', value: true }],
+          'SUCCESS',
+        ),
+      ).toThrow('Run the job by hand');
+    });
+
+    it('keeps a conditional checkbox without sub-steps an ordinary one', () => {
+      expect(() =>
+        prepareExecutionRecord(
+          [files],
+          [{ id: 'files', value: false }],
+          'SUCCESS',
+        ),
+      ).toThrow('incomplete');
+    });
+
+    it('accepts the hierarchy in a task definition and rejects unknown values', async () => {
+      const errorsFor = async (executionChecklist: unknown) =>
+        (
+          await validate(
+            plainToInstance(CreateTaskDto, { executionChecklist }),
+            {
+              whitelist: true,
+              forbidNonWhitelisted: true,
+            },
+          )
+        ).filter((error) => error.property === 'executionChecklist');
+      expect(await errorsFor(steps)).toHaveLength(0);
+      expect(
+        await errorsFor([{ ...files, subStepsWhen: 'SOMETIMES' }]),
+      ).toHaveLength(1);
+    });
+  });
   it('validates nested status DTOs including corrective action dates and null payloads', async () => {
     const valid = plainToInstance(SetStatusDto, {
       date: '2026-10-16',

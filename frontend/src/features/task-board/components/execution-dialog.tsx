@@ -2,22 +2,29 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ChevronDown } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { tasksApi } from '@/api/tasks';
+import { correctiveActionsApi } from '@/api/corrective-actions';
+import { Switch } from '@/components/ui/switch';
+import { actionValidationKey } from '@/hooks/use-action-validation';
+import { validatorChoice } from '@/lib/validator-choice';
 import { getErrorMessage } from '@/api/http';
 import { useAuthStore } from '@/stores/auth-store';
-import type { BoardItem, ExecutionSubmission } from '@/api/types';
+import type { BoardItem, ExecutionSubmission, ExecutionValue } from '@/api/types';
+import { MAX_PHOTOS_PER_STEP, photoIdsOf } from '@/lib/photo-answer';
 import { DateInput } from '@/components/ui/date-input';
 import { TargetPicker } from '@/components/target-picker';
 import { applyAssignment, assignmentSections } from '@/features/todos/todo-assignment';
-import { readOptionalStepsOpen, writeOptionalStepsOpen } from '../lib/optional-steps';
+import { ExecutionReport } from './execution-report';
+import { ExecutionStepField } from './execution-step-field';
+import { describeSteps, type DescribedStep } from '@/lib/checklist';
+import { cn } from '@/lib/utils';
 
 export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
     item: BoardItem; status: 'SUCCESS' | 'FAILED'; onClose: () => void; readOnly?: boolean;
@@ -26,21 +33,25 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
     const client = useQueryClient();
     const role = useAuthStore(state => state.role);
     const canAssign = ['ADMIN', 'SUPER_ADMIN', 'MANAGER'].includes(role ?? '');
-    const steps = readOnly ? (item.executionRecord ?? []) : (item.executionChecklist ?? []);
-    const [values, setValues] = useState<Record<string, string | number | boolean>>({});
+    const steps = readOnly ? [] : (item.executionChecklist ?? []);
+    const [values, setValues] = useState<Record<string, ExecutionValue>>({});
+    // The files just uploaded, by evidence identifier, for their thumbnails.
+    const [files, setFiles] = useState<Record<string, File>>({});
     const [comment, setComment] = useState('');
     const [createAction, setCreateAction] = useState(false);
-    const [actionTitle, setActionTitle] = useState('');
+    // Until something is typed, the title follows the steps pointed out as a problem.
+    const [typedTitle, setActionTitle] = useState<string | null>(null);
+    const [problems, setProblems] = useState<string[]>([]);
     const [dueDate, setDueDate] = useState('');
     // Empty means the person submitting; otherwise `user:<id>` or `group:<id>`.
     const [target, setTarget] = useState<string[]>([]);
     const [uploading, setUploading] = useState(false);
-    const userId = useAuthStore(state => state.userId);
-    const [showOptional, setShowOptional] = useState(() => readOptionalStepsOpen(userId));
-    const toggleOptional = () => {
-        setShowOptional(!showOptional);
-        writeOptionalStepsOpen(userId, !showOptional);
-    };
+    const [askValidation, setAskValidation] = useState(false);
+    const [validator, setValidator] = useState<string[]>([]);
+    const validation = useQuery({ queryKey: actionValidationKey(item.taskId), queryFn: () => correctiveActionsApi.taskValidation(item.taskId), enabled: createAction });
+    // The task may impose its validator: nothing is then left to choose.
+    const imposed = validation.data?.imposed;
+    const missingValidator = !imposed && askValidation && !validator[0];
     const assignees = useQuery({ queryKey: ['execution-assignees', item.taskId], queryFn: () => tasksApi.executionAssignees(item.taskId), enabled: createAction && canAssign });
     const save = useMutation({
         mutationKey: ['task-execution', item.taskId, item.instanceDate],
@@ -53,72 +64,80 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
         onError: error => toast.error(getErrorMessage(error, t('taskBoard.overrideError'))),
     });
     const busy = save.isPending || uploading;
-    const complete = status === 'FAILED' || steps.every(step => !step.required || (step.kind === 'CHECK' ? values[step.id] === true : values[step.id] !== undefined && values[step.id] !== '' && String(values[step.id]).trim() !== ''));
+    // A sub-step that depends on a non-compliance only exists once its main step is answered so.
+    const failing = !readOnly && status === 'FAILED';
+    const described = describeSteps(steps);
+    // On a failure every sub-step is shown, so that the right one can be pointed out.
+    const visible = described.filter(({ parent, onlyIfFailed }) => failing || !onlyIfFailed || values[parent!.id] === false);
+    const suggestedTitle = described.filter(({ step }) => problems.includes(step.id))
+        .map(({ step, parent }) => parent ? `${parent.label} › ${step.label}` : step.label).join(' ; ');
+    const actionTitle = typedTitle ?? (suggestedTitle.length > 255 ? `${suggestedTitle.slice(0, 254)}…` : suggestedTitle);
+    const isFilled = ({ step, conditional }: DescribedStep) => {
+        const value = values[step.id];
+        if (step.kind !== 'CHECK') return value !== undefined && String(value).trim() !== '';
+        return conditional ? value !== undefined : value === true;
+    };
+    const requiredSteps = visible.filter(({ step }) => step.required);
+    const filledRequired = requiredSteps.filter(isFilled).length;
+    const complete = status === 'FAILED' || filledRequired === requiredSteps.length;
     const submit = () => {
         const submission: ExecutionSubmission = {};
-        if (steps.length) submission.executionAnswers = steps.filter(step => values[step.id] !== undefined && values[step.id] !== '').map(step => ({ id: step.id, value: values[step.id] }));
+        if (steps.length) submission.executionAnswers = visible.filter(({ step }) => values[step.id] !== undefined && values[step.id] !== '').map(({ step }) => ({ id: step.id, value: values[step.id] }));
+        if (failing && problems.length) submission.problemStepIds = problems;
         if (createAction) {
             const { groupId, assigneeId } = applyAssignment(target);
-            submission.correctiveAction = { title: actionTitle.trim(), dueDate: dueDate || undefined, assigneeId: assigneeId ? Number(assigneeId) : undefined, assigneeGroupId: groupId ? Number(groupId) : undefined };
+            submission.correctiveAction = { title: actionTitle.trim(), dueDate: dueDate || undefined, assigneeId: assigneeId ? Number(assigneeId) : undefined, assigneeGroupId: groupId ? Number(groupId) : undefined, ...(!imposed && askValidation ? validatorChoice(validator[0]) : {}) };
         }
         save.mutate(submission);
     };
-    const upload = async (stepId: string, file?: File) => {
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) { toast.error(t('execution.photoLimit')); return; }
+    const upload = async (stepId: string, selected: File[]) => {
+        const room = MAX_PHOTOS_PER_STEP - photoIdsOf(values[stepId]).length;
+        if (selected.length > room) toast.error(t('execution.photoTooMany', { max: MAX_PHOTOS_PER_STEP }));
         setUploading(true);
         try {
-            const evidence = await tasksApi.uploadEvidence(item.taskId, item.instanceDate, file);
-            setValues(current => ({ ...current, [stepId]: evidence.id }));
+            // One at a time, so that those already saved are kept if a later one fails.
+            for (const file of selected.slice(0, room)) {
+                if (file.size > 5 * 1024 * 1024) { toast.error(t('execution.photoLimit')); continue; }
+                const evidence = await tasksApi.uploadEvidence(item.taskId, item.instanceDate, file);
+                setFiles(current => ({ ...current, [evidence.id]: file }));
+                setValues(current => ({ ...current, [stepId]: [...photoIdsOf(current[stepId]), evidence.id] }));
+            }
         } catch (error) { toast.error(getErrorMessage(error, t('execution.uploadFailed'))); }
         finally { setUploading(false); }
     };
-    const download = async (id: string) => {
-        try {
-            const blob = await tasksApi.downloadEvidence(item.taskId, id);
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement('a'); anchor.href = url; anchor.download = `evidence-${id}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`; anchor.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (error) { toast.error(getErrorMessage(error, t('execution.downloadFailed'))); }
-    };
+    const removePhoto = (stepId: string, id: string) => setValues(current => {
+        const { [stepId]: previous, ...others } = current;
+        const kept = photoIdsOf(previous).filter(other => other !== id);
+        return kept.length ? { ...others, [stepId]: kept } : others;
+    });
     // Required and optional steps are only told apart where it matters: while validating a success.
     const distinguish = !readOnly && status === 'SUCCESS';
-    const mainSteps = distinguish ? steps.filter(step => step.required) : steps;
-    const optionalSteps = distinguish ? steps.filter(step => !step.required) : [];
-    const renderStep = (step: (typeof steps)[number]) => {
-        const record = item.executionRecord?.find(answer => answer.id === step.id);
-        const requirementId = `execution-${step.id}-requirement`;
-        const field = { id: `execution-${step.id}`, disabled: busy, 'aria-required': distinguish && step.required, 'aria-describedby': distinguish ? requirementId : undefined };
-        return <div key={step.id} className="space-y-2">
-            <div className="flex items-start justify-between gap-3">
-                <Label htmlFor={`execution-${step.id}`}>{step.label}</Label>
-                {distinguish && <Badge id={requirementId} variant={step.required ? 'default' : 'outline'}>{t(step.required ? 'execution.required' : 'execution.optional')}</Badge>}
-            </div>
-            {readOnly ? (step.kind === 'PHOTO' ? <Button variant="outline" onClick={() => download(String(record?.value))}>{t('execution.viewPhoto')}</Button> : <p className="text-sm whitespace-pre-wrap">{typeof record?.value === 'boolean' ? t(record.value ? 'execution.checked' : 'execution.unchecked') : String(record?.value ?? '')}</p>)
-                : step.kind === 'CHECK' ? <Checkbox {...field} checked={values[step.id] === true} onCheckedChange={checked => setValues(current => ({ ...current, [step.id]: checked === true }))} />
-                : step.kind === 'PHOTO' ? <><Input {...field} type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { void upload(step.id, event.target.files?.[0]); }} /><p className="text-xs text-muted-foreground">{values[step.id] ? t('execution.photoReady') : t('execution.photoLimit')}</p></>
-                : <Input {...field} type={step.kind === 'NUMBER' ? 'number' : 'text'} step={step.kind === 'NUMBER' ? 'any' : undefined} className={step.kind === 'NUMBER' ? '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none' : undefined} maxLength={2000} value={String(values[step.id] ?? '')} onChange={event => setValues(current => ({ ...current, [step.id]: step.kind === 'NUMBER' && event.target.value !== '' ? Number(event.target.value) : event.target.value }))} />}
-        </div>;
-    };
+    const progress = t('execution.requiredProgress', { done: filledRequired, total: requiredSteps.length });
     return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden">
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-xl">
             <DialogHeader>
                 <DialogTitle>{readOnly ? t('execution.report') : status === 'FAILED' ? t('taskBoard.failDialogTitle') : t('execution.complete')}</DialogTitle>
                 <DialogDescription>{item.taskName} · {item.instanceDate}</DialogDescription>
             </DialogHeader>
+            {distinguish && requiredSteps.length > 0 && <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">{progress}</p>
+                <Progress aria-label={progress} value={(filledRequired / requiredSteps.length) * 100} />
+            </div>}
+            {failing && steps.length > 0 && <p className="text-xs text-muted-foreground">{t('execution.problemHint')}</p>}
             {/* Only this area scrolls, so the title and the actions stay in view. */}
-            <div className="-mr-4 -ml-1 min-h-0 flex-1 space-y-5 overflow-y-auto py-1 pr-4 pl-1">
-                {mainSteps.map(renderStep)}
-                {optionalSteps.length > 0 && <div className="space-y-4">
-                    <Button type="button" variant="ghost" className="w-full justify-between border border-dashed" aria-expanded={showOptional} onClick={toggleOptional}>
-                        {t('execution.optionalSteps', { count: optionalSteps.length })}
-                        <ChevronDown aria-hidden="true" className={showOptional ? 'rotate-180 transition-transform' : 'transition-transform'} />
-                    </Button>
-                    {showOptional && optionalSteps.map(renderStep)}
-                </div>}
+            <div className="-mr-4 -ml-1 min-h-0 flex-1 space-y-2.5 overflow-y-auto py-1 pr-4 pl-1">
+                {readOnly && <ExecutionReport item={item} />}
+                {visible.map(entry => {
+                    const { step, parent, conditional } = entry;
+                    return <div key={step.id} className={cn(parent && 'ml-4 border-l-2 pl-3')}>
+                        <ExecutionStepField step={step} value={values[step.id]} filled={isFilled(entry)} conditional={conditional} distinguish={distinguish} disabled={busy} files={files}
+                            onChange={value => setValues(current => ({ ...current, [step.id]: value }))} onFiles={selected => { void upload(step.id, selected); }} onRemovePhoto={id => removePhoto(step.id, id)}
+                            problem={problems.includes(step.id)} onToggleProblem={failing ? () => setProblems(current => current.includes(step.id) ? current.filter(id => id !== step.id) : [...current, step.id]) : undefined} />
+                    </div>;
+                })}
                 {!readOnly && <>
-                    <Label htmlFor="execution-comment">{t('execution.comment')}</Label>
-                    <Textarea id="execution-comment" placeholder={t('taskBoard.failCommentPlaceholder')} maxLength={2000} disabled={busy} value={comment} onChange={event => setComment(event.target.value)} />
+                    <Label htmlFor="execution-comment" className="block pt-3">{t('execution.comment')}</Label>
+                    <Textarea id="execution-comment" placeholder={t(status === 'FAILED' ? 'taskBoard.failCommentPlaceholder' : 'execution.commentPlaceholder')} maxLength={2000} disabled={busy} value={comment} onChange={event => setComment(event.target.value)} />
                     {status === 'FAILED' && <div className="rounded-lg border p-4 space-y-3">
                         <Label className="flex items-center gap-2"><Checkbox checked={createAction} disabled={busy} onCheckedChange={checked => setCreateAction(checked === true)} />{t('execution.createCorrectiveAction')}</Label>
                         {createAction && <>
@@ -138,6 +157,18 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
                                 />
                                 {target[0]?.startsWith('group:') && <p className="text-xs text-muted-foreground">{t('execution.assigneeTeamHint')}</p>}
                             </>}
+                            {imposed ? <p className="rounded-md bg-muted/60 px-3 py-2 text-xs">{t('actionValidation.imposed', { name: imposed.name ?? t('actionValidation.none') })}</p> : <>
+                                <Label className="flex items-center gap-2"><Switch checked={askValidation} disabled={busy} onCheckedChange={setAskValidation} />{t('actionValidation.ask')}</Label>
+                                {askValidation && <TargetPicker
+                                    id="action-validator"
+                                    sections={assignmentSections(t, validation.data?.groups, validation.data?.users)}
+                                    value={validator}
+                                    onChange={setValidator}
+                                    noneLabel={t('actionValidation.choose')}
+                                    placeholder={t('actionValidation.choose')}
+                                    ariaLabel={t('actionValidation.validator')}
+                                />}
+                            </>}
                         </>}
                     </div>}
                 </>}
@@ -145,7 +176,7 @@ export function ExecutionDialog({ item, status, onClose, readOnly = false }: {
             </div>
             <DialogFooter>
                 <Button variant="outline" disabled={busy} onClick={onClose}>{readOnly ? t('common.close') : t('common.cancel')}</Button>
-                {!readOnly && <Button disabled={busy || !complete || (createAction && actionTitle.trim().length < 3)} variant={status === 'FAILED' ? 'destructive' : 'default'} onClick={submit}>{save.isPending ? t('execution.saving') : status === 'FAILED' ? t('taskBoard.confirmFail') : t('taskBoard.validate')}</Button>}
+                {!readOnly && <Button disabled={busy || !complete || (createAction && (actionTitle.trim().length < 3 || missingValidator))} variant={status === 'FAILED' ? 'destructive' : 'default'} onClick={submit}>{save.isPending ? t('execution.saving') : status === 'FAILED' ? t('taskBoard.confirmFail') : t('taskBoard.validate')}</Button>}
             </DialogFooter>
         </DialogContent>
     </Dialog>;

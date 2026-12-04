@@ -126,6 +126,17 @@ describe('private evidence and corrective actions', () => {
           ],
         },
         { createdById: 1 },
+        {
+          OR: [
+            { validatorId: 1 },
+            {
+              validatorGroup: {
+                deletedAt: null,
+                members: { some: { userId: 1 } },
+              },
+            },
+          ],
+        },
       ],
     });
   });
@@ -228,6 +239,17 @@ describe('private evidence and corrective actions', () => {
               ],
             },
             { createdById: 1 },
+            {
+              OR: [
+                { validatorId: 1 },
+                {
+                  validatorGroup: {
+                    deletedAt: null,
+                    members: { some: { userId: 1 } },
+                  },
+                },
+              ],
+            },
           ],
         },
         {
@@ -260,5 +282,20 @@ describe('private evidence and corrective actions', () => {
         { state: 'OPEN', dueDate: { lt: new Date('2026-10-16T00:00:00Z') } },
       ]),
     );
+  });
+
+  it('refuses to close directly an action awaiting a validator', async () => {
+    client.correctiveAction.findFirst.mockResolvedValue({
+      id: 3,
+      state: 'PENDING',
+      assigneeId: 1,
+      resolution: 'Done',
+      needsValidation: true,
+      task: { siteId: 1 },
+    });
+    await expect(
+      service.updateAction(3, 'CLOSED', 'Done', user),
+    ).rejects.toThrow('validator approves');
+    expect(client.correctiveAction.update).not.toHaveBeenCalled();
   });
 });

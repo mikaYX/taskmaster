@@ -28,6 +28,8 @@ import { SettingsService } from '../settings';
 import { BackupService } from './backup.service';
 import { ExportService } from './export.service';
 import { ReportExportService } from './report-export.service';
+import { getNextBackupRun } from './next-backup-run';
+import { isSchedulerEnabled } from '../scheduler/scheduler-enabled';
 
 // Local definition to avoid global namespace issues with Express.Multer.File
 interface MulterFile {
@@ -64,7 +66,23 @@ export class BackupController {
       encryptionKeyIsDefault: this.backupService.isEncryptionKeyDefault(),
       serverTime: new Date().toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      nextRunAt: await this.nextAutomaticBackup(),
     };
+  }
+
+  private async nextAutomaticBackup(): Promise<string | null> {
+    const get = (key: Parameters<SettingsService['getRawValue']>[0]) =>
+      this.settingsService.getRawValue(key);
+    if (!(await get('backup.enabled'))) return null;
+    if (!(await isSchedulerEnabled(this.settingsService))) return null;
+    // Same fallbacks as AutoBackupJob
+    const next = getNextBackupRun({
+      scheduleType: String((await get('backup.scheduleType')) || 'daily'),
+      time: String((await get('backup.time')) || '00:00'),
+      dayOfWeek: Number((await get('backup.dayOfWeek')) ?? 1),
+      cron: String((await get('backup.cron')) || '0 3 * * *'),
+    });
+    return next?.toISOString() ?? null;
   }
 
   @Post('system')

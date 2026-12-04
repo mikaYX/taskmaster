@@ -20,6 +20,8 @@ import { generateRRuleFromForm } from "../utils/rrule-utils";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import { tasksApi } from "@/api/tasks";
 import { escalationApi, notificationsApi } from "@/api/notifications";
+import { correctiveActionsApi } from "@/api/corrective-actions";
+import { validatorChoice } from "@/lib/validator-choice";
 
 const STEP_KEYS = ['definition', 'scheduling', 'assignment', 'notifications', 'review'] as const;
 const STEP_ICONS = [FileText, CalendarClock, Users, Bell, ClipboardCheck];
@@ -164,6 +166,15 @@ export default function WizardPage() {
             }
 
             const createdTask = await createTaskMutation.mutateAsync(payload);
+
+            if (data.actionValidation?.enabled) {
+                try {
+                    await correctiveActionsApi.saveTaskValidation(createdTask.id, validatorChoice(data.actionValidation.target));
+                } catch (err) {
+                    console.error("Failed to save the action validation", err);
+                    toast.warning(t('actionValidation.saveFailed'));
+                }
+            }
 
             if (data.escalation?.enabled) {
                 try {

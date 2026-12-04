@@ -1,4 +1,6 @@
 import { useSaveTaskEscalation, useTaskEscalation } from '@/hooks/use-escalation';
+import { useSaveTaskActionValidation, useTaskActionValidation } from '@/hooks/use-action-validation';
+import { validatorChoice } from '@/lib/validator-choice';
 import { useEffect } from "react";
 import { format } from "date-fns";
 import { useForm, FormProvider } from "react-hook-form";
@@ -45,6 +47,8 @@ export function EditTaskPage() {
     const { getSettingAsBool } = useSettings();
     const { data: existingEscalation } = useTaskEscalation(taskId);
     const saveEscalationMutation = useSaveTaskEscalation();
+    const { data: existingValidation } = useTaskActionValidation(taskId);
+    const saveValidationMutation = useSaveTaskActionValidation();
     const fcEnabled = getSettingAsBool('FROM_COMPLETION_ENABLED');
 
     // A task that already started in the past must stay editable.
@@ -112,6 +116,11 @@ export function EditTaskPage() {
 
                 notifications: normalizeNotifications(existingNotifications),
                 escalation: existingEscalation,
+                actionValidation: existingValidation && {
+                    enabled: !!existingValidation.imposed,
+                    target: existingValidation.imposed?.validatorGroupId ? `group:${existingValidation.imposed.validatorGroupId}`
+                        : existingValidation.imposed?.validatorId ? `user:${existingValidation.imposed.validatorId}` : '',
+                },
 
                 // Merge V2 parsed values (interval, byWeekday, etc.)
                 ...v2Values,
@@ -119,11 +128,17 @@ export function EditTaskPage() {
 
             reset(formValues as CreateTaskFormValues);
         }
-    }, [task, existingNotifications, existingEscalation, reset]);
+    }, [task, existingNotifications, existingEscalation, existingValidation, reset]);
 
     // Nothing is sent while the saved escalation has not been loaded: it would be erased.
     const saveEscalation = async (escalation = getValues('escalation')) => {
         if (existingEscalation && escalation) await saveEscalationMutation.mutateAsync({ taskId, escalation });
+    };
+
+    // Same rule as the escalation: never overwrite a setting that has not been loaded.
+    const saveActionValidation = async (value = getValues('actionValidation')) => {
+        if (!existingValidation || !value || (value.enabled && !value.target)) return;
+        await saveValidationMutation.mutateAsync({ taskId, choice: value.enabled ? validatorChoice(value.target) : {} });
     };
 
     const saveNotifications = async () => {
@@ -134,6 +149,7 @@ export function EditTaskPage() {
                 notifications: notifications ?? [],
             });
             await saveEscalation();
+            await saveActionValidation();
             toast.success(t('taskEdit.toasts.notificationsSaved'));
         } catch {
             toast.error(t('taskEdit.toasts.notificationsFailed'));
@@ -200,6 +216,7 @@ export function EditTaskPage() {
             }
 
             await saveEscalation(data.escalation);
+            await saveActionValidation(data.actionValidation);
 
             if (data.procedureMode === 'UPLOAD' && data.procedureFile && data.procedureFile instanceof File) {
                 try {

@@ -22,6 +22,8 @@ const baseSchema = z.object({
         label: z.string().trim().min(1).max(255),
         kind: z.enum(['CHECK', 'TEXT', 'NUMBER', 'PHOTO']),
         required: z.boolean(),
+        sub: z.boolean().optional(),
+        subStepsWhen: z.enum(['ALWAYS', 'FAILED']).optional(),
     })).max(50).optional(),
     description: z.string().min(5, "taskWizard.validation.descriptionMin"),
     priority: priorityEnum.default('MEDIUM'),
@@ -56,6 +58,10 @@ const baseSchema = z.object({
     windowStartTime: z.string().nullable().optional(),
     windowEndTime: z.string().nullable().optional(),
     notifications: z.array(notificationsSchema).optional(),
+    actionValidation: z.object({
+        enabled: z.boolean(),
+        target: z.string(),
+    }).refine(value => !value.enabled || !!value.target, { path: ['target'], message: "actionValidation.required" }).optional(),
     escalation: z.object({
         enabled: z.boolean(),
         delayHours: z.number().int().min(1).max(720),

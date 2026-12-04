@@ -27,6 +27,7 @@ function fixture(notifications?: { notifyTaskFailure: jest.Mock }) {
     },
     taskEvidence: { findMany: jest.fn().mockResolvedValue([]) },
     correctiveAction: { upsert: jest.fn().mockResolvedValue({ id: 4 }) },
+    taskActionValidation: { findUnique: jest.fn().mockResolvedValue(null) },
     group: { findFirst: jest.fn() },
     user: {
       findUnique: jest.fn().mockResolvedValue({

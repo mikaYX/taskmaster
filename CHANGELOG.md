@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Database migration:** the migrations are folded again into one file, `20261204120001_baseline`. Compared with 1.2.3-beta.3 it adds the validation columns of `corrective_actions`, the `task_action_validations` table and the `PENDING` state. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
+
+### Added
+
+- **Corrective action validation.** When reporting a failure, ask a manager or a team of the site to approve the closing, or impose it on a task (Notifications step or tab). The action then goes Open → To validate → Closed. The validator approves or sends it back with a reason, and may change what to do, the due date or the assignee; nobody approves their own submission. The occurrence stays failed. E-mail and web push tell the validator, and the assignee when refused.
+- **Pointing out the problem.** In the failure dialog, flag the steps or sub-steps at fault: they name the corrective action and stand out in the report, notifications and audit file.
+- **Several photos per step.** A photo step accepts up to 10 pictures, picked together or one after the other, each removable before validating. The report and the audit file show them all.
+- **Checklist sub-steps** (one level). In the task editor, indent a step under the one above it. A checkbox step with sub-steps can show them always, or only when it is answered “Non-compliant”: they then appear in the validation dialog, and the required ones must be filled in. The server applies the same rules; the report, notifications and audit file show the hierarchy. No database migration.
+- **Checklist order.** Steps can be moved up and down in the task editor; a main step moves with its sub-steps.
+
+### Changed
+
+- **Validation dialog:** steps follow the order of the task; optional ones are no longer grouped and folded at the bottom. Each step is a card that turns green once filled in, the whole card ticks a checkbox, photos have a clear drop area with thumbnails of the saved pictures, and a bar shows the required steps left.
+- **Checklist editor:** one compact numbered line per step, with long labels shown in full, an icon per step type and a switch for required steps.
+- **Task report:** shows how many boxes were checked, one compact line per step with its state, photos as thumbnails that open in a new tab (instead of a download button), and who recorded it, when and with which comment.
+
+### Fixed
+
+- **Task validation:** the comment field no longer asks why the task failed when validating it.
+- **Backup settings:** “Next run” showed the current time. It now shows the next date of the saved backup schedule.
+
 ## [1.2.3-beta.3] - 2026-12-03
 
 Third beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`).

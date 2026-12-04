@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UniqueDelivery } from './unique-delivery';
+import { describeSteps } from '../tasks/checklist-structure';
 import {
   NotificationChannelType,
   Prisma,
@@ -115,6 +116,20 @@ export function frenchDate(value: string | Date): string {
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
+interface ListedStep {
+  id: string;
+  label: string;
+  kind: string;
+  required?: boolean;
+  sub?: boolean;
+  subStepsWhen?: 'ALWAYS' | 'FAILED';
+}
+
+const isListed = (step: unknown): step is ListedStep =>
+  !!step &&
+  typeof step === 'object' &&
+  typeof (step as { label?: unknown }).label === 'string';
+
 /**
  * One line per checklist step. Without a recorded answer the steps are only listed
  * (what had to be done); with one, each step shows what was ticked or typed.
@@ -125,44 +140,66 @@ export function formatChecklistSteps(
   record: unknown,
 ): string | undefined {
   if (!Array.isArray(checklist)) return undefined;
-  const steps = checklist.filter(
-    (
-      step,
-    ): step is {
-      id: string;
-      label: string;
-      kind: string;
-      required?: boolean;
-    } =>
-      !!step &&
-      typeof step === 'object' &&
-      typeof (step as { label?: unknown }).label === 'string' &&
-      (step as { kind?: unknown }).kind !== 'PHOTO',
-  );
+  const steps = checklist.filter(isListed).filter((s) => s.kind !== 'PHOTO');
   if (!steps.length) return undefined;
 
   const answers = new Map<string, unknown>();
+  const problems = new Set<string>();
   const hasRecord = Array.isArray(record) && record.length > 0;
   if (hasRecord) {
-    for (const answer of record as { id?: unknown; value?: unknown }[]) {
+    for (const answer of record as {
+      id?: unknown;
+      value?: unknown;
+      problem?: unknown;
+    }[]) {
       if (answer && typeof answer.id === 'string') {
         answers.set(answer.id, answer.value);
+        if (answer.problem === true) problems.add(answer.id);
       }
     }
   }
 
-  const lines = steps.map((step) => {
-    const required = step.required ? ' (obligatoire)' : '';
-    if (!hasRecord) return `• ${step.label}${required}`;
-    const value = answers.get(step.id);
-    if (value === undefined || value === null || value === '') {
-      return `○ ${step.label} : non renseignée${required}`;
-    }
-    if (step.kind === 'CHECK') {
-      return value === true ? `✔ ${step.label}` : `✘ ${step.label}`;
-    }
-    return `✔ ${step.label} : ${clip(String(value), MAX_STEP_VALUE_LENGTH)}`;
-  });
+  // The hierarchy is read from the whole checklist, photo steps included.
+  const described = describeSteps(checklist.filter(isListed));
+  const lines = described.flatMap(
+    ({ step, parent, conditional, onlyIfFailed }) => {
+      if (step.kind === 'PHOTO') return [];
+      if (
+        hasRecord &&
+        onlyIfFailed &&
+        !answers.has(step.id) &&
+        answers.get(parent!.id) !== false
+      ) {
+        return [];
+      }
+      const indent = parent ? '↳ ' : '';
+      const required = step.required ? ' (obligatoire)' : '';
+      if (!hasRecord) {
+        const condition = onlyIfFailed ? ' (si non conforme)' : '';
+        return [`${indent}• ${step.label}${required}${condition}`];
+      }
+      const value = answers.get(step.id);
+      if (problems.has(step.id)) {
+        return [`${indent}⚠ ${step.label} : problème signalé`];
+      }
+      if (value === undefined || value === null || value === '') {
+        return [`${indent}○ ${step.label} : non renseignée${required}`];
+      }
+      if (step.kind === 'CHECK') {
+        const verdict = !conditional
+          ? ''
+          : value === true
+            ? ' : conforme'
+            : ' : non conforme';
+        return [
+          `${indent}${value === true ? '✔' : '✘'} ${step.label}${verdict}`,
+        ];
+      }
+      return [
+        `${indent}✔ ${step.label} : ${clip(String(value), MAX_STEP_VALUE_LENGTH)}`,
+      ];
+    },
+  );
   return clip(lines.join('\n'), MAX_STEPS_LENGTH);
 }
 
@@ -627,6 +664,91 @@ export class NotificationsService {
   // ==========================================
   // Dispatch Notifications
   // ==========================================
+
+  /**
+   * Tells the validator that an action awaits them, or whoever does it that it was refused.
+   * Fire and forget: a delivery problem never blocks the change of state.
+   */
+  notifyActionValidation(
+    actionId: number,
+    event: 'SUBMITTED' | 'REJECTED',
+    actorId: number,
+  ): void {
+    void this.deliverActionValidation(actionId, event, actorId).catch((error) =>
+      this.logger.error(
+        `Could not notify the validation of action ${actionId}: ${error}`,
+      ),
+    );
+  }
+
+  private async deliverActionValidation(
+    actionId: number,
+    event: 'SUBMITTED' | 'REJECTED',
+    actorId: number,
+  ): Promise<void> {
+    const members = { select: { members: { select: { userId: true } } } };
+    const action = await this.prisma.client.correctiveAction.findUnique({
+      where: { id: actionId },
+      include: {
+        task: { select: { name: true } },
+        assigneeGroup: members,
+        validatorGroup: members,
+      },
+    });
+    if (!action) return;
+    const [personId, team] =
+      event === 'SUBMITTED'
+        ? [action.validatorId, action.validatorGroup]
+        : [action.assigneeId, action.assigneeGroup];
+    const userIds = [
+      ...new Set([
+        ...(personId ? [personId] : []),
+        ...(team?.members.map((member) => member.userId) ?? []),
+      ]),
+    ].filter((id) => id !== actorId);
+    const title =
+      event === 'SUBMITTED'
+        ? 'Action corrective à valider'
+        : 'Action corrective refusée';
+    const history = Array.isArray(action.history)
+      ? (action.history as { comment?: string }[])
+      : [];
+    const comment = history[history.length - 1]?.comment;
+    const base = appBaseUrl();
+    const text = [
+      `Tâche : ${action.task.name}`,
+      `Date : ${frenchDate(action.instanceDate)}`,
+      `Action : ${action.title}`,
+      comment &&
+        `${event === 'SUBMITTED' ? 'Résolution' : 'Motif du refus'} : ${comment}`,
+      base && `Lien : ${base}/corrective-actions`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const recipients = await resolveEmailRecipients(this.prisma.client, {
+      userIds,
+    });
+    if (!recipients.length) {
+      this.logger.warn(`No e-mail recipient for corrective action ${actionId}`);
+    }
+    await Promise.allSettled([
+      ...(recipients.length
+        ? [
+            this.emailService.send({
+              to: recipients,
+              subject: `${title} : ${action.task.name}`,
+              text,
+            }),
+          ]
+        : []),
+      ...userIds.map((userId) =>
+        this.pushService.sendToUser(userId, {
+          title,
+          body: `${action.task.name} — ${action.title}`,
+        }),
+      ),
+    ]);
+  }
 
   /**
    * The one rule for failure alerts: an occurrence notifies when it becomes FAILED,

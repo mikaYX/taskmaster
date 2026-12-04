@@ -79,7 +79,7 @@ function setup(options: {
     notifications.dispatchEscalation.mock.calls.map(
       ([, context]) => context.instanceDate,
     );
-  return { job, notifications, sent };
+  return { job, notifications, sent, prisma };
 }
 
 describe('TaskEscalationJob', () => {
@@ -139,6 +139,22 @@ describe('TaskEscalationJob', () => {
     });
     await job.execute();
     expect(sent()).toEqual([]);
+  });
+
+  it('treats an action still awaiting validation as unresolved', async () => {
+    const { job, sent, prisma } = setup({
+      delayHours: 1,
+      instances: [instance('2026-12-03')],
+      statuses: [{ instanceDate: day('2026-12-03'), status: 'FAILED' }],
+    });
+    await job.execute();
+    // Only closed actions count as handled: OPEN and PENDING ones are not asked for.
+    expect(prisma.client.correctiveAction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ state: 'CLOSED' }),
+      }),
+    );
+    expect(sent()).toHaveLength(1);
   });
 
   it('keeps going when one delivery fails', async () => {

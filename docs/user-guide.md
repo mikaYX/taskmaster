@@ -53,20 +53,31 @@ For a screen that stays signed in without a personal account, an administrator c
 A task definition can hold an **execution checklist** of up to 50 steps:
 - step types: checkbox, text, measurement or photo;
 - each step is required or optional;
+- steps can be moved up and down, and indented as **sub-steps** of the step above (one level);
+- a checkbox step with sub-steps shows them **always**, or only **if non-compliant**: it is then answered *Compliant* or *Non-compliant*, and its sub-steps appear only for the latter;
 - with an empty checklist, validation stays a single click.
 
-When you validate, every required step must be completed. A measurement of zero is a valid answer. Photos must be PNG, JPEG or WebP, up to 5 MB: wait until a photo is saved before validating. Photos are never public. Downloading one requires access to the task and its site.
+When you validate, the steps follow the order of the task and every required step shown must be completed. A non-compliant step does not block validation once its required sub-steps are done; the report keeps it marked as non-compliant. A measurement of zero is a valid answer. A photo step accepts up to 10 pictures, PNG, JPEG or WebP, up to 5 MB each: wait until they are saved before validating. Photos are never public. In the report, a thumbnail opens the photo in a new tab. Viewing one requires access to the task and its site.
 
 The **Execution report** of a finished occurrence shows the answers and the step labels as they were at execution time, even if the checklist changed since. If the server refuses a validation, the answers already typed stay in the dialog.
 
 ## Corrective actions
 
-When you report a failure, the checklist can stay incomplete. Tick **Create a corrective action** to describe the work needed and, optionally, a due date:
+When you report a failure, the checklist can stay incomplete, and every sub-step is shown so that you can flag **Problem here** on the one at fault; the flagged steps name the corrective action. Tick **Create a corrective action** to describe the work needed and, optionally, a due date:
 - the action is assigned to you, but a manager can pick another active member of the same site;
 - the failed check and the action are saved together;
 - a retry does not create a second action for the same occurrence.
 
-The **Corrective actions** page lists open and closed actions.
+### Validating the closing
+
+Switch **Have the closing validated** on in the failure dialog and pick a manager or a team of the site. To impose it on every action of a task, switch **Corrective action validation** on in the task's **Notifications** step or tab; the person reporting the failure then has nothing to choose.
+
+- The assignee describes the resolution and **submits** it: the action moves to **To validate**.
+- The validator **approves** it (it closes) or **sends it back** with a reason, and may change what to do, the due date or the assignee. It returns to **Open**.
+- Nobody approves their own submission. A manager can change the validator, for instance when that person has left.
+- The occurrence stays failed throughout, and an escalation treats the action as unresolved until it closes.
+
+The **Corrective actions** page lists open, to validate and closed actions.
 - **Who sees what**: you see the actions you own or created; managers see those of their sites.
 - **Closing**: the owner or a manager closes an action by describing the resolution, and can reopen it. Closing keeps the original check as failed.
 - **Search and filters**: search covers the action title, the task name and the owner. **My actions** keeps the actions you own. **Overdue only** keeps open actions whose due date is before today. Actions due today or without a due date are not overdue.

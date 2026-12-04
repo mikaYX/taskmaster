@@ -15,6 +15,14 @@ import { getEvidenceStorageDir } from '../config/app-paths';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { BeneficiaryResolverService } from '../modules/delegations/beneficiary-resolver.service';
 import { assertExecutionSite, isExecutionManager } from './execution-access';
+import { historyWith } from './corrective-history';
+
+type TeamWithMembership = {
+  id: number;
+  name: string;
+  deletedAt: Date | null;
+  members: unknown[];
+};
 
 @Injectable()
 export class TaskExecutionService {
@@ -169,28 +177,58 @@ export class TaskExecutionService {
       select: {
         id: true,
         name: true,
+        deletedAt: true,
         members: { where: { userId }, select: { userId: true } },
       },
     } satisfies Prisma.CorrectiveActionInclude['assigneeGroup'];
   }
 
-  /** Mirrors the rule enforced by `updateAction`, without exposing the team's members. */
-  private withCanUpdate<
+  private actionInclude(userId: number) {
+    const person = { select: { id: true, username: true, fullname: true } };
+    return {
+      task: { select: { name: true, siteId: true } },
+      assignee: person,
+      assigneeGroup: this.groupSelect(userId),
+      validator: person,
+      validatorGroup: this.groupSelect(userId),
+    } satisfies Prisma.CorrectiveActionInclude;
+  }
+
+  /** Mirrors the rules enforced on writes, without exposing the teams' members. */
+  private withRights<
     T extends {
+      state: string;
       assigneeId: number | null;
-      assigneeGroup: { id: number; name: string; members: unknown[] } | null;
+      assigneeGroup: TeamWithMembership | null;
+      needsValidation: boolean;
+      validatorId: number | null;
+      validatorGroup: TeamWithMembership | null;
+      submittedById: number | null;
     },
   >(action: T, user: JwtPayload) {
-    const { members, ...group } = action.assigneeGroup ?? {
-      members: [],
-    };
+    const publicTeam = (team: TeamWithMembership | null) =>
+      team ? { id: team.id, name: team.name } : null;
+    const isValidator =
+      action.validatorId === user.sub ||
+      (!action.validatorGroup?.deletedAt &&
+        !!action.validatorGroup?.members.length);
     return {
       ...action,
-      assigneeGroup: action.assigneeGroup ? group : null,
+      assigneeGroup: publicTeam(action.assigneeGroup),
+      validatorGroup: publicTeam(action.validatorGroup),
       canUpdate:
         isExecutionManager(user.role) ||
         action.assigneeId === user.sub ||
-        members.length > 0,
+        !!action.assigneeGroup?.members.length,
+      canValidate:
+        action.needsValidation &&
+        action.state === 'PENDING' &&
+        isValidator &&
+        action.submittedById !== user.sub,
+      canChangeValidator:
+        action.needsValidation &&
+        action.state !== 'CLOSED' &&
+        isExecutionManager(user.role),
     };
   }
 
@@ -200,6 +238,28 @@ export class TaskExecutionService {
       OR: [
         { assigneeId: userId },
         { assigneeGroup: { members: { some: { userId } } } },
+      ],
+    };
+  }
+
+  /** Actions the user, or one of their teams, has to approve. */
+  private validatedByUser(userId: number): Prisma.CorrectiveActionWhereInput {
+    return {
+      OR: [
+        { validatorId: userId },
+        { validatorGroup: { deletedAt: null, members: { some: { userId } } } },
+      ],
+    };
+  }
+
+  /** Managers see every action of their sites; others only those that concern them. */
+  private visibleTo(user: JwtPayload): Prisma.CorrectiveActionWhereInput {
+    if (isExecutionManager(user.role)) return {};
+    return {
+      OR: [
+        this.assignedToUser(user.sub),
+        { createdById: user.sub },
+        this.validatedByUser(user.sub),
       ],
     };
   }
@@ -217,12 +277,15 @@ export class TaskExecutionService {
         task: { ...sites, ...this.prisma.buildSiteFilter(), deletedAt: null },
       },
     ];
-    if (!isExecutionManager(user.role))
-      conditions.push({
-        OR: [this.assignedToUser(user.sub), { createdById: user.sub }],
-      });
+    if (!isExecutionManager(user.role)) conditions.push(this.visibleTo(user));
     if (filters.state) conditions.push({ state: filters.state });
-    if (filters.mine === 'true') conditions.push(this.assignedToUser(user.sub));
+    // "Mine" on the validation tab means the actions waiting for my decision.
+    if (filters.mine === 'true')
+      conditions.push(
+        filters.state === 'PENDING'
+          ? this.validatedByUser(user.sub)
+          : this.assignedToUser(user.sub),
+      );
     if (filters.overdueBefore)
       conditions.push({
         state: 'OPEN',
@@ -244,11 +307,7 @@ export class TaskExecutionService {
     const [items, total] = await this.prisma.client.$transaction([
       this.prisma.client.correctiveAction.findMany({
         where,
-        include: {
-          task: { select: { name: true, siteId: true } },
-          assignee: { select: { id: true, username: true, fullname: true } },
-          assigneeGroup: this.groupSelect(user.sub),
-        },
+        include: this.actionInclude(user.sub),
         orderBy: [
           { dueDate: { sort: 'asc', nulls: 'last' } },
           { createdAt: 'desc' },
@@ -260,7 +319,7 @@ export class TaskExecutionService {
       this.prisma.client.correctiveAction.count({ where }),
     ]);
     return {
-      items: items.map((action) => this.withCanUpdate(action, user)),
+      items: items.map((action) => this.withRights(action, user)),
       total,
       page,
       pageSize,
@@ -275,19 +334,13 @@ export class TaskExecutionService {
     const actions = await this.prisma.client.correctiveAction.findMany({
       where: {
         task: { ...sites, ...this.prisma.buildSiteFilter(), deletedAt: null },
-        ...(!isExecutionManager(user.role)
-          ? { OR: [this.assignedToUser(user.sub), { createdById: user.sub }] }
-          : {}),
+        ...this.visibleTo(user),
       },
-      include: {
-        task: { select: { name: true, siteId: true } },
-        assignee: { select: { id: true, username: true, fullname: true } },
-        assigneeGroup: this.groupSelect(user.sub),
-      },
+      include: this.actionInclude(user.sub),
       orderBy: [{ state: 'desc' }, { dueDate: 'asc' }, { createdAt: 'desc' }],
       take: 500,
     });
-    return actions.map((action) => this.withCanUpdate(action, user));
+    return actions.map((action) => this.withRights(action, user));
   }
 
   async updateAction(
@@ -322,9 +375,21 @@ export class TaskExecutionService {
       throw new BadRequestException(
         'Describe the resolution before closing this action',
       );
+    if (action.needsValidation && state === 'CLOSED')
+      throw new BadRequestException(
+        'This action closes once its validator approves it',
+      );
+    // Reopening or withdrawing a validated action is part of its history.
+    const reopened = action.needsValidation && action.state !== 'OPEN';
     return this.prisma.client.correctiveAction.update({
       where: { id },
       data: {
+        ...(reopened && {
+          submittedById: null,
+          history: await historyWith(this.prisma, action.history, user, {
+            event: 'REOPENED',
+          }),
+        }),
         state,
         resolution: resolution?.trim(),
         closedAt: state === 'CLOSED' ? (action.closedAt ?? new Date()) : null,

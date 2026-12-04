@@ -181,21 +181,53 @@ export interface ChecklistStep {
   label: string;
   kind: 'CHECK' | 'TEXT' | 'NUMBER' | 'PHOTO';
   required: boolean;
+  /** Sub-step of the closest main step above it (one level only). */
+  sub?: boolean;
+  /** On a main checkbox step: show its sub-steps always (default) or only when non-compliant. */
+  subStepsWhen?: 'ALWAYS' | 'FAILED';
 }
-export interface ExecutionAnswer { id: string; value: string | number | boolean }
-export interface ExecutionAnswerSnapshot extends ChecklistStep { value: string | number | boolean }
+/** A photo step holds several evidence identifiers (a single one on older records). */
+export type ExecutionValue = string | number | boolean | string[];
+export interface ExecutionAnswer { id: string; value: ExecutionValue }
+export interface ExecutionAnswerSnapshot extends ChecklistStep {
+  /** Absent on a step only pointed out as a problem. */
+  value?: ExecutionValue;
+  problem?: boolean;
+  parentId?: string;
+  parentLabel?: string;
+  conditional?: boolean;
+}
 export interface ExecutionSubmission {
   executionAnswers?: ExecutionAnswer[];
-  correctiveAction?: { title: string; dueDate?: string; assigneeId?: number; assigneeGroupId?: number };
+  /** Steps pointed out as the cause of a failure. */
+  problemStepIds?: string[];
+  correctiveAction?: { title: string; dueDate?: string; assigneeId?: number; assigneeGroupId?: number } & ValidatorChoice;
 }
 export interface StatusUpdateInput extends ExecutionSubmission {
   taskId: number; date: string; status: TaskStatusValue; comment?: string;
+}
+export type CorrectiveActionState = 'OPEN' | 'PENDING' | 'CLOSED';
+export interface CorrectiveActionEvent { event: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'REOPENED'; byName: string; at: string; comment?: string }
+export interface ValidatorChoice { validatorId?: number; validatorGroupId?: number }
+export interface ValidatorCandidates {
+  users: { id: number; username: string; fullname: string | null }[];
+  groups: { id: number; name: string; memberCount?: number }[];
+}
+export interface TaskActionValidation extends ValidatorCandidates {
+  imposed: { validatorId: number | null; validatorGroupId: number | null; name: string | null } | null;
 }
 export interface CorrectiveAction {
   id: number; taskId: number; instanceDate: string; title: string;
   /** One person or one team, never both. */
   assigneeId: number | null; assigneeGroupId: number | null; createdById: number; dueDate: string | null;
-  state: 'OPEN' | 'CLOSED'; resolution: string | null; closedAt: string | null;
+  state: CorrectiveActionState; resolution: string | null; closedAt: string | null;
+  /** Closing needs the approval of the validator, a person or a team. */
+  needsValidation?: boolean;
+  validator?: { id: number; username: string; fullname: string | null } | null;
+  validatorGroup?: { id: number; name: string } | null;
+  history?: CorrectiveActionEvent[];
+  canValidate?: boolean;
+  canChangeValidator?: boolean;
   task: { name: string; siteId: number };
   assignee: { id: number; username: string; fullname: string | null } | null;
   assigneeGroup: { id: number; name: string } | null;

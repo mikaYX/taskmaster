@@ -9,6 +9,8 @@ import { Pool } from 'pg';
 import { ConfigService } from '@nestjs/config';
 import { TasksService } from '../src/tasks/tasks.service';
 import { TaskExecutionService } from '../src/tasks/task-execution.service';
+import { CorrectiveValidationService } from '../src/tasks/corrective-validation.service';
+import type { NotificationsService } from '../src/notifications/notifications.service';
 import { PrismaService } from '../src/prisma';
 import { SettingsService } from '../src/settings';
 import { InstanceService } from '../src/tasks/instance.service';
@@ -335,6 +337,71 @@ postgresTests('execution against isolated PostgreSQL', () => {
       await client.task.delete({ where: { id: otherTask.id } });
       await client.site.delete({ where: { id: otherSite.id } });
       await client.user.delete({ where: { id: otherUser.id } });
+    }
+  });
+
+  it('closes an action that needs validation only through its validator', async () => {
+    const task = await createTask();
+    const manager = await client.user.create({
+      data: {
+        username: `validator-${randomUUID()}`,
+        role: 'MANAGER',
+        sites: { create: { siteId } },
+      },
+    });
+    const boss = { sub: manager.id, role: 'MANAGER' } as JwtPayload;
+    const validation = new CorrectiveValidationService(
+      {
+        client,
+        getUserSiteIds: () => [siteId],
+        buildSiteFilter: () => ({ siteId }),
+      } as unknown as PrismaService,
+      { notifyActionValidation: jest.fn() } as unknown as NotificationsService,
+    );
+    try {
+      await validation.saveTaskValidation(
+        task.id,
+        { validatorId: manager.id },
+        boss,
+      );
+      await tasks.setStatus(
+        task.id,
+        { date, status: 'FAILED', correctiveAction: { title: 'Repair' } },
+        userId,
+        'USER',
+      );
+      const { id } = await client.correctiveAction.findFirstOrThrow({
+        where: { taskId: task.id },
+      });
+      await expect(
+        execution.updateAction(id, 'CLOSED', 'Done', actor()),
+      ).rejects.toThrow('validator approves');
+      await validation.submit(id, { resolution: 'Replaced' }, actor());
+      await expect(validation.approve(id, actor())).rejects.toThrow(
+        'Only the validator',
+      );
+      await validation.reject(id, { reason: 'Still leaking' }, boss);
+      await validation.submit(id, { resolution: 'Replaced twice' }, actor());
+      const waiting = await execution.searchActions(boss, {
+        state: 'PENDING',
+        mine: 'true',
+      });
+      expect(waiting.items[0]).toMatchObject({ id, canValidate: true });
+      await validation.approve(id, boss);
+      const closed = await client.correctiveAction.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(closed.state).toBe('CLOSED');
+      expect(
+        (closed.history as { event: string }[]).map((entry) => entry.event),
+      ).toEqual(['SUBMITTED', 'REJECTED', 'SUBMITTED', 'APPROVED']);
+      const failed = await client.status.findFirstOrThrow({
+        where: { taskId: task.id },
+      });
+      expect(failed.status).toBe('FAILED');
+    } finally {
+      await client.task.delete({ where: { id: task.id } });
+      await client.user.delete({ where: { id: manager.id } });
     }
   });
 });

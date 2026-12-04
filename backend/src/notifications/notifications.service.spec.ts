@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotificationsService } from './notifications.service';
+import {
+  NotificationsService,
+  formatChecklistSteps,
+} from './notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EncryptionService } from '../settings/encryption.service';
 import { EmailService } from '../email/email.service';
@@ -353,6 +356,43 @@ describe('NotificationsService.dispatchTaskNotifications (email)', () => {
       'Étapes : • Close the valve (obligatoire)\n• Pressure (bar) (obligatoire)\n• Remarks <i>',
     );
     expect(prisma.client.correctiveAction.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('indents sub-steps and drops those of a compliant step', async () => {
+    const executionChecklist = [
+      {
+        id: 'files',
+        label: 'Files opened',
+        kind: 'CHECK',
+        required: true,
+        subStepsWhen: 'FAILED',
+      },
+      { id: 'run', label: 'Run the job', kind: 'CHECK', sub: true },
+    ];
+    prisma.client.task.findUnique.mockResolvedValue({
+      ...task,
+      executionChecklist,
+    });
+    prisma.client.taskNotification.findMany.mockResolvedValue(failedRow);
+    const send = async (executionRecord?: unknown) => {
+      email.send.mockClear();
+      prisma.client.status.findUnique.mockResolvedValue(
+        executionRecord ? { executionRecord } : null,
+      );
+      await service.dispatchTaskNotifications(7, 'FAILED', context);
+      await flush();
+      return email.send.mock.calls[0][0].text as string;
+    };
+
+    expect(await send()).toContain(
+      '• Files opened (obligatoire)\n↳ • Run the job (si non conforme)',
+    );
+    expect(await send([{ id: 'files', value: false }])).toContain(
+      '✘ Files opened : non conforme\n↳ ○ Run the job : non renseignée',
+    );
+    const compliant = await send([{ id: 'files', value: true }]);
+    expect(compliant).toContain('✔ Files opened : conforme');
+    expect(compliant).not.toContain('Run the job');
   });
 
   it('adds the assignee and the due date of the corrective action', async () => {
@@ -778,5 +818,96 @@ describe('NotificationsService.notifyTaskFailure', () => {
     ).not.toThrow();
     await new Promise((resolve) => setImmediate(resolve));
     expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('NotificationsService.notifyActionValidation', () => {
+  const action = {
+    id: 5,
+    title: 'Replace the seal',
+    instanceDate: new Date('2026-10-20T00:00:00.000Z'),
+    task: { name: 'Round' },
+    assigneeId: 1,
+    assigneeGroup: null,
+    validatorId: null,
+    validatorGroup: { members: [{ userId: 2 }, { userId: 3 }] },
+    history: [{ event: 'SUBMITTED', comment: 'Done' }],
+  };
+  const prisma = {
+    client: {
+      correctiveAction: { findUnique: jest.fn() },
+      user: { findMany: jest.fn() },
+      group: { findMany: jest.fn() },
+    },
+  };
+  const email = { send: jest.fn() };
+  const push = { sendToUser: jest.fn() };
+  const service = new NotificationsService(
+    prisma as never,
+    {} as never,
+    email as never,
+    {} as never,
+    push as never,
+  );
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    prisma.client.correctiveAction.findUnique.mockResolvedValue(action);
+    prisma.client.user.findMany.mockImplementation(
+      async ({ where }: { where: { OR: [{ id: { in: number[] } }] } }) =>
+        where.OR[0].id.in.map((id) => ({
+          email: `user${id}@example.com`,
+          deletedAt: null,
+        })),
+    );
+  });
+
+  it('tells the validating team, except whoever submitted', async () => {
+    service.notifyActionValidation(5, 'SUBMITTED', 3);
+    await flush();
+    expect(email.send.mock.calls[0][0]).toMatchObject({
+      to: ['user2@example.com'],
+      subject: 'Action corrective à valider : Round',
+    });
+    expect(email.send.mock.calls[0][0].text).toContain('Résolution : Done');
+    expect(push.sendToUser.mock.calls.map(([id]) => id)).toEqual([2]);
+  });
+
+  it('tells the assignee about a refusal and its reason', async () => {
+    prisma.client.correctiveAction.findUnique.mockResolvedValue({
+      ...action,
+      history: [{ event: 'REJECTED', comment: 'Still leaking' }],
+    });
+    service.notifyActionValidation(5, 'REJECTED', 2);
+    await flush();
+    expect(email.send.mock.calls[0][0].to).toEqual(['user1@example.com']);
+    expect(email.send.mock.calls[0][0].text).toContain(
+      'Motif du refus : Still leaking',
+    );
+    expect(push.sendToUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('never throws at the caller', async () => {
+    prisma.client.correctiveAction.findUnique.mockRejectedValue(
+      new Error('db down'),
+    );
+    expect(() =>
+      service.notifyActionValidation(5, 'SUBMITTED', 3),
+    ).not.toThrow();
+    await flush();
+    expect(email.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('formatChecklistSteps with a flagged problem', () => {
+  it('marks the step at fault, a hidden sub-step included', () => {
+    const checklist = [
+      { id: 'files', label: 'Files', kind: 'CHECK', subStepsWhen: 'FAILED' },
+      { id: 'run', label: 'Manual run', kind: 'CHECK', sub: true },
+    ];
+    expect(
+      formatChecklistSteps(checklist, [{ id: 'run', problem: true }]),
+    ).toContain('↳ ⚠ Manual run : problème signalé');
   });
 });

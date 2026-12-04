@@ -9,6 +9,7 @@ import { EditTaskPage } from './edit-task-page';
 
 const mutateAsync = vi.fn();
 const saveEscalation = vi.fn();
+const saveValidation = vi.fn();
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 // Stable references, like react-query: a new object per render would re-run the form reset forever.
 const fixtures = vi.hoisted(() => ({
@@ -21,6 +22,7 @@ const fixtures = vi.hoisted(() => ({
     taskResult: null as unknown,
     notifications: { data: [] as unknown[] },
     escalation: { data: { enabled: false, delayHours: 24, emailUserIds: [] as number[], emailGroupIds: [] as number[], emailCustom: [] as string[], channelIds: [] as number[] } },
+    validation: { data: { users: [], groups: [], imposed: null } },
     channels: { data: [{ id: 1, name: 'SMTP', type: 'EMAIL', enabled: true }], isLoading: false },
     updateTask: { mutateAsync: vi.fn(), isPending: false },
     settings: { getSettingAsBool: () => false },
@@ -36,6 +38,11 @@ vi.mock('@/hooks/use-notifications', () => ({
     useTaskNotifications: () => fixtures.notifications,
     useSaveTaskNotifications: () => ({ mutateAsync, isPending: false }),
     useChannels: () => fixtures.channels,
+}));
+vi.mock('@/hooks/use-action-validation', () => ({
+    actionValidationKey: (id: number) => ['tasks', id, 'action-validation'],
+    useTaskActionValidation: () => fixtures.validation,
+    useSaveTaskActionValidation: () => ({ mutateAsync: saveValidation, isPending: false }),
 }));
 vi.mock('@/hooks/use-escalation', () => ({
     useTaskEscalation: () => fixtures.escalation,

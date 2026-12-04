@@ -1,4 +1,6 @@
 import { prepareExecutionRecord } from './execution-record';
+import { photoIdsOf } from './photo-answer';
+import { resolveNewValidation } from './corrective-validator';
 import { assertExecutionSite, isExecutionManager } from './execution-access';
 import type { SetStatusDto } from './dto/manage-status.dto';
 import {
@@ -1255,6 +1257,7 @@ export class TasksService {
     const extended =
       hasChecklist ||
       dto.executionAnswers !== undefined ||
+      dto.problemStepIds !== undefined ||
       dto.correctiveAction !== undefined;
     if (extended && task) {
       assertExecutionSite(this.prisma, task.siteId, userRole);
@@ -1391,10 +1394,11 @@ export class TasksService {
       task?.executionChecklist,
       dto.executionAnswers,
       dto.status,
+      dto.problemStepIds,
     );
     const photoIds = (record ?? [])
       .filter((answer) => answer.kind === 'PHOTO')
-      .map((answer) => String(answer.value));
+      .flatMap((answer) => photoIdsOf(answer.value));
     if (photoIds.length) {
       const evidence = await this.prisma.client.taskEvidence.findMany({
         where: { id: { in: photoIds }, taskId, instanceDate: date },
@@ -1450,6 +1454,14 @@ export class TasksService {
           'Assignee must be an active member of the task site',
         );
     }
+    const validation = dto.correctiveAction
+      ? await resolveNewValidation(
+          this.prisma,
+          { id: taskId, siteId: task!.siteId },
+          dto.correctiveAction,
+          { assigneeId, assigneeGroupId: targetGroupId },
+        )
+      : {};
     const statusData = {
       status: dto.status as TaskStatus,
       comment: dto.comment,
@@ -1477,6 +1489,7 @@ export class TasksService {
               assigneeId,
               assigneeGroupId: targetGroupId,
               createdById: userId,
+              ...validation,
               dueDate: dto.correctiveAction!.dueDate
                 ? new Date(dto.correctiveAction!.dueDate)
                 : null,

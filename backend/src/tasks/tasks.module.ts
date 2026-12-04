@@ -1,4 +1,5 @@
 import { TaskExecutionService } from './task-execution.service';
+import { CorrectiveValidationService } from './corrective-validation.service';
 import { TaskExecutionController } from './task-execution.controller';
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -33,6 +34,7 @@ import { ProcedureStorageService } from './procedure-storage.service';
   providers: [
     TasksService,
     TaskExecutionService,
+    CorrectiveValidationService,
 
     InstanceService,
     RecurrenceService,
