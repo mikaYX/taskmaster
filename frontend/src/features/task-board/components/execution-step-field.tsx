@@ -39,7 +39,7 @@ export function ExecutionStepField({ step, value, filled, conditional, distingui
     const photos = step.kind === 'PHOTO' ? photoIdsOf(value) : [];
     return <div className={cn('relative rounded-xl border bg-card p-3 transition-colors', isCheck && 'hover:border-primary/50', filled && !failed && !problem && 'border-emerald-500/40 bg-emerald-500/5', (failed || problem) && 'border-rose-500/40 bg-rose-500/5')}>
         <div className="flex items-center gap-3">
-            {isCheck && <Checkbox {...field} className="size-5 rounded-md border-muted-foreground/50 data-[state=checked]:border-emerald-600 data-[state=checked]:bg-emerald-600 data-[state=checked]:text-white dark:data-[state=checked]:bg-emerald-600" checked={value === true} onCheckedChange={checked => onChange(checked === true)} />}
+            {isCheck && <Checkbox {...field} className="relative z-10 size-5 rounded-md border-muted-foreground/50 data-[state=checked]:border-emerald-600 data-[state=checked]:bg-emerald-600 data-[state=checked]:text-white dark:data-[state=checked]:bg-emerald-600" checked={value === true} onCheckedChange={checked => onChange(checked === true)} />}
             {/* On a checkbox step the label is stretched over the card, so the whole card toggles it. */}
             {conditional
                 ? <p id={`${id}-label`} className="min-w-0 flex-1 text-[15px] font-medium leading-snug">{step.label}</p>

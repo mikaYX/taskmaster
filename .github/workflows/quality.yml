@@ -95,9 +95,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Prepare isolated execution test schema
-        run: npm -w backend exec -- prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script --output /tmp/taskmaster-execution-test-schema.sql
-      - run: npm -w backend exec -- prisma db execute --file /tmp/taskmaster-execution-test-schema.sql
+      # The tests run on what installations really have: the migrations, not the schema.
+      - name: Apply the migrations to the isolated test database
+        run: npm -w backend exec -- prisma migrate deploy
+      - name: Check that the Prisma schema matches the migrations
+        run: npm -w backend exec -- prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - name: PostgreSQL execution and rollback checks
         run: npm -w backend run test:execution:postgres
 

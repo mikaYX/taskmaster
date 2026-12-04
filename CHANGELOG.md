@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Validation dialog:** clicking the checkbox itself now ticks it directly; the clickable area of the card covered it.
+- **Database schema:** the Prisma schema now declares, like the database, that the person or team a corrective action is assigned to cannot be deleted (`RESTRICT`). The database does not change.
+
+### Changed
+
+- **Continuous integration:** the PostgreSQL checks build their database from the migrations and fail if the Prisma schema differs from them.
+
 ## [1.2.3-beta.4] - 2026-12-04
 
 Fourth beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`).

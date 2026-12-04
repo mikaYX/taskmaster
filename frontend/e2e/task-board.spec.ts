@@ -189,7 +189,7 @@ test('attend l’envoi de la photo avant de valider une checklist', async ({ pag
     await page.route('**/api/tasks/board?*', route => route.fulfill({ json: { items: [item], total: 1 } }));
     await page.route('**/api/tasks/1/execution/evidence?*', route => route.fulfill({ status: 201, json: { id: photoId } }));
     await page.route('**/api/tasks/1/status', async route => {
-        expect(route.request().postDataJSON().executionAnswers).toEqual([{ id: 'photo', value: photoId }]);
+        expect(route.request().postDataJSON().executionAnswers).toEqual([{ id: 'photo', value: [photoId] }]);
         item.status = 'SUCCESS';
         await route.fulfill({ status: 200, json: {} });
     });
@@ -197,7 +197,7 @@ test('attend l’envoi de la photo avant de valider une checklist', async ({ pag
     await page.getByRole('button', { name: 'Valider Contrôle 1', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Valider', exact: true })).toBeDisabled();
     await page.getByLabel('Photo du panneau', { exact: false }).setInputFiles({ name: 'panel.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp1sAAAAASUVORK5CYII=', 'base64') });
-    await expect(page.getByText('Photo enregistrée', { exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Photo 1 de « Photo du panneau »' })).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Valider', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });

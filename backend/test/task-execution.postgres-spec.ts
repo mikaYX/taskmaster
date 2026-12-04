@@ -404,4 +404,49 @@ postgresTests('execution against isolated PostgreSQL', () => {
       await client.user.delete({ where: { id: manager.id } });
     }
   });
+  it('refuses to delete whoever a corrective action is assigned to', async () => {
+    const task = await createTask();
+    const assignee = await client.user.create({
+      data: { username: `assignee-${randomUUID()}` },
+    });
+    const team = await client.group.create({
+      data: { name: `team-${randomUUID()}` },
+    });
+    const action = { taskId: task.id, title: 'Repair', createdById: userId };
+    try {
+      await client.correctiveAction.create({
+        data: {
+          ...action,
+          instanceDate: new Date(date),
+          assigneeId: assignee.id,
+        },
+      });
+      await client.correctiveAction.create({
+        data: {
+          ...action,
+          instanceDate: new Date('2026-01-01'),
+          assigneeGroupId: team.id,
+        },
+      });
+      await expect(
+        pool.query('DELETE FROM users WHERE id = $1', [assignee.id]),
+      ).rejects.toMatchObject({
+        code: expect.stringMatching(/^23(503|001)$/),
+        constraint: 'corrective_actions_assignee_id_fkey',
+      });
+      await expect(
+        pool.query('DELETE FROM groups WHERE id = $1', [team.id]),
+      ).rejects.toMatchObject({
+        code: expect.stringMatching(/^23(503|001)$/),
+        constraint: 'corrective_actions_assignee_group_id_fkey',
+      });
+      expect(
+        await client.correctiveAction.count({ where: { taskId: task.id } }),
+      ).toBe(2);
+    } finally {
+      await client.task.delete({ where: { id: task.id } });
+      await client.user.delete({ where: { id: assignee.id } });
+      await client.group.delete({ where: { id: team.id } });
+    }
+  });
 });
