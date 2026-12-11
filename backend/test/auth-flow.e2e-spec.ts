@@ -12,6 +12,7 @@ import {
   loginCookies,
 } from './helpers/e2e-app';
 import { mockState } from './mock-state';
+import { SettingsService } from '../src/settings/settings.service';
 
 jest.mock('openid-client', () => {
   return {
@@ -299,26 +300,17 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         tid: 'common',
         oid: 'user1',
       };
-      await prisma.client.config.upsert({
-        where: { key: 'auth.azureAd.enabled' },
-        update: { value: 'true' },
-        create: { key: 'auth.azureAd.enabled', value: 'true' },
-      });
-      await prisma.client.config.upsert({
-        where: { key: 'auth.azureAd.clientId' },
-        update: { value: 'client' },
-        create: { key: 'auth.azureAd.clientId', value: 'client' },
-      });
-      await prisma.client.config.upsert({
-        where: { key: 'auth.azureAd.clientSecret' },
-        update: { value: 'secret' },
-        create: { key: 'auth.azureAd.clientSecret', value: 'secret' },
-      });
-      await prisma.client.config.upsert({
-        where: { key: 'auth.azureAd.tenantId' },
-        update: { value: 'common' },
-        create: { key: 'auth.azureAd.tenantId', value: 'common' },
-      });
+      // Through the service: the secret is stored encrypted, as the app reads
+      // it, and the settings cache is refreshed.
+      const settings = app.get(SettingsService);
+      await settings.set('auth.azureAd.enabled', true);
+      await settings.set('auth.azureAd.clientId', 'client');
+      await settings.set('auth.azureAd.clientSecret', 'secret');
+      // The setting only accepts a tenant UUID.
+      await settings.set(
+        'auth.azureAd.tenantId',
+        '11111111-1111-4111-8111-111111111111',
+      );
     });
 
     it('should redirect to Azure AD login', async () => {
@@ -352,7 +344,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
       expect(user?.authProvider).toBe('AZURE_AD');
     });
 
-    it('should support multi-tenant (common)', async () => {
+    it('should accept a token issued by another tenant', async () => {
       const redis = app.get(REDIS_CLIENT);
       await redis.set(
         'azure-state:mock-state',

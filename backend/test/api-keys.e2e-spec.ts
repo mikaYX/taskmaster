@@ -225,6 +225,8 @@ describe('ApiKeys (E2E)', () => {
               { target: `Task:${taskId}` },
               { target: { contains: `/tasks/${taskId}` } },
               { target: { endsWith: '/tasks' } },
+              // A deletion keeps the route as target, the URL in the details.
+              { details: { contains: `/tasks/${taskId}"` } },
             ],
             actorName: { startsWith: 'API Key (' },
           },
