@@ -6,7 +6,7 @@ Three ways to run Taskmaster:
 | --- | --- | --- |
 | Docker Compose | Production or a quick trial | [Run with Docker](#run-with-docker) |
 | Node.js from source | Development | [Run from source](#run-from-source) |
-| Windows MSI | Windows 11 or later, or Windows Server 2019 or later (x64), without Docker | [Windows installation guide](windows-server-2019-local.md) |
+| Windows MSI | Windows 11 or later, or Windows Server 2019 or later (x64), without Docker. The cache is included: no Redis or Memurai to install | [Windows installation guide](windows-server-2019-local.md) |
 
 Whichever path you choose, the first visit opens the setup wizard, which creates the first administrator. Taskmaster has no default account.
 

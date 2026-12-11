@@ -31,12 +31,41 @@ docker compose exec app npx prisma migrate status
 
 ## Redis
 
+On a Windows installation, the cache is included in the package: it is the **TaskmasterCache** service, not Redis or Memurai.
+
+```powershell
+Get-Service TaskmasterCache
+Restart-Service TaskmasterCache -Force
+Start-Service Taskmaster
+Get-Content C:\ProgramData\Taskmaster\logs\garnet-service.*.log -Tail 40
+```
+
+`-Force` also stops **Taskmaster**, which depends on the cache, hence the last start. A server you manage yourself (`REDIS_MODE=Existing`) is not concerned.
+
+With Docker:
+
 ```bash
 docker exec taskmaster_redis redis-cli ping
 docker exec taskmaster_redis redis-cli info memory
 ```
 
 While Redis is down, the app logs `Redis connection error` once and reconnects every 5 seconds at most. `Redis connection restored` confirms the reconnection.
+
+## The Windows installer fails
+
+1. Read `C:\ProgramData\Taskmaster\logs\install.log`.
+2. If it says nothing about the failed attempt, find the failing step in the Windows event log (PowerShell as administrator). Mask any password before sharing the output.
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='MsiInstaller'} -MaxEvents 15 |
+     Format-List TimeCreated, Id, Message
+   ```
+
+3. **Error 1722 on `ExtractAppArchive`** with 1.2.3-beta.7 or earlier: a `node.exe` was left running and holds files. List it, stop it with `Stop-Process -Id <ProcessId> -Force`, then run the MSI again. Later versions do this themselves.
+
+   ```powershell
+   Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Format-List ProcessId, ExecutablePath
+   ```
 
 ## Too many `429 Too Many Requests`
 

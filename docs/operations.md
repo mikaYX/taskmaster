@@ -2,6 +2,8 @@
 
 Running Taskmaster in production with [`docker-compose.yml`](../docker-compose.yml): deploy, update, back up, restore and monitor. Run the commands from the folder that holds `docker-compose.yml` and `.env`.
 
+For the Windows MSI, which includes its own cache instead of the `redis` service below, see the [Windows installation guide](windows-server-2019-local.md).
+
 The stack has three long-running services and a storage initialization job:
 
 | Service | Default container | Role |

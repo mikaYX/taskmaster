@@ -6,7 +6,7 @@ Taskmaster installs on Windows 11 x64 or later, or Windows Server 2019 x64 or la
 
 - Windows 11 x64 or later, or Windows Server 2019 x64 or later, with administrator rights.
 - **PostgreSQL**, installed beforehand on this server or another one. Version 18 matches the Docker stack.
-- No Redis to install: the MSI ships its own Redis-compatible cache (see [Cache](#cache)). To use a Redis server you manage instead, give its address at installation.
+- **No Redis or Memurai to install:** the MSI ships its own Redis-compatible cache (see [Cache](#cache)). To use a Redis server you manage instead, give its address at installation.
 - **The PostgreSQL client tools** (`pg_dump.exe`, `pg_restore.exe`) on this server, same major version as the database, for backups.
 
 ## Install
@@ -31,7 +31,7 @@ Run the MSI. The configuration dialog asks for:
 The installer then:
 1. writes `C:\ProgramData\Taskmaster\config\.env`, with generated secrets;
 2. applies the database migrations with the bundled Node.js;
-3. registers the **Taskmaster** service (WinSW): delayed automatic start, restart on failure, running as `LocalSystem`;
+3. installs the **TaskmasterCache** service, unless you use your own server (see [Cache](#cache)), then registers the **Taskmaster** service (WinSW): delayed automatic start, restart on failure, running as `LocalSystem`;
 4. checks `GET /api/health` and the web interface before reporting success, and writes `C:\ProgramData\Taskmaster\logs\install.log`;
 5. adds a **Taskmaster** shortcut to the Start menu.
 
@@ -85,7 +85,8 @@ An update keeps the existing `.env`, even when another URL is given. To change t
 C:\Program Files\Taskmaster\
   app\            application files, replaced at every update
   runtime\node\   Node.js 24 runtime (the system PATH is not changed)
-  service\        WinSW and the service definition
+  service\        WinSW and the service definitions
+  garnet\         cache and its private .NET runtime
 
 C:\ProgramData\Taskmaster\
   config\.env     configuration and secrets (readable by Administrators, SYSTEM and the service only)
@@ -93,6 +94,7 @@ C:\ProgramData\Taskmaster\
   storage\procedures\
   storage\evidence\
   backups\
+  cache\
   logs\
 ```
 
@@ -107,10 +109,12 @@ msiexec /i Taskmaster-<version>-x64.msi TASKMASTERDATAROOT="D:\Taskmaster\data"
 ## Updates
 
 Run the new MSI over the installed one. The update:
-1. stops the service;
+1. stops the services, and any program still running from the installation folder;
 2. replaces the files under `Program Files`;
 3. keeps `ProgramData` (configuration, uploads, procedures, evidence, backups) and the secrets;
-4. applies the migrations and restarts the service.
+4. applies the migrations and restarts the services.
+
+If an installation or an update fails, run the MSI again once the cause is fixed. A failed update can leave the services removed: the next successful run registers them again. See [Troubleshooting](troubleshooting.md#the-windows-installer-fails).
 
 Back up from Settings → Backup before updating. A repair (`msiexec /fa`) never touches `.env`.
 
@@ -140,8 +144,8 @@ On an existing installation, set `OFFLINE_MODE=false` in `C:\ProgramData\Taskmas
 ## Uninstall
 
 **Programs and Features**, or `msiexec /x`:
-- removes the service, the `Program Files` folder and the shortcut;
-- keeps `ProgramData`, PostgreSQL, Redis and the database.
+- removes the Taskmaster services (including TaskmasterCache), the `Program Files` folder and the shortcut;
+- keeps `ProgramData`, PostgreSQL, the database and any Redis server you manage.
 
 `installer\purge\purge-full.ps1` removes everything, and must be run by hand:
 - it deletes `ProgramData\Taskmaster`;

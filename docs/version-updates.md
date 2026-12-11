@@ -74,7 +74,8 @@ Then restart the process: `npm run dev` in development, or your service manager 
 
 Run the new MSI over the existing one. The update:
 - keeps `C:\ProgramData\Taskmaster` (configuration, uploads, procedures, backups);
-- applies the migrations and restarts the service.
+- applies the migrations and restarts the service;
+- installs or updates the cache included in the package: no Redis or Memurai to install (see [Cache](windows-server-2019-local.md#cache), including updates from a Memurai installation).
 
 See the [Windows installation guide](windows-server-2019-local.md#updates).
 

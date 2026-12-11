@@ -39,7 +39,7 @@ Most task tools are built for projects. Taskmaster is built for **recurring work
 | **Organization** | Multiple sites with a hierarchy · groups · roles: Super Admin, Manager, User, Guest · audit log |
 | **Sign-in and security** | Local accounts, LDAP / Active Directory, Azure AD / Entra ID, Google Workspace, OIDC, SAML 2.0 · TOTP MFA and passkeys · API keys with scopes · encrypted settings and backups |
 | **Notifications** | Email (SMTP, SendGrid, Mailgun, Mailjet), Slack, Microsoft Teams, Telegram and web push, on failure, missed task or as a reminder · escalation when a problem stays unresolved |
-| **Operations-ready** | Single Docker image or Windows MSI · scheduled, encrypted backups with restore · health check, Prometheus metrics, OpenTelemetry · English and French |
+| **Operations-ready** | Single Docker image, or Windows MSI with its cache built in · scheduled, encrypted backups with restore · health check, Prometheus metrics, OpenTelemetry · English and French |
 
 ## Screenshots
 
@@ -119,7 +119,7 @@ docker compose up -d
 
 Open `http://localhost:3000` and create the first administrator in the setup wizard.
 
-Running from source, on Windows 11 or later or Windows Server 2019 or later without Docker, or behind a reverse proxy: see [Getting started](docs/getting-started.md).
+Running from source, on Windows 11 or later or Windows Server 2019 or later without Docker, or behind a reverse proxy: see [Getting started](docs/getting-started.md). On Windows, the MSI includes the cache: only PostgreSQL has to be installed beforehand.
 
 ## Documentation
 
@@ -144,7 +144,7 @@ Running from source, on Windows 11 or later or Windows Server 2019 or later with
 | Backend | NestJS 11, Prisma, PostgreSQL 18, Redis (Garnet on Windows) |
 | Auth | Passport, JWT in HttpOnly cookies, LDAP, OIDC, SAML, WebAuthn |
 | Observability | Pino, Prometheus, OpenTelemetry |
-| Delivery | Single Docker image (API + web app), Windows MSI |
+| Delivery | Single Docker image (API + web app), Windows MSI (cache included: no Redis or Memurai to install) |
 
 TypeScript end to end, in an npm workspaces monorepo.
 
