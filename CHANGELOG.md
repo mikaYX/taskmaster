@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.8] - 2026-12-11
+
+Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5. It only changes the Windows installer and the documentation.
+
 ### Fixed
 
 - Windows installer: an update or a new attempt no longer fails with error 1722 when a Taskmaster process was left running. The services are stopped, any process still running from the installation folder is killed before files are replaced or removed, and a failure to extract is written to `install.log` with the file in use.
 - Windows installer: no more console windows flashing during setup. Updating from 1.2.3-beta.7 or earlier can still show a few, from the removal of the previous version.
+
+### Documentation
+
+- The README and the guides say that the Windows package includes its cache (no Redis or Memurai to install), and the troubleshooting guide covers a failing Windows installation.
 
 ## [1.2.3-beta.7] - 2026-12-11
 
