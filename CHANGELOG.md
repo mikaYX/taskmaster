@@ -7,14 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3-beta.7] - 2026-12-11
+
+Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5.
+
+**Windows:** try this version on a test server first, especially an update from an installation that uses Memurai: back up the database before updating.
+
+### Changed
+
+- **Windows installer:** the cache is now shipped with Taskmaster ([Microsoft Garnet](https://github.com/microsoft/garnet), service `TaskmasterCache`): Memurai is no longer needed, and the installation stays possible without internet access.
+  - Updating a server that used a local Memurai disables it (without uninstalling it) and switches to the shipped cache. Users sign in again once. To keep your own server, update with `REDIS_MODE=Existing`. See [Windows installation → Cache](https://github.com/mikaYX/taskmaster/blob/v1.2.3-beta.7/docs/windows-server-2019-local.md#cache).
+- Backup, restore and import jobs no longer use BullMQ. They run one at a time. Backups and imports keep three attempts; a restore is tried once, because it is destructive. A job that has not started when Taskmaster stops is reported as failed instead of running after the restart: start it again. Linux and Docker installations keep Redis and need no change.
+- **Backup import:** only `.enc` backup files are accepted. Other files were stored but never appeared in the history.
+
 ### Fixed
 
+- **Restore from the screen:** restoring a stored backup or an analysed external file failed with “No file uploaded”.
+- **Restore and import:** the screen announced success as soon as the job was queued. It now waits for the end of the job and shows why it failed.
+- **Shutdown:** on `SIGTERM` (Docker, Linux services) the server no longer exits in the middle of its shutdown: the running backup job finishes first, and stopping it while Redis is down no longer waits for Redis.
 - **Windows installer:** an update no longer fails now and then with `WinSW 'install' failed with exit code 1073`: the service is unregistered only once it has stopped.
 - **Windows installer:** a failed update no longer removes the existing Taskmaster service.
 
 ### Security
 
 - **Windows installer:** the database passwords passed on the command line are masked in `install.log`, including the entries of earlier installations. Passwords already written to a log should be changed.
+- **Dependencies:** `protobufjs` updated to 7.6.6 (moderate advisories). The production dependencies have no known vulnerability.
 
 ## [1.2.3-beta.6] - 2026-12-04
 
