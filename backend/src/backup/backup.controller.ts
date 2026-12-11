@@ -18,6 +18,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { createReadStream } from 'fs';
+import { randomBytes } from 'crypto';
 import { basename, extname } from 'path';
 import { getBackupTempUploadsDir } from '../config/app-paths';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth';
@@ -99,10 +100,7 @@ export class BackupController {
       storage: diskStorage({
         destination: (_req, _file, cb) => cb(null, getBackupTempUploadsDir()),
         filename: (req: any, file: any, cb: any) => {
-          const randomName = Array(32)
-            .fill(null)
-            .map(() => Math.round(Math.random() * 16).toString(16))
-            .join('');
+          const randomName = randomBytes(16).toString('hex');
           cb(null, `${randomName}${extname(file.originalname)}`);
         },
       }),
@@ -115,9 +113,11 @@ export class BackupController {
         allowUndefinedMimeType: true, // for `.enc` streams
         allowedExtensionsWhenUndefined: ['.enc'],
         maxSizeBytes: 5 * 1024 * 1024 * 1024, // 5GB
+        // A stored or already validated backup is named in the JSON body.
+        optional: true,
       }),
     )
-    file: MulterFile,
+    file: MulterFile | undefined,
     @Body()
     body: {
       decryptionKey?: string;
@@ -159,10 +159,7 @@ export class BackupController {
       storage: diskStorage({
         destination: (_req, _file, cb) => cb(null, getBackupTempUploadsDir()),
         filename: (req: any, file: any, cb: any) => {
-          const randomName = Array(32)
-            .fill(null)
-            .map(() => Math.round(Math.random() * 16).toString(16))
-            .join('');
+          const randomName = randomBytes(16).toString('hex');
           cb(null, `val_ext_${randomName}${extname(file.originalname)}`);
         },
       }),
@@ -179,7 +176,7 @@ export class BackupController {
     )
     file: MulterFile,
   ) {
-    if (!file) throw new Error('No file uploaded');
+    if (!file) throw new BadRequestException('No file uploaded');
 
     const result = await this.backupService.validateBackup(
       file.filename,
@@ -237,14 +234,8 @@ export class BackupController {
       storage: diskStorage({
         destination: (_req, _file, cb) => cb(null, getBackupTempUploadsDir()),
         filename: (req: any, file: any, cb: any) => {
-          // We use original name but might face collision if not careful.
-          // LogicService handles collision check.
-          // Better to upload to temp for async import to allow worker to fail gracefully on collision.
-          // But let's stick to current logic: upload to ./backups but maybe prefix?
-          // Wait, Controller handles upload. Logic handles move.
-          // To support Async, we should upload to a temp location first!
-          // Changing destination to './backups/temp_uploads' for safety.
-          cb(null, `import_${Date.now()}_${file.originalname}`);
+          const safeName = file.originalname.replace(/[^a-zA-Z0-9_.-]/g, '_');
+          cb(null, `import_${Date.now()}_${safeName}`);
         },
       }),
     }),
@@ -261,7 +252,7 @@ export class BackupController {
     )
     file: MulterFile,
   ) {
-    if (!file) throw new Error('No file uploaded');
+    if (!file) throw new BadRequestException('No file uploaded');
     // We pass the temp path and original name (stripped of prefix)
     const originalName = file.originalname;
     return this.backupService.importBackup(file.path, originalName);

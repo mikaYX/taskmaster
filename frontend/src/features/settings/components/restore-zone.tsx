@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { TriangleAlert, Upload, Loader2, ShieldCheck, KeyRound, X, Database, FolderArchive, Lock } from 'lucide-react';
 import type { BackupFile, BackupManifest } from '@/api/backup';
-import { backupApi } from '@/api/backup';
+import { backupApi, waitForBackupJob } from '@/api/backup';
 import { getErrorMessage } from '@/api/http';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
@@ -148,12 +148,14 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                 // The backend decrypt logic will fail if key is empty and it needs one.
                 const keyToSend = decryptionKey || undefined;
 
-                await backupApi.restore(
+                const { jobId } = await backupApi.restore(
                     target,
                     keyToSend,
                     undefined,
                     isExternal ? 'temp' : 'backup',
                 ); // force not implemented in UI yet but flow allows it
+                // The server only queued the restore: wait for its outcome.
+                await waitForBackupJob(jobId);
 
                 toast.success(t('restoreZone.toasts.restored'));
                 setShowConfirmDialog(false);
@@ -165,6 +167,9 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                 console.error('Restore error:', error);
                 toast.error(getErrorMessage(error, t('restoreZone.toasts.restoreFailed')));
                 setIsRestoring(false);
+                setShowConfirmDialog(false);
+                // The server discards an uploaded file after any attempt.
+                if (isExternal) setValidationResult(null);
             }
         };
 
@@ -389,7 +394,7 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                         type="file"
                         ref={fileInputRef}
                         className="hidden"
-                        accept=".enc,.zip,.tar.gz"
+                        accept=".enc,.tar.gz"
                         onChange={handleRestoreExternalFile}
                         disabled={validating}
                     />
@@ -454,7 +459,7 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                 </Dialog>
 
                 {/* Confirmation Dialog */}
-                <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
+                <Dialog open={showConfirmDialog} onOpenChange={(open) => !isRestoring && setShowConfirmDialog(open)}>
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2 text-destructive">
@@ -490,8 +495,14 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                             </div>
                         </div>
 
+                        {isRestoring && (
+                            <p role="status" className="text-sm text-muted-foreground">
+                                {t('restoreZone.restoring')}
+                            </p>
+                        )}
+
                         <DialogFooter>
-                            <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>{t('common.cancel')}</Button>
+                            <Button variant="outline" disabled={isRestoring} onClick={() => setShowConfirmDialog(false)}>{t('common.cancel')}</Button>
                             <Button
                                 variant="destructive"
                                 onClick={handleRestore}

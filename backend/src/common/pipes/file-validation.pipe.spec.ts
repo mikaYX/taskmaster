@@ -34,6 +34,11 @@ describe('FileValidationPipe', () => {
     );
   });
 
+  it('should let a request without a file through when it is optional', async () => {
+    pipe = createPipe({ optional: true });
+    await expect(pipe.transform(undefined)).resolves.toBeUndefined();
+  });
+
   it('should reject files exceeding maxSizeBytes', async () => {
     pipe = createPipe({ maxSizeBytes: 1000 });
     const file = { size: 2000, buffer: Buffer.from('test') };

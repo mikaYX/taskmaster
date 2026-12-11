@@ -1026,9 +1026,9 @@
         "success": "Backup imported into history",
         "failed": "Import failed",
         "title": "Import Backup File",
-        "description": "Upload an existing backup file (.enc, .tar.gz) to add it to the history. You can restore from it after import.",
+        "description": "Upload an existing encrypted backup file (.enc) to add it to the history. You can restore from it after import.",
         "clickToUpload": "Click to Upload",
-        "supportedFormats": "Supported formats: .tar.gz.enc, .db.dump",
+        "supportedFormats": ".tar.gz.enc, .db.dump.enc",
         "change": "Change",
         "note": "Note",
         "noteDescription": "This does NOT restore the system immediately. It just adds the file to your backup list.",
@@ -2705,6 +2705,7 @@
         }
     },
     "restoreZone": {
+        "restoring": "Restore in progress. Do not close this page.",
         "toasts": {
             "needsKey": "This backup requires a decryption key.",
             "validationError": "Validation error",

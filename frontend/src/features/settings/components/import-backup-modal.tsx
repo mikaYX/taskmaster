@@ -4,7 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2, Upload, FileUp, AlertCircle } from 'lucide-react';
-import { backupApi } from '@/api/backup';
+import { backupApi, waitForBackupJob } from '@/api/backup';
+import { getErrorMessage } from '@/api/http';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 
@@ -31,13 +32,14 @@ export function ImportBackupModal({ open, onOpenChange, onSuccess }: ImportBacku
 
         setIsUploading(true);
         try {
-            await backupApi.import(selectedFile);
+            const { jobId } = await backupApi.import(selectedFile);
+            await waitForBackupJob(jobId);
             toast.success(t('importBackupModal.success'));
             onOpenChange(false);
             onSuccess();
         } catch (e) {
             console.error(e);
-            toast.error(t('importBackupModal.failed'));
+            toast.error(getErrorMessage(e, t('importBackupModal.failed')));
         } finally {
             setIsUploading(false);
         }
@@ -68,7 +70,7 @@ export function ImportBackupModal({ open, onOpenChange, onSuccess }: ImportBacku
                                 type="file"
                                 ref={fileInputRef}
                                 className="hidden"
-                                accept=".enc,.zip,.tar.gz,.dump"
+                                accept=".enc"
                                 onChange={handleFileSelect}
                             />
                         </div>

@@ -1026,9 +1026,9 @@
         "success": "Sauvegarde importée dans l'historique",
         "failed": "Échec de l'import",
         "title": "Importer un fichier de sauvegarde",
-        "description": "Téléversez un fichier de sauvegarde existant (.enc, .tar.gz) pour l'ajouter à l'historique. Vous pourrez le restaurer après l'import.",
+        "description": "Ajoutez à l'historique un fichier de sauvegarde chiffré existant (.enc). Vous pourrez le restaurer après l'import.",
         "clickToUpload": "Cliquer pour téléverser",
-        "supportedFormats": "Formats pris en charge : .tar.gz.enc, .db.dump",
+        "supportedFormats": ".tar.gz.enc, .db.dump.enc",
         "change": "Changer",
         "note": "Note",
         "noteDescription": "Cela ne restaure PAS immédiatement le système. Le fichier est simplement ajouté à votre liste de sauvegardes.",
@@ -2705,6 +2705,7 @@
         }
     },
     "restoreZone": {
+        "restoring": "Restauration en cours. Ne fermez pas cette page.",
         "toasts": {
             "needsKey": "Ce backup nécessite une clé de déchiffrement.",
             "validationError": "Erreur de validation",

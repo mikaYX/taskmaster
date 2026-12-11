@@ -532,6 +532,12 @@ export class BackupLogicService {
 
   async importBackup(tempPath: string, originalName: string): Promise<any> {
     const safeName = originalName.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    // The history only lists *.enc files: anything else would vanish silently.
+    if (!safeName.endsWith('.enc')) {
+      if (existsSync(tempPath)) unlinkSync(tempPath);
+      throw new BadRequestException('Only .enc backup files can be imported');
+    }
+
     const backupDir = await this.getStoragePath();
     const destPath = join(backupDir, safeName);
 
@@ -544,16 +550,6 @@ export class BackupLogicService {
     } catch {
       copyFileSync(tempPath, destPath);
       unlinkSync(tempPath);
-    }
-
-    try {
-      if (!safeName.endsWith('.enc') && !safeName.endsWith('.tar.gz')) {
-        // Warning
-      }
-    } catch (e: unknown) {
-      this.logger.warn(
-        `Imported file ${safeName} validation warning: ${e instanceof Error ? e.message : String(e)}`,
-      );
     }
 
     return {

@@ -1,4 +1,4 @@
-import { http } from './http';
+import { ApiError, http } from './http';
 
 export interface BackupFile {
     filename: string;
@@ -46,12 +46,9 @@ export const backupApi = {
     import: (file: File) => {
         const formData = new FormData();
         formData.append('file', file);
-        return http.post<{ status: string; filename: string; size: number }>('/backup/import', formData);
+        return http.post<{ jobId: string; status: string }>('/backup/import', formData);
     },
 
-    /**
-     * Restore from a backup file.
-     */
     /**
      * Validate a server-side backup (pre-flight).
      */
@@ -62,7 +59,7 @@ export const backupApi = {
             manifest?: BackupManifest;
             error?: string;
             details?: string;
-        }>(`/backup/validate/${filename}`),
+        }>(`/backup/validate/${encodeURIComponent(filename)}`),
 
     /**
      * Validate an external backup file (pre-flight check).
@@ -95,10 +92,10 @@ export const backupApi = {
             formData.append('file', fileOrFilename);
             if (decryptionKey) formData.append('decryptionKey', decryptionKey);
             if (force) formData.append('force', 'true');
-            return http.post<void>('/backup/restore', formData);
+            return http.post<{ jobId: string; status: string }>('/backup/restore', formData);
         } else {
             // Restore from server-stored backup or validated temp upload
-            return http.post<void>('/backup/restore', {
+            return http.post<{ jobId: string; status: string }>('/backup/restore', {
                 ...(source === 'temp'
                     ? { tempFilename: fileOrFilename }
                     : { filename: fileOrFilename }),
@@ -128,8 +125,34 @@ export const backupApi = {
      * Delete a backup
      */
     delete: (filename: string) =>
-        http.delete(`/backup/${filename}`),
+        http.delete(`/backup/${encodeURIComponent(filename)}`),
 
     // Deprecated alias for legacy calls if any
     create: () => http.post<{ jobId: string; status: string }>('/backup/system', { type: 'FULL' }),
 };
+
+const JOB_POLL_MS = 2000;
+/** About five minutes of consecutive unanswered polls. */
+const JOB_POLL_MAX_FAILURES = 150;
+
+/**
+ * Waits for a background backup job, and throws its error if it failed.
+ * A restore replaces the database under the server's feet, so a poll that is
+ * not answered is retried. A lost session or an unknown job is final.
+ */
+export async function waitForBackupJob(jobId: string): Promise<void> {
+    let failures = 0;
+    for (;;) {
+        let job: Awaited<ReturnType<typeof backupApi.getJobStatus>> | undefined;
+        try {
+            job = await backupApi.getJobStatus(jobId);
+            failures = 0;
+        } catch (error) {
+            const final = error instanceof ApiError && [401, 403, 404].includes(error.status);
+            if (final || ++failures >= JOB_POLL_MAX_FAILURES) throw error;
+        }
+        if (job?.state === 'completed') return;
+        if (job?.state === 'failed') throw new Error(job.error || 'Backup job failed');
+        await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+    }
+}

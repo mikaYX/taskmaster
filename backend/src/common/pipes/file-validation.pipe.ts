@@ -36,6 +36,8 @@ export interface FileValidationOptions {
   maxSizeBytes?: number;
   allowUndefinedMimeType?: boolean;
   allowedExtensionsWhenUndefined?: string[];
+  /** Let a request without a file through, for routes with another source. */
+  optional?: boolean;
 }
 
 @Injectable()
@@ -47,6 +49,7 @@ export class FileValidationPipe implements PipeTransform {
 
   async transform(value: any) {
     if (!value) {
+      if (this.options.optional) return undefined;
       throw new BadRequestException('No file uploaded');
     }
 
