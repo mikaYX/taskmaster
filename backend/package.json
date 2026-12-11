@@ -28,12 +28,12 @@
     "test:execution:postgres": "npx jest --config ./test/jest-execution-postgres.json --runInBand",
     "test:todos:postgres": "npx jest --config ./test/jest-todos-postgres.json --runInBand",
     "test:notifications:postgres": "npx jest --config ./test/jest-notifications-postgres.json --runInBand",
+    "test:redis": "npx jest --config ./test/jest-redis.json --runInBand",
     "test:upgrade:postgres": "npx jest --config ./test/jest-upgrade-postgres.json --runInBand"
   },
   "dependencies": {
     "@azure/msal-node": "^7.1.1",
     "@nestjs/axios": "^4.0.1",
-    "@nestjs/bullmq": "^11.0.4",
     "@nestjs/common": "^11.2.7",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.2.7",
@@ -62,7 +62,6 @@
     "archiver": "^7.0.1",
     "axios": "^1.18.0",
     "bcrypt": "^6.0.0",
-    "bullmq": "^5.76.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.3",
     "cookie-parser": "^1.4.7",

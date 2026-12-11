@@ -52,32 +52,33 @@ function Remove-TaskmasterService {
     #>
     param(
         [Parameter(Mandatory)] [string] $ExePath,
+        [string] $Name = 'Taskmaster',
         [int] $TimeoutSeconds = 90
     )
-    $status = Get-TaskmasterServiceStatus
+    $status = Get-TaskmasterServiceStatus -Name $Name
     if (-not $status) { return }
     $hasExe = Test-Path $ExePath
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ($status -and $status -ne 'Stopped') {
         if ((Get-Date) -ge $deadline) {
-            throw "Le service Taskmaster ne s'arrete pas (etat : $status) apres $TimeoutSeconds secondes."
+            throw "Le service $Name ne s'arrete pas (etat : $status) apres $TimeoutSeconds secondes."
         }
         # 'Running' again means a restart-on-failure fired meanwhile: stop it again.
         if ($status -eq 'Running') {
-            if ($hasExe) { & $ExePath stop | Out-Host } else { Stop-Service -Name 'Taskmaster' -Force -ErrorAction SilentlyContinue }
+            if ($hasExe) { & $ExePath stop | Out-Host } else { Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue }
         }
         Start-Sleep -Seconds 1
-        $status = Get-TaskmasterServiceStatus
+        $status = Get-TaskmasterServiceStatus -Name $Name
     }
     if (-not $status) { return }
 
-    if ($hasExe) { & $ExePath uninstall | Out-Host } else { & sc.exe delete Taskmaster | Out-Null }
+    if ($hasExe) { & $ExePath uninstall | Out-Host } else { & sc.exe delete $Name | Out-Null }
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while (Get-TaskmasterServiceStatus) {
+    while (Get-TaskmasterServiceStatus -Name $Name) {
         if ((Get-Date) -ge $deadline) {
-            throw "Le service Taskmaster reste marque pour suppression apres $TimeoutSeconds secondes. Fermez la console Services (services.msc) et le Gestionnaire des taches, ou redemarrez le serveur, puis relancez l'installation."
+            throw "Le service $Name reste marque pour suppression apres $TimeoutSeconds secondes. Fermez la console Services (services.msc) et le Gestionnaire des taches, ou redemarrez le serveur, puis relancez l'installation."
         }
         Start-Sleep -Seconds 1
     }
@@ -230,6 +231,100 @@ function New-EnvFileIfMissing {
     return $true
 }
 
+function Wait-ForTcpPortFree {
+    <# Blocks until nothing listens on 127.0.0.1:port, or throws after TimeoutSeconds. #>
+    param(
+        [Parameter(Mandatory)] [int] $Port,
+        [int] $TimeoutSeconds = 30
+    )
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while (Test-TcpPortInUse -Port $Port) {
+        if ((Get-Date) -ge $deadline) { throw "Le port $Port reste occupe." }
+        Start-Sleep -Seconds 1
+    }
+}
+
+function Test-TcpPortInUse {
+    <# $true when something accepts connections on 127.0.0.1:port. #>
+    param([Parameter(Mandatory)] [int] $Port)
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        return $client.ConnectAsync('127.0.0.1', $Port).Wait(2000) -and $client.Connected
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
+function Undo-CacheSwitch {
+    <#
+      Takes a failed run back to the cache it started with. Order matters:
+      Windows refuses to stop a service while a dependent one is running, and a
+      dependency on a removed service blocks Taskmaster from starting (1075).
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $ServiceDir,
+        [string[]] $Dependencies = @(),       # what Taskmaster keeps depending on
+        [string] $MemuraiStartType            # set when this run disabled Memurai
+    )
+    if ((Get-TaskmasterServiceStatus) -and (Get-TaskmasterServiceStatus) -ne 'Stopped') {
+        Stop-Service -Name 'Taskmaster' -Force
+    }
+    Remove-TaskmasterService -ExePath (Join-Path $ServiceDir 'garnet-service.exe') -Name 'TaskmasterCache'
+    if (Get-TaskmasterServiceStatus) {
+        $depend = if ($Dependencies.Count -gt 0) { $Dependencies -join '/' } else { '/' }
+        & sc.exe config Taskmaster depend= $depend | Out-Null
+    }
+    if ($MemuraiStartType) {
+        $startType = if ($MemuraiStartType -like 'Auto*') { 'Automatic' } else { $MemuraiStartType }
+        Set-Service -Name 'Memurai' -StartupType $startType
+        Start-Service -Name 'Memurai'
+    }
+}
+
+function Resolve-RedisMode {
+    <#
+      'Bundled' (the TaskmasterCache service shipped with Taskmaster) or
+      'Existing' (a server managed by someone else). In order: what the admin
+      asked for, what a previous install recorded, then what is on the machine.
+      Only a Memurai, or nothing at all, is replaced on this machine's own
+      address without a password.
+    #>
+    param(
+        [string] $Requested = 'Auto',
+        [AllowEmptyString()] [AllowNull()] [string] $Saved,
+        [Parameter(Mandatory)] [string] $RedisUrl,
+        [bool] $HasBundledService = $false,
+        [bool] $HasMemurai = $false,
+        [bool] $PortInUse = $false
+    )
+    $isLocal = $RedisUrl -match '^redis://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/\d*)?$'
+    if ($Requested -eq 'Existing') { return 'Existing' }
+    if ($Requested -eq 'Bundled') {
+        if (-not $isLocal) {
+            throw "REDIS_MODE=Bundled, mais REDIS_URL ne designe pas ce serveur sans mot de passe. Mettez REDIS_URL=redis://127.0.0.1:6379 dans le .env, ou utilisez REDIS_MODE=Existing."
+        }
+        return 'Bundled'
+    }
+    if ($Saved -eq 'existing') { return 'Existing' }
+    if (-not $isLocal) { return 'Existing' }
+    if ($Saved -eq 'bundled' -or $HasBundledService -or $HasMemurai) { return 'Bundled' }
+    if ($PortInUse) { return 'Existing' }
+    return 'Bundled'
+}
+
+function Set-EnvFileValue {
+    <# Sets one KEY=VALUE line of an existing .env, leaving every other line as it is. #>
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $Key,
+        [Parameter(Mandatory)] [string] $Value
+    )
+    $lines = @(Get-Content -Path $Path -Encoding UTF8 | Where-Object { $_ -notmatch "^$([regex]::Escape($Key))=" })
+    Set-Content -Path $Path -Value ($lines + "$Key=$Value") -Encoding UTF8
+}
+
 function Read-EnvFile {
     <#
       Parses an existing KEY=VALUE .env file (as written by New-EnvFileIfMissing)
@@ -287,7 +382,7 @@ function Wait-ForTcpPort {
 }
 
 function Test-RedisPingable {
-    <# Sends a raw RESP PING and checks for +PONG - works against Redis and Memurai alike. #>
+    <# Sends a raw RESP PING and checks for +PONG - works against Redis, Memurai and Garnet alike. #>
     param(
         [Parameter(Mandatory)] [string] $ComputerName,
         [Parameter(Mandatory)] [int] $Port,

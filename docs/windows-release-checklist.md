@@ -1,6 +1,6 @@
 # Windows release checklist
 
-How to validate a Windows MSI candidate (`Taskmaster-<version>-x64.msi`) before shipping it. The MSI expects PostgreSQL and Redis (or Memurai) to be installed already.
+How to validate a Windows MSI candidate (`Taskmaster-<version>-x64.msi`) before shipping it. The MSI expects PostgreSQL to be installed already, and ships its own cache (the TaskmasterCache service).
 
 Target systems are Windows 11 x64 or later and Windows Server 2019 x64 or later. Run acceptance checks on the Windows version you intend to deploy; a passing build alone does not validate installation on every supported system.
 
@@ -17,7 +17,7 @@ Sign the delivered MSI with the organization's certificate, and compute `SHA256S
 
 ## Install and update on a VM
 
-1. Use a throwaway Windows Server VM, with a test database and a test Redis. Take a snapshot. Check the SHA-256 of the downloaded MSI.
+1. Use a throwaway Windows Server VM, with a test database. Check once on a VM without internet access, and once as an update of a server that has Memurai: TaskmasterCache must be running, Memurai disabled, and a sign-in must survive a reboot. Take a snapshot. Check the SHA-256 of the downloaded MSI.
 2. Install the **previous** version. Create a few tasks, statuses, an avatar and a procedure. Note the expected values, without copying secrets into the report.
 3. In an administrator PowerShell, record the fingerprint of `.env`:
 

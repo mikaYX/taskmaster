@@ -6,7 +6,7 @@ Taskmaster installs on Windows 11 x64 or later, or Windows Server 2019 x64 or la
 
 - Windows 11 x64 or later, or Windows Server 2019 x64 or later, with administrator rights.
 - **PostgreSQL**, installed beforehand on this server or another one. Version 18 matches the Docker stack.
-- **A Redis-compatible server**, installed beforehand: Redis, or [Memurai](https://www.memurai.com) on Windows.
+- No Redis to install: the MSI ships its own Redis-compatible cache (see [Cache](#cache)). To use a Redis server you manage instead, give its address at installation.
 - **The PostgreSQL client tools** (`pg_dump.exe`, `pg_restore.exe`) on this server, same major version as the database, for backups.
 
 ## Install
@@ -19,7 +19,8 @@ Run the MSI. The configuration dialog asks for:
 | PostgreSQL host, port, database | `localhost`, `5432`, `taskmaster` | `POSTGRES_DB_HOST`, `POSTGRES_DB_PORT`, `POSTGRES_DB_NAME` |
 | PostgreSQL user and password | `taskmaster` | `POSTGRES_DB_USER`, `POSTGRES_DB_PASSWORD` |
 | PostgreSQL admin user and password (optional) | `postgres` | `POSTGRES_ADMIN_USER`, `POSTGRES_ADMIN_PASSWORD` |
-| Redis host, port | `localhost`, `6379` | `REDIS_DB_HOST`, `REDIS_DB_PORT` |
+| Redis host, port (keep `localhost` to use the shipped cache) | `localhost`, `6379` | `REDIS_DB_HOST`, `REDIS_DB_PORT` |
+| Cache choice (silent install only) | `Auto` | `REDIS_MODE` |
 | PostgreSQL `bin` folder | Detected | `POSTGRES_BIN_PATH` |
 | Public URL (optional) | | `TASKMASTER_PUBLIC_URL` |
 | Offline mode | On | `TASKMASTER_OFFLINE_MODE` |
@@ -42,10 +43,33 @@ Example of a silent installation:
 msiexec /i Taskmaster-1.2.0-x64.msi /qn `
   POSTGRES_DB_HOST=db01 POSTGRES_DB_PASSWORD="…" `
   POSTGRES_ADMIN_PASSWORD="…" `
-  REDIS_DB_HOST=localhost `
   POSTGRES_BIN_PATH="C:\Program Files\PostgreSQL\18\bin" `
   TASKMASTER_PUBLIC_URL="https://taskmaster.example.com"
 ```
+
+## Cache
+
+Taskmaster needs a Redis-compatible cache for sign-in sessions, attempt limits, scheduled job locks and backup status. The MSI installs [Microsoft Garnet](https://github.com/microsoft/garnet) (MIT licence) with a private .NET runtime, so no download is needed:
+
+- Windows service **TaskmasterCache**, running as `LocalService`, listening on `127.0.0.1` only;
+- programs in the `garnet` folder of the installation, data in `C:\ProgramData\Taskmaster\cache`;
+- logs in `C:\ProgramData\Taskmaster\logs\garnet-service.*.log`.
+
+`REDIS_MODE` decides what is used:
+
+| Value | Effect |
+| --- | --- |
+| `Auto` (default) | The shipped cache, if the Redis address is this machine without a password and nothing else than Memurai listens on it. Otherwise your server. |
+| `Existing` | Always your server, including a Memurai you license on this machine. |
+| `Bundled` | The shipped cache. Refused if the Redis address is another server or has a password. |
+
+**Updating an installation that used Memurai on this server:** with `Auto`, the update stops and disables the Memurai service (it is not uninstalled) and installs TaskmasterCache on the same port. Sessions are not carried over, so users sign in again once. If the update fails, Memurai is turned back on. To keep Memurai, update with:
+
+```powershell
+msiexec /i Taskmaster-<version>-x64.msi REDIS_MODE=Existing
+```
+
+The choice is recorded as `TASKMASTER_REDIS_MODE` in the `.env` and reused by later updates.
 
 ## Public URL and passkeys
 

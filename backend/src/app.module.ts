@@ -27,7 +27,6 @@ import { AuditModule } from './audit/audit.module';
 import { getPublicDir } from './config/app-paths';
 
 import { RedisModule } from './common/redis/redis.module';
-import { QueueModule } from './queues/queue.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { AsyncContextMiddleware } from './common/middleware/async-context.middleware';
@@ -129,7 +128,6 @@ import { SystemModule } from './system';
       },
     ]),
     RedisModule,
-    QueueModule,
     PrismaModule,
     SetupModule, // Setup must be before Auth for first-time setup
     AuthModule,

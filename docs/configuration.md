@@ -42,7 +42,7 @@ Most functional settings (sign-in methods, email, notifications, backups, brandi
 | --- | --- | --- |
 | `DATABASE_POOL_MAX` | `10` | Maximum PostgreSQL connections (1 to 100). |
 | `DATABASE_STATEMENT_TIMEOUT_MS` | `0` | Maximum duration of one SQL statement. `0` means no limit. Keep it generous: exports run long queries. |
-| `REDIS_URL` | `redis://redis:6379` | Redis connection, used for caching, job queues and sign-in lockouts. |
+| `REDIS_URL` | `redis://redis:6379` | Redis connection, used for sign-in sessions and lockouts, scheduled job locks and backup status. Any Redis-compatible server; the Windows installer ships one. |
 | `TASKMASTER_STARTUP_TIMEOUT_SECONDS` | `60` | How long the server waits for PostgreSQL and Redis at startup. |
 
 The `POSTGRES_*`, `REDIS_PORT` and `*_CONTAINER_NAME` variables are only read by the Docker Compose files.

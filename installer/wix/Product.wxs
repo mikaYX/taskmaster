@@ -4,7 +4,8 @@
   affect Taskmaster's own MIT license (see docs/windows-server-2019-local.md).
 
   This MSI installs Taskmaster ONLY (app files, embedded Node runtime, the
-  Windows Service registration). It does not install PostgreSQL or Memurai —
+  Windows Service registration). It installs the cache shipped with Taskmaster
+  (Garnet) but not PostgreSQL —
   that chaining happens in Bundle.wxs (the Setup.exe / Burn bootstrapper),
   which is the recommended install path. Running `msiexec /i Taskmaster.msi`
   directly still works (e.g. for scripted/enterprise deployment against an
@@ -77,6 +78,8 @@
           <Directory Id="NODEFOLDER" Name="node" />
         </Directory>
         <Directory Id="SERVICEFOLDER" Name="service" />
+        <!-- Cache shipped with Taskmaster (Garnet and its .NET runtime). -->
+        <Directory Id="CACHEFOLDER" Name="garnet" />
         <!-- Mirrors this repo's own installer/service/../common/ layout, so
              install-service.ps1/uninstall-service.ps1's existing
              `Join-Path $PSScriptRoot '..\common\Taskmaster.Common.ps1'`
@@ -264,6 +267,11 @@
          prior behaviour. -->
     <Property Id="POSTGRES_ADMIN_USER" Value="postgres" Secure="yes" />
     <Property Id="POSTGRES_ADMIN_PASSWORD" Secure="yes" Hidden="yes" />
+    <!-- Auto: install the cache shipped with Taskmaster, unless REDIS_DB_HOST (or
+         the existing .env) points to a server managed by someone else. Existing
+         keeps such a server, including one on this machine; Bundled forces the
+         shipped cache. See Resolve-RedisMode. -->
+    <Property Id="REDIS_MODE" Value="Auto" Secure="yes" />
     <Property Id="REDIS_DB_HOST" Value="localhost" Secure="yes" />
     <Property Id="REDIS_DB_PORT" Value="6379" Secure="yes" />
     <!-- Folder with pg_dump.exe / pg_restore.exe for backups (PG_BIN_PATH). Optional:
@@ -310,6 +318,13 @@
     <CustomAction Id="ExtractNodeRuntimeArchive" Execute="deferred" Return="check" Impersonate="no"
                   ExeCommand="[ExtractNodeRuntimeArchiveCmd]" Directory="NODEFOLDER" />
 
+    <SetProperty Id="ExtractGarnetArchiveCmd"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#GarnetArchiveZip]&quot; -DestinationDir &quot;[CACHEFOLDER]\&quot;"
+                 Sequence="execute"
+                 Before="ExtractGarnetArchive" />
+    <CustomAction Id="ExtractGarnetArchive" Execute="deferred" Return="check" Impersonate="no"
+                  ExeCommand="[ExtractGarnetArchiveCmd]" Directory="CACHEFOLDER" />
+
     <!-- ================= Service install/uninstall (WinSW-managed) =================
          WinSW manages the actual Windows Service (not MSI's native
          ServiceInstall/ServiceControl), so install/uninstall is driven by
@@ -334,6 +349,13 @@
       </Component>
       <Component Id="UninstallServiceScriptComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5e84">
         <File Id="UninstallServicePs1" Source="!(bindpath.staging)\service\uninstall-service.ps1" KeyPath="yes" />
+      </Component>
+      <!-- TaskmasterCache service: same WinSW binary under its own name. -->
+      <Component Id="GarnetServiceXmlComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5eb2">
+        <File Id="GarnetServiceXml" Source="!(bindpath.staging)\service\garnet-service.xml" KeyPath="yes" />
+      </Component>
+      <Component Id="GarnetServiceExeComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5eb3">
+        <File Id="GarnetServiceExe" Source="!(bindpath.staging)\service\garnet-service.exe" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
@@ -389,6 +411,9 @@
       <Component Id="ProvisionCacheScriptComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5e96">
         <File Id="ProvisionCachePs1" Source="!(bindpath.repo)\installer\provision\provision-cache.ps1" KeyPath="yes" />
       </Component>
+      <Component Id="InstallGarnetScriptComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5eb4">
+        <File Id="InstallGarnetPs1" Source="!(bindpath.repo)\installer\provision\install-garnet.ps1" KeyPath="yes" />
+      </Component>
       <Component Id="ConfigureFirewallScriptComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5e97">
         <File Id="ConfigureFirewallPs1" Source="!(bindpath.repo)\installer\provision\configure-firewall.ps1" KeyPath="yes" />
       </Component>
@@ -442,7 +467,7 @@
                  Sequence="execute"
                  After="CostFinalize" />
     <SetProperty Id="RunOrchestrateInstallCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#OrchestrateInstallPs1]&quot; -Port [TASKMASTER_PORT] -PublicUrl &quot;[TASKMASTER_PUBLIC_URL]&quot; -OfflineMode &quot;[TASKMASTER_OFFLINE_MODE]&quot; -InstallDir &quot;[APPFOLDER]\&quot; -DataDir &quot;[TASKMASTERDATAROOT]\&quot; -PostgresMode Existing -PostgresDbHost &quot;[POSTGRES_DB_HOST]&quot; -PostgresDbPort [POSTGRES_DB_PORT] -PostgresDb &quot;[POSTGRES_DB_NAME]&quot; -PostgresUser &quot;[POSTGRES_DB_USER]&quot; -PostgresPassword &quot;[POSTGRES_DB_PASSWORD]&quot; -PostgresAdminUser &quot;[POSTGRES_ADMIN_USER]&quot; -PostgresAdminPassword &quot;[POSTGRES_ADMIN_PASSWORD]&quot; -RedisMode Existing -RedisDbHost &quot;[REDIS_DB_HOST]&quot; -RedisDbPort [REDIS_DB_PORT] [PgBinArg] [BackupArg]"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#OrchestrateInstallPs1]&quot; -Port [TASKMASTER_PORT] -PublicUrl &quot;[TASKMASTER_PUBLIC_URL]&quot; -OfflineMode &quot;[TASKMASTER_OFFLINE_MODE]&quot; -InstallDir &quot;[APPFOLDER]\&quot; -DataDir &quot;[TASKMASTERDATAROOT]\&quot; -PostgresMode Existing -PostgresDbHost &quot;[POSTGRES_DB_HOST]&quot; -PostgresDbPort [POSTGRES_DB_PORT] -PostgresDb &quot;[POSTGRES_DB_NAME]&quot; -PostgresUser &quot;[POSTGRES_DB_USER]&quot; -PostgresPassword &quot;[POSTGRES_DB_PASSWORD]&quot; -PostgresAdminUser &quot;[POSTGRES_ADMIN_USER]&quot; -PostgresAdminPassword &quot;[POSTGRES_ADMIN_PASSWORD]&quot; -RedisMode [REDIS_MODE] -RedisDbHost &quot;[REDIS_DB_HOST]&quot; -RedisDbPort [REDIS_DB_PORT] [PgBinArg] [BackupArg]"
                  Sequence="execute"
                  Before="RunOrchestrateInstall" />
     <CustomAction Id="RunOrchestrateInstall" Execute="deferred" Return="check" Impersonate="no"
@@ -501,14 +526,23 @@
     <CustomAction Id="CleanupStartMenuFolder" Execute="deferred" Return="ignore" Impersonate="no"
                   ExeCommand="[CleanupStartMenuFolderCmd]" Directory="TASKMASTERSTARTMENU" />
 
+    <SetProperty Id="CleanupGarnetFolderCmd"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[CACHEFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
+                 Sequence="execute"
+                 Before="CleanupGarnetFolder" />
+    <CustomAction Id="CleanupGarnetFolder" Execute="deferred" Return="ignore" Impersonate="no"
+                  ExeCommand="[CleanupGarnetFolderCmd]" Directory="CACHEFOLDER" />
+
     <InstallExecuteSequence>
       <!-- Stop the service before files are replaced (fresh install: no-op, service doesn't exist yet). -->
       <Custom Action="UninstallService" Before="RemoveFiles" Condition='REMOVE~="ALL" OR (Installed AND NOT REINSTALL)' />
       <Custom Action="CleanupAppFolder" After="UninstallService" Condition='REMOVE~="ALL"' />
       <Custom Action="CleanupNodeFolder" After="CleanupAppFolder" Condition='REMOVE~="ALL"' />
+      <Custom Action="CleanupGarnetFolder" After="CleanupNodeFolder" Condition='REMOVE~="ALL"' />
       <Custom Action="ExtractAppArchive" After="InstallFiles" Condition="NOT REMOVE" />
       <Custom Action="ExtractNodeRuntimeArchive" After="ExtractAppArchive" Condition="NOT REMOVE" />
-      <Custom Action="InstallService" After="ExtractNodeRuntimeArchive" Condition="NOT REMOVE" />
+      <Custom Action="ExtractGarnetArchive" After="ExtractNodeRuntimeArchive" Condition="NOT REMOVE" />
+      <Custom Action="InstallService" After="ExtractGarnetArchive" Condition="NOT REMOVE" />
       <!-- BURNMSIINSTALL is set by Bundle.wxs's own MsiPackage invocation
            (Burn always passes it) - never set when this MSI runs standalone.
            Skipping in the Burn-driven case leaves that flow's own
@@ -537,6 +571,7 @@
       <ComponentGroupRef Id="ProvisionFilesGroup" />
       <ComponentGroupRef Id="AppFilesGroup" />
       <ComponentGroupRef Id="NodeRuntimeFilesGroup" />
+      <ComponentGroupRef Id="GarnetFilesGroup" />
     </Feature>
 
     <!-- Minimal MSI-level UI is defined in UI.wxs (a separate Fragment) —

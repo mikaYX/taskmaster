@@ -35,7 +35,7 @@ function Test-Checklist {
 
     $results = @{}
     $results['Service PostgreSQL'] = (Get-Service -Name 'postgresql-x64-18' -ErrorAction SilentlyContinue).Status -eq 'Running'
-    $results['Service Memurai'] = (Get-Service -Name 'Memurai' -ErrorAction SilentlyContinue).Status -eq 'Running'
+    $results['Service TaskmasterCache'] = (Get-Service -Name 'TaskmasterCache' -ErrorAction SilentlyContinue).Status -eq 'Running'
     $results['Service Taskmaster'] = (Get-Service -Name 'Taskmaster' -ErrorAction SilentlyContinue).Status -eq 'Running'
 
     try {

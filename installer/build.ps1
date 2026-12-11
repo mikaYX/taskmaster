@@ -4,8 +4,9 @@
   Reproducible build of the Taskmaster Windows installer
   (Taskmaster-<version>-x64.msi). Setup.exe/Bundle.wxs (bundled local
   PostgreSQL/Memurai via WiX Burn) is no longer built here - every real
-  deployment targets an already-provisioned PostgreSQL/Redis server, which
-  the MSI's own TaskmasterConfigDlg (UI.wxs) already handles standalone.
+  deployment targets an already-provisioned PostgreSQL server, which the
+  MSI's own TaskmasterConfigDlg (UI.wxs) already handles standalone. The
+  cache (Garnet) is embedded in the MSI.
 
   Must run on a Windows x64 build machine - refuses to run anywhere else
   (see Assert-WindowsX64 below). This is the ONLY script in this repository
@@ -302,6 +303,13 @@ Invoke-WebRequest -Uri $winswUrl -OutFile $winswPath
 Assert-FileHash -Path $winswPath -ExpectedSha256 $winswExpectedSha256
 Copy-Item (Join-Path $PSScriptRoot 'service\taskmaster-service.xml') (Join-Path $stagingRoot 'service\taskmaster-service.xml')
 
+# ---- Cache: Garnet + the .NET runtime it needs, embedded in the MSI so that
+# nothing is downloaded on the target server.
+Write-Stage 'Telechargement du cache (Garnet) et du runtime .NET...'
+& (Join-Path $PSScriptRoot 'fetch-garnet.ps1') -Destination (Join-Path $stagingRoot 'garnet')
+Copy-Item $winswPath (Join-Path $stagingRoot 'service\garnet-service.exe') -Force
+Copy-Item (Join-Path $PSScriptRoot 'garnet\garnet-service.xml') (Join-Path $stagingRoot 'service\garnet-service.xml') -Force
+
 # install-service.ps1/uninstall-service.ps1 are embedded as real MSI File
 # payloads (Product.wxs's ServiceFilesGroup) rather than referenced by a
 # relative path assuming a repo checkout on the target machine. They
@@ -330,6 +338,8 @@ $wixStaging = Join-Path $PSScriptRoot 'wix'
 if ($LASTEXITCODE -ne 0) { throw 'tar failed to package app.zip' }
 & tar.exe -a -c -f (Join-Path $stagingRoot 'runtime\node-runtime.zip') -C (Join-Path $stagingRoot 'runtime\node') .
 if ($LASTEXITCODE -ne 0) { throw 'tar failed to package node-runtime.zip' }
+& tar.exe -a -c -f (Join-Path $stagingRoot 'garnet.zip') -C (Join-Path $stagingRoot 'garnet') .
+if ($LASTEXITCODE -ne 0) { throw 'tar failed to package garnet.zip' }
 Copy-Item (Join-Path $PSScriptRoot 'expand-staged-archive.ps1') (Join-Path $stagingRoot 'expand-staged-archive.ps1') -Force
 
 # ---- 10. wix build: MSI only -------------------------------------------------
@@ -344,7 +354,7 @@ Copy-Item (Join-Path $PSScriptRoot 'expand-staged-archive.ps1') (Join-Path $stag
 Write-Stage 'Construction du MSI...'
 New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
 $msiPath = Join-Path $distRoot "Taskmaster-$version-x64.msi"
-& wix build (Join-Path $wixStaging 'Product.wxs') (Join-Path $wixStaging 'UI.wxs') (Join-Path $wixStaging 'AppFiles.wxs') (Join-Path $wixStaging 'NodeRuntimeFiles.wxs') `
+& wix build (Join-Path $wixStaging 'Product.wxs') (Join-Path $wixStaging 'UI.wxs') (Join-Path $wixStaging 'AppFiles.wxs') (Join-Path $wixStaging 'NodeRuntimeFiles.wxs') (Join-Path $wixStaging 'GarnetFiles.wxs') `
     -arch x64 `
     -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext `
     -d "ProductVersion=$msiVersion" `

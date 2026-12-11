@@ -76,4 +76,4 @@ if (Test-Path $DataDir) {
     Write-Host "Supprime : $DataDir" -ForegroundColor Yellow
 }
 
-Write-Host 'Purge terminee. PostgreSQL et Memurai (services et binaires) ne sont pas desinstalles par ce script.'
+Write-Host 'Purge terminee. PostgreSQL et un eventuel serveur Redis externe ne sont pas desinstalles par ce script.'

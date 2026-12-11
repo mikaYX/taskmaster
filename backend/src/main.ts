@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
 
   // Allows OnModuleDestroy/beforeApplicationShutdown hooks to run on
   // SIGTERM/SIGINT, so a service manager (WinSW, systemd) can stop the
-  // process cleanly (in-flight BullMQ jobs, Prisma pool, Redis clients).
+  // process cleanly (the running backup job, Prisma pool, Redis clients).
   app.enableShutdownHooks();
 
   // Utilise Pino comme logger global (JSON en prod, pretty en dev)

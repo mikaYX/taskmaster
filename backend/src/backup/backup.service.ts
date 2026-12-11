@@ -1,4 +1,3 @@
-import { InjectQueue } from '@nestjs/bullmq';
 import {
   Injectable,
   InternalServerErrorException,
@@ -6,7 +5,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { Queue } from 'bullmq';
+import { BackupJobRunner } from './backup-job.runner';
 import { BackupLogicService, type BackupSourceType } from './backup.logic';
 
 @Injectable()
@@ -14,7 +13,7 @@ export class BackupService implements OnModuleInit {
   private readonly logger = new Logger(BackupService.name);
 
   constructor(
-    @InjectQueue('backup') private readonly backupQueue: Queue,
+    private readonly jobs: BackupJobRunner,
     private readonly backupLogic: BackupLogicService,
   ) {}
 
@@ -36,8 +35,8 @@ export class BackupService implements OnModuleInit {
   async createSystemSnapshot(
     type: 'DB' | 'FULL' = 'FULL',
   ): Promise<{ jobId: string; status: string }> {
-    const job = await this.backupQueue.add('create', { type });
-    return { jobId: job.id!, status: 'queued' };
+    const jobId = await this.jobs.add('create', { type });
+    return { jobId, status: 'queued' };
   }
 
   /**
@@ -48,12 +47,12 @@ export class BackupService implements OnModuleInit {
     options: { decryptionKey?: string; force?: boolean } = {},
     source: BackupSourceType = 'backup_name',
   ): Promise<{ jobId: string; status: string }> {
-    const job = await this.backupQueue.add('restore', {
+    const jobId = await this.jobs.add('restore', {
       filename,
       options,
       source,
     });
-    return { jobId: job.id!, status: 'queued' };
+    return { jobId, status: 'queued' };
   }
 
   /**
@@ -63,8 +62,8 @@ export class BackupService implements OnModuleInit {
     format: 'json' | 'csv',
     encrypt: boolean = false,
   ): Promise<{ jobId: string; status: string }> {
-    const job = await this.backupQueue.add('export', { format, encrypt });
-    return { jobId: job.id!, status: 'queued' };
+    const jobId = await this.jobs.add('export', { format, encrypt });
+    return { jobId, status: 'queued' };
   }
 
   /**
@@ -74,36 +73,22 @@ export class BackupService implements OnModuleInit {
     tempPath: string,
     originalName: string,
   ): Promise<{ jobId: string; status: string }> {
-    const job = await this.backupQueue.add('import', {
+    const jobId = await this.jobs.add('import', {
       tempPath,
       originalName,
     });
-    return { jobId: job.id!, status: 'queued' };
+    return { jobId, status: 'queued' };
   }
 
   /**
    * Get Job Status
    */
   async getJobStatus(jobId: string) {
-    const job = await this.backupQueue.getJob(jobId);
+    const job = await this.jobs.get(jobId);
     if (!job) {
       throw new NotFoundException(`Job ${jobId} not found`);
     }
-
-    const state = await job.getState();
-    const result = job.returnvalue;
-    const error = job.failedReason;
-
-    return {
-      jobId: job.id,
-      state,
-      progress: job.progress,
-      result,
-      error,
-      createdAt: job.timestamp,
-      processedAt: job.processedOn,
-      finishedAt: job.finishedOn,
-    };
+    return job;
   }
 
   // Proxy other methods to logic service (Synchronous / Read-only)

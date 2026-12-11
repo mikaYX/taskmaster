@@ -1,7 +1,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-  Expands a staged zip (app.zip or runtime/node-runtime.zip) into its target
+  Expands a staged zip (app.zip, runtime/node-runtime.zip or garnet.zip) into its target
   install directory. Invoked by a deferred MSI custom action - the Taskmaster
   app/ and embedded Node runtime are shipped as single zips rather than one
   MSI Component per file, since a full node_modules tree (70k+ files) exceeds
@@ -47,12 +47,13 @@ Write-Host "==> Extraction de $(Split-Path $ArchivePath -Leaf)..." -ForegroundCo
 # service's own node.exe then holds files open under app/ or runtime/node/,
 # so purging+re-extracting below fails with "file in use" (MSI error 1722) -
 # confirmed on a real install. Idempotent: a no-op when nothing is running.
-$existingService = Get-Service -Name 'Taskmaster' -ErrorAction SilentlyContinue
-if ($existingService -and $existingService.Status -ne 'Stopped') {
-    Write-Host '==> Arret du service Taskmaster existant avant extraction...' -ForegroundColor Cyan
-    Stop-Service -Name 'Taskmaster' -Force -ErrorAction SilentlyContinue
+foreach ($serviceName in @('Taskmaster', 'TaskmasterCache')) {
+    $existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if (-not $existingService -or $existingService.Status -eq 'Stopped') { continue }
+    Write-Host "==> Arret du service $serviceName existant avant extraction..." -ForegroundColor Cyan
+    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
     $deadline = (Get-Date).AddSeconds(15)
-    while ((Get-Service -Name 'Taskmaster' -ErrorAction SilentlyContinue).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) {
+    while ((Get-Service -Name $serviceName -ErrorAction SilentlyContinue).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
     }
 }

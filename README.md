@@ -141,7 +141,7 @@ Running from source, on Windows 11 or later or Windows Server 2019 or later with
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query, Zustand |
-| Backend | NestJS 11, Prisma, PostgreSQL 18, Redis, BullMQ |
+| Backend | NestJS 11, Prisma, PostgreSQL 18, Redis (Garnet on Windows) |
 | Auth | Passport, JWT in HttpOnly cookies, LDAP, OIDC, SAML, WebAuthn |
 | Observability | Pino, Prometheus, OpenTelemetry |
 | Delivery | Single Docker image (API + web app), Windows MSI |

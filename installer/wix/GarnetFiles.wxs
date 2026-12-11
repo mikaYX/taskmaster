@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The cache shipped with Taskmaster: Microsoft Garnet plus the private .NET
+  runtime it needs, as ONE Component wrapping staging\garnet.zip (built by
+  installer/build.ps1), expanded into CACHEFOLDER by the deferred
+  ExtractGarnetArchive custom action (see Product.wxs).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <ComponentGroup Id="GarnetFilesGroup" Directory="CACHEFOLDER">
+      <Component Id="GarnetArchiveComponent" Guid="6a1f9d3e-6b7a-4b7c-9a0e-1a2b3c4d5eb1">
+        <File Id="GarnetArchiveZip" Source="!(bindpath.staging)\garnet.zip" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

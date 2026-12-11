@@ -74,14 +74,18 @@ export async function bootstrapOTel() {
     console.log('✅ OpenTelemetry SDK initialized');
 
     // Graceful shutdown
-    process.on('SIGTERM', () => {
+    process.once('SIGTERM', () => {
       sdk
         .shutdown()
         .then(() => console.log('Tracing terminated'))
         .catch((error: unknown) =>
           console.log('Error terminating tracing', error),
         )
-        .finally(() => process.exit(0));
+        .finally(() => {
+          // Once the app is up, Nest's shutdown hooks end the process: exiting
+          // here would cut them short (running backup job, connections).
+          if (process.listenerCount('SIGTERM') === 0) process.exit(0);
+        });
     });
   } catch (error) {
     console.log('Error initializing OpenTelemetry SDK', error);

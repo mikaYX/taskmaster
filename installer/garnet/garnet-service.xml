@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WinSW definition of the TaskmasterCache service: Microsoft Garnet, the
+  Redis-compatible cache installed with Taskmaster. install-garnet.ps1 uses
+  WinSW (garnet-service.exe, same binary as taskmaster-service.exe) to
+  register it.
+-->
+<service>
+  <id>TaskmasterCache</id>
+  <name>TaskmasterCache</name>
+  <description>Cache Taskmaster (Microsoft Garnet, compatible Redis).</description>
+
+  <!-- Garnet needs the .NET runtime: a private copy ships next to it, so the
+       server needs no download and no machine-wide .NET install. -->
+  <env name="DOTNET_ROOT" value="%BASE%\..\garnet\dotnet"/>
+  <env name="DOTNET_ROOT_X64" value="%BASE%\..\garnet\dotnet"/>
+
+  <executable>%BASE%\..\garnet\GarnetServer.exe</executable>
+  <arguments>--config-import-path "%BASE%\..\garnet\garnet.conf" --port 6379 --checkpointdir "C:\ProgramData\Taskmaster\cache" --logdir "C:\ProgramData\Taskmaster\cache"</arguments>
+  <workingdirectory>%BASE%\..\garnet</workingdirectory>
+
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>3</keepFiles>
+  </log>
+  <logpath>C:\ProgramData\Taskmaster\logs</logpath>
+</service>

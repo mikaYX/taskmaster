@@ -1,10 +1,10 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-  Stops and removes the Taskmaster Windows Service only. Never touches
-  ProgramData\Taskmaster (config/data/uploads/backups/logs), PostgreSQL, or
-  Memurai - those survive a default uninstall by design. Invoked by the MSI's
-  uninstall custom action.
+  Stops and removes the Taskmaster Windows services (application, then its
+  cache). Never touches ProgramData\Taskmaster (config/data/uploads/backups/
+  logs/cache), PostgreSQL or an existing Redis server - those survive a default
+  uninstall by design. Invoked by the MSI's uninstall custom action.
 
 .NOTES
   Cannot be executed/verified in this environment - requires a real Windows
@@ -16,14 +16,14 @@ param(
 
 . (Join-Path $PSScriptRoot '..\common\Taskmaster.Common.ps1')
 
-$exePath = Join-Path $ServiceDir 'taskmaster-service.exe'
-
-if (-not (Get-TaskmasterServiceStatus)) {
-    Write-Stage 'Service Taskmaster deja absent, rien a faire.'
-    exit 0
+if (Get-TaskmasterServiceStatus) {
+    Write-Stage 'Arret et suppression du service Taskmaster...'
+    Remove-TaskmasterService -ExePath (Join-Path $ServiceDir 'taskmaster-service.exe')
 }
 
-Write-Stage 'Arret et suppression du service Taskmaster...'
-Remove-TaskmasterService -ExePath $exePath
+if (Get-TaskmasterServiceStatus -Name 'TaskmasterCache') {
+    Write-Stage 'Arret et suppression du service TaskmasterCache...'
+    Remove-TaskmasterService -ExePath (Join-Path $ServiceDir 'garnet-service.exe') -Name 'TaskmasterCache'
+}
 
-Write-Stage 'Service Taskmaster supprime (ProgramData conserve).'
+Write-Stage 'Services Taskmaster supprimes (ProgramData conserve).'

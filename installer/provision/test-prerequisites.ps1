@@ -30,8 +30,7 @@ param(
     [string] $ExistingDatabaseUrl,
     [string] $ExistingPgBinPath,
 
-    [ValidateSet('Local', 'Existing')] [string] $RedisMode = 'Local',
-    [string] $MemuraiInstallerPath,
+    [ValidateSet('Bundled', 'Existing')] [string] $RedisMode = 'Bundled',
     [string] $ExistingRedisUrl
 )
 
@@ -142,7 +141,9 @@ if ($PostgresMode -eq 'Existing') {
     }
 }
 
-# ---- Redis / Memurai ---------------------------------------------------------
+# ---- Cache -------------------------------------------------------------------
+# Bundled: nothing to check beforehand, install-garnet.ps1 verifies its own
+# files and port.
 if ($RedisMode -eq 'Existing') {
     if (-not $ExistingRedisUrl) {
         $problems += "RedisMode=Existing mais aucune URL (ExistingRedisUrl) n'a ete fournie."
@@ -153,21 +154,14 @@ if ($RedisMode -eq 'Existing') {
         } else {
             $redisPort = if ($uri.Port -gt 0) { $uri.Port } else { 6379 }
             try {
-                Wait-ForTcpPort -ComputerName $uri.Host -Port $redisPort -TimeoutSeconds 10 -Label "Redis/Memurai existant ($($uri.Host):$redisPort)"
+                Wait-ForTcpPort -ComputerName $uri.Host -Port $redisPort -TimeoutSeconds 10 -Label "Redis existant ($($uri.Host):$redisPort)"
                 if (-not (Test-RedisPingable -ComputerName $uri.Host -Port $redisPort)) {
-                    $problems += "Redis/Memurai existant ($($uri.Host):$redisPort) ne repond pas au PING. Verifiez qu'il s'agit bien d'un serveur Redis-compatible et qu'aucun mot de passe (requirepass) n'est requis."
+                    $problems += "Redis existant ($($uri.Host):$redisPort) ne repond pas au PING. Verifiez qu'il s'agit bien d'un serveur Redis-compatible et qu'aucun mot de passe (requirepass) n'est requis."
                 }
             } catch {
-                $problems += "Redis/Memurai existant injoignable sur $($uri.Host):$redisPort. Verifiez que le serveur est demarre et accessible depuis cette machine, et que ExistingRedisUrl est correct."
+                $problems += "Redis existant injoignable sur $($uri.Host):$redisPort. Verifiez que le serveur est demarre et accessible depuis cette machine, et que ExistingRedisUrl est correct."
             }
         }
-    }
-} else {
-    # Same reasoning as PostgreSQL above: Memurai's MsiPackage in Burn's chain
-    # (when present) installs it before orchestrate-install.ps1 runs.
-    $memuraiServiceExists = Get-Service -Name 'Memurai' -ErrorAction SilentlyContinue
-    if (-not $memuraiServiceExists -and (-not $MemuraiInstallerPath -or -not (Test-Path $MemuraiInstallerPath))) {
-        $problems += "RedisMode=Local, le service Memurai n'existe pas encore, et l'installeur Memurai est introuvable : '$MemuraiInstallerPath'. Voir installer/payloads/README.md."
     }
 }
 

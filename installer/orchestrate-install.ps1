@@ -53,8 +53,9 @@ param(
     [string] $PostgresAdminUser = 'postgres',
     [string] $PostgresAdminPassword,
 
-    [ValidateSet('Local', 'Existing')] [string] $RedisMode = 'Local',
-    [string] $MemuraiInstallerPath,
+    # Auto: the cache shipped with Taskmaster (Bundled), unless the configuration
+    # points to a server someone else manages (Existing). See Resolve-RedisMode.
+    [ValidateSet('Auto', 'Bundled', 'Existing')] [string] $RedisMode = 'Auto',
     [string] $ExistingRedisUrl,
     [string] $RedisDbHost = 'localhost',
     [int] $RedisDbPort = 6379
@@ -105,6 +106,8 @@ $wasCreated = $false
 $isUpgrade = Test-Path $envFilePath
 $serviceStepStarted = $false
 $serviceDependencies = @()
+$cacheStepStarted = $false
+$memuraiStartType = $null # set when this run disables Memurai
 
 try {
     # Dot-sourced, not Import-Module'd: see Taskmaster.Common.ps1's own header
@@ -147,10 +150,14 @@ try {
     }
     if ($isUpgrade -and $existingEnv['REDIS_URL']) {
         $ExistingRedisUrl = $existingEnv['REDIS_URL']
-        $RedisMode = 'Existing'
-    } elseif ($RedisMode -eq 'Existing' -and -not $ExistingRedisUrl) {
+    } elseif (-not $ExistingRedisUrl) {
         $ExistingRedisUrl = "redis://${RedisDbHost}:$RedisDbPort"
     }
+    $cachePort = if ($ExistingRedisUrl -match ':(\d+)(/\d*)?$') { [int] $Matches[1] } else { 6379 }
+    $memurai = Get-Service -Name 'Memurai' -ErrorAction SilentlyContinue
+    $RedisMode = Resolve-RedisMode -Requested $RedisMode -Saved $existingEnv['TASKMASTER_REDIS_MODE'] `
+        -RedisUrl $ExistingRedisUrl -HasBundledService ([bool](Get-TaskmasterServiceStatus -Name 'TaskmasterCache')) `
+        -HasMemurai ($null -ne $memurai) -PortInUse (Test-TcpPortInUse -Port $cachePort)
     if ($isUpgrade -and $existingEnv['PORT']) {
         $Port = [int] $existingEnv['PORT']
     }
@@ -225,8 +232,7 @@ try {
         -Port $Port -InstallDir $InstallDir `
         -PostgresMode $PostgresMode -PostgresInstallerPath $PostgresInstallerPath `
         -ExistingDatabaseUrl $ExistingDatabaseUrl -ExistingPgBinPath $ExistingPgBinPath `
-        -RedisMode $RedisMode -MemuraiInstallerPath $MemuraiInstallerPath `
-        -ExistingRedisUrl $ExistingRedisUrl
+        -RedisMode $RedisMode -ExistingRedisUrl $ExistingRedisUrl
 
     # ---- PostgreSQL -------------------------------------------------------
     if ($PostgresMode -eq 'Local') {
@@ -247,13 +253,24 @@ try {
         }
     }
 
-    # ---- Cache (Redis/Memurai) ---------------------------------------------
-    if ($RedisMode -eq 'Local') {
-        $cache = & (Join-Path $PSScriptRoot 'provision\provision-cache.ps1') -UseLocal -InstallerMsiPath $MemuraiInstallerPath
+    # ---- Cache (bundled Garnet, or an existing Redis server) ---------------
+    $installRoot = Split-Path $InstallDir -Parent
+    if ($RedisMode -eq 'Bundled') {
+        $cacheStepStarted = $true
+        if ($memurai -and "$($memurai.StartType)" -ne 'Disabled') {
+            # Kept installed, only disabled: it can be turned back on by hand.
+            Write-Stage 'Arret et desactivation de Memurai, remplace par le cache Taskmaster...'
+            $memuraiStartType = "$($memurai.StartType)"
+            Stop-Service -Name 'Memurai' -Force
+            Set-Service -Name 'Memurai' -StartupType Disabled
+        }
+        & (Join-Path $PSScriptRoot 'provision\install-garnet.ps1') -ServiceDir (Join-Path $installRoot 'service') `
+            -GarnetDir (Join-Path $installRoot 'garnet') -DataDir $DataDir -Port $cachePort
+        $redisUrl = $ExistingRedisUrl
+        if (-not $isUpgrade) { $redisUrl = "redis://127.0.0.1:$cachePort" }
     } else {
-        $cache = & (Join-Path $PSScriptRoot 'provision\provision-cache.ps1') -ExistingRedisUrl $ExistingRedisUrl
+        $redisUrl = (& (Join-Path $PSScriptRoot 'provision\provision-cache.ps1') -ExistingRedisUrl $ExistingRedisUrl).RedisUrl
     }
-    $redisUrl = $cache.RedisUrl
 
     # ---- Firewall (LAN access only) ---------------------------------------
     if ($AccessMode -eq 'Lan') {
@@ -270,6 +287,7 @@ try {
         TRUST_PROXY              = 'loopback'
         DATABASE_URL             = $databaseUrl
         REDIS_URL                = $redisUrl
+        TASKMASTER_REDIS_MODE    = $RedisMode.ToLowerInvariant()
         AUTH_SECRET              = (New-RandomSecret -Bytes 48)
         BOOTSTRAP_SECRET         = (New-RandomSecret -Bytes 24)
         BACKUP_ENCRYPTION_KEY    = (New-RandomSecret -Bytes 48)
@@ -335,7 +353,7 @@ try {
     # "WinSW service files not found in C:\Program Files\Taskmaster\service".
     $serviceDir = Join-Path (Split-Path $InstallDir -Parent) 'service'
     if ($PostgresMode -eq 'Local') { $serviceDependencies += 'postgresql-x64-18' }
-    if ($RedisMode -eq 'Local') { $serviceDependencies += 'Memurai' }
+    if ($RedisMode -eq 'Bundled') { $serviceDependencies += 'TaskmasterCache' }
     $serviceStepStarted = $true
     & (Join-Path $PSScriptRoot 'service\install-service.ps1') -ServiceDir $serviceDir -Dependencies $serviceDependencies
 
@@ -389,7 +407,7 @@ try {
 
     $checks = @()
     $checks += @{ Name = 'Service PostgreSQL'; Ok = (Test-ServiceRunning 'postgresql-x64-18') -or ($PostgresMode -eq 'Existing') }
-    $checks += @{ Name = 'Service Memurai'; Ok = (Test-ServiceRunning 'Memurai') -or ($RedisMode -eq 'Existing') }
+    $checks += @{ Name = 'Service TaskmasterCache'; Ok = (Test-ServiceRunning 'TaskmasterCache') -or ($RedisMode -eq 'Existing') }
     $checks += @{ Name = 'Service Taskmaster'; Ok = (Test-ServiceRunning 'Taskmaster') }
 
     # 40 retries * ~3s = up to ~120s: generous on purpose. Confirmed on a real
@@ -424,6 +442,9 @@ try {
         throw "L'installation a echoue aux controles suivants : $names. Consultez le journal : $logPath"
     }
 
+    # Recorded only once everything works, so that a failed upgrade decides again.
+    Set-EnvFileValue -Path $envFilePath -Key 'TASKMASTER_REDIS_MODE' -Value $RedisMode.ToLowerInvariant()
+
     Write-Host ''
     Write-Host "Taskmaster est installe et accessible sur $backendUrl" -ForegroundColor Green
     Write-Host "Journal d'installation : $logPath"
@@ -433,7 +454,7 @@ try {
 
     # Best-effort cleanup so a retry starts from a clean slate instead of
     # tripping over half-finished state from this failed attempt. Deliberately
-    # narrow in scope - never touches PostgreSQL/Memurai (pre-existing
+    # narrow in scope - never touches PostgreSQL or an existing Redis server (pre-existing
     # "Existing" servers, or a separate system component in "Local" mode) or
     # ProgramData\Taskmaster's data/backups/logs, only what THIS run itself
     # just created: a brand-new .env (never one that already existed - see
@@ -445,10 +466,23 @@ try {
             Remove-Item $envFilePath -Force -ErrorAction SilentlyContinue
         }
         $serviceDir = Join-Path (Split-Path $InstallDir -Parent) 'service'
+        # Undo the cache switch: Memurai comes back as it was. An upgrade that
+        # was already using the bundled cache keeps it.
+        $undoCache = $cacheStepStarted -and (-not $isUpgrade -or $memuraiStartType)
         if (-not $isUpgrade) {
             & (Join-Path $PSScriptRoot 'service\uninstall-service.ps1') -ServiceDir $serviceDir
-        } elseif ($serviceStepStarted -and -not (Get-TaskmasterServiceStatus)) {
-            & (Join-Path $PSScriptRoot 'service\install-service.ps1') -ServiceDir $serviceDir -Dependencies $serviceDependencies
+        }
+        if ($undoCache) {
+            $serviceDependencies = @($serviceDependencies | Where-Object { $_ -ne 'TaskmasterCache' })
+            Undo-CacheSwitch -ServiceDir $serviceDir -Dependencies $serviceDependencies -MemuraiStartType $memuraiStartType
+        }
+        if ($isUpgrade) {
+            # The server was working before this run: leave it running.
+            if (($serviceStepStarted -or $cacheStepStarted) -and -not (Get-TaskmasterServiceStatus)) {
+                & (Join-Path $PSScriptRoot 'service\install-service.ps1') -ServiceDir $serviceDir -Dependencies $serviceDependencies
+            } elseif ($cacheStepStarted -and (Get-TaskmasterServiceStatus) -eq 'Stopped') {
+                Start-Service -Name 'Taskmaster'
+            }
         }
     } catch {
         Write-Host "Nettoyage partiel echoue : $($_.Exception.Message)" -ForegroundColor Yellow

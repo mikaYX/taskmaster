@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { BullModule } from '@nestjs/bullmq';
 import { BackupService } from './backup.service';
 import { BackupLogicService } from './backup.logic';
 import { BackupController } from './backup.controller';
 import { BackupProcessor } from './backup.processor';
+import { BackupJobRunner } from './backup-job.runner';
 import { SettingsModule } from '../settings';
 import { EmailModule } from '../email/email.module';
 import { EncryptionService } from './encryption.service';
@@ -16,23 +16,16 @@ import { ReportExportService } from './report-export.service';
  * Backup Module.
  *
  * Manual backup of PostgreSQL + exports.
- * Uses BullMQ for async processing (create/restore).
+ * Create, restore and import run in the background (BackupJobRunner).
  */
 @Module({
-  imports: [
-    SettingsModule,
-    EmailModule,
-    ConfigModule,
-    AnalyticsModule,
-    BullModule.registerQueue({
-      name: 'backup',
-    }),
-  ],
+  imports: [SettingsModule, EmailModule, ConfigModule, AnalyticsModule],
   controllers: [BackupController],
   providers: [
     BackupService,
     BackupLogicService,
     BackupProcessor,
+    BackupJobRunner,
     EncryptionService,
     ExportService,
     ReportExportService,

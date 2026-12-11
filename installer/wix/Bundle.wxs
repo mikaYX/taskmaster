@@ -61,10 +61,10 @@
     <Variable Name="EXISTING_DATABASE_URL" Type="string" Value="" bal:Overridable="yes" />
     <Variable Name="EXISTING_PG_BIN_PATH" Type="string" Value="" bal:Overridable="yes" />
 
-    <Variable Name="REDIS_MODE" Type="string" Value="Local" bal:Overridable="yes" /> <!-- Local | Existing -->
+    <Variable Name="REDIS_MODE" Type="string" Value="Auto" bal:Overridable="yes" /> <!-- Auto | Bundled | Existing -->
     <Variable Name="EXISTING_REDIS_URL" Type="string" Value="" bal:Overridable="yes" />
 
-    <!-- Detect condition helpers: skip the PostgreSQL/Memurai chain packages
+    <!-- Detect condition helpers: skip the PostgreSQL chain package
          entirely when either an existing server was requested or the
          corresponding Windows service is already present (idempotent re-run,
          e.g. repair or upgrade). -->
@@ -72,11 +72,6 @@
                           Root="HKLM"
                           Key="SYSTEM\CurrentControlSet\Services\postgresql-x64-18"
                           Variable="PostgresServiceExists"
-                          Result="exists" />
-    <util:RegistrySearch Id="MemuraiServiceProbe"
-                          Root="HKLM"
-                          Key="SYSTEM\CurrentControlSet\Services\Memurai"
-                          Variable="MemuraiServiceExists"
                           Result="exists" />
 
     <Chain>
@@ -96,27 +91,6 @@
                   DetectCondition="PostgresServiceExists OR POSTGRES_MODE = &quot;Existing&quot;"
                   InstallCondition="POSTGRES_MODE = &quot;Local&quot;"
                   Vital="yes"
-                  Permanent="yes" />
-      <?endif?>
-
-      <!-- Memurai — proprietary, never auto-fetched; must be pre-staged by
-           the operator in installer/payloads/ (see payloads/README.md).
-           Same build-time existence reasoning as PostgreSQL above: only
-           chained when build.ps1 found installer/payloads/memurai.msi.
-           Vital="no": a missing payload downgrades Setup.exe to an
-           MSI-only/no-cache-provisioning run rather than hard-failing,
-           per the "never silently proceed, never hard-require a
-           non-redistributable payload" requirement. -->
-      <?if $(var.HasMemuraiPayload) = 1?>
-      <!-- No DetectCondition here: unlike ExePackage, MsiPackage detection is
-           automatic (Burn/Windows Installer tracks the MSI's own ProductCode),
-           so Burn already knows whether this exact package is installed. The
-           MemuraiServiceExists / REDIS_MODE probe still gates whether we
-           attempt the install at all, via InstallCondition. -->
-      <MsiPackage Id="Memurai"
-                  SourceFile="!(bindpath.payloads)\memurai.msi"
-                  InstallCondition="REDIS_MODE = &quot;Local&quot; AND NOT MemuraiServiceExists"
-                  Vital="no"
                   Permanent="yes" />
       <?endif?>
 

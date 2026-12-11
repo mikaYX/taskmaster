@@ -1,7 +1,7 @@
 import {
   Module,
   Global,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   Inject,
   Logger,
 } from '@nestjs/common';
@@ -47,10 +47,17 @@ const logger = new Logger('RedisModule');
   ],
   exports: [REDIS_CLIENT],
 })
-export class RedisModule implements OnModuleDestroy {
+export class RedisModule implements OnApplicationShutdown {
   constructor(@Inject(REDIS_CLIENT) private readonly redisClient: Redis) {}
 
-  async onModuleDestroy() {
+  // After every onModuleDestroy: a backup job finishing during the shutdown
+  // still has its status to save.
+  async onApplicationShutdown() {
+    // QUIT is queued until Redis comes back: do not wait for a server that is down.
+    if (this.redisClient.status !== 'ready') {
+      this.redisClient.disconnect();
+      return;
+    }
     await this.redisClient.quit();
   }
 }

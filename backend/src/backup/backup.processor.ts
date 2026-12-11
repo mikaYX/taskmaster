@@ -1,21 +1,26 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
-import { Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { BackupLogicService, type BackupSourceType } from './backup.logic';
 import { ExportService } from './export.service';
 
-@Processor('backup')
-export class BackupProcessor extends WorkerHost {
+export type BackupJobName = 'create' | 'restore' | 'export' | 'import';
+
+export interface BackupJob<T = any> {
+  id: string;
+  name: BackupJobName;
+  data: T;
+}
+
+/** What each backup job does; BackupJobRunner decides when it runs. */
+@Injectable()
+export class BackupProcessor {
   private readonly logger = new Logger(BackupProcessor.name);
 
   constructor(
     private readonly backupLogic: BackupLogicService,
     private readonly exportService: ExportService,
-  ) {
-    super();
-  }
+  ) {}
 
-  async process(job: Job<any, any, string>): Promise<any> {
+  async process(job: BackupJob): Promise<unknown> {
     this.logger.log(`Processing job ${job.id} (Name: ${job.name})`);
 
     switch (job.name) {
@@ -28,11 +33,11 @@ export class BackupProcessor extends WorkerHost {
       case 'import':
         return this.handleImport(job);
       default:
-        throw new Error(`Unknown job name: ${job.name}`);
+        throw new Error(`Unknown job name: ${job.name as string}`);
     }
   }
 
-  private async handleCreate(job: Job<{ type: 'DB' | 'FULL' }>) {
+  private async handleCreate(job: BackupJob<{ type: 'DB' | 'FULL' }>) {
     this.logger.log(
       `Processing backup creation job ${job.id} (Type: ${job.data.type})`,
     );
@@ -47,7 +52,7 @@ export class BackupProcessor extends WorkerHost {
   }
 
   private async handleRestore(
-    job: Job<{
+    job: BackupJob<{
       filename: string;
       options: { decryptionKey?: string; force?: boolean };
       source?: BackupSourceType;
@@ -71,7 +76,7 @@ export class BackupProcessor extends WorkerHost {
   }
 
   private async handleExport(
-    job: Job<{ format: 'json' | 'csv'; encrypt?: boolean }>,
+    job: BackupJob<{ format: 'json' | 'csv'; encrypt?: boolean }>,
   ) {
     this.logger.log(
       `Processing export job ${job.id} (Format: ${job.data.format})`,
@@ -91,7 +96,7 @@ export class BackupProcessor extends WorkerHost {
   }
 
   private async handleImport(
-    job: Job<{ tempPath: string; originalName: string }>,
+    job: BackupJob<{ tempPath: string; originalName: string }>,
   ) {
     this.logger.log(
       `Processing import job ${job.id} (File: ${job.data.originalName})`,

@@ -8,7 +8,7 @@ The stack has three long-running services and a storage initialization job:
 | --- | --- | --- |
 | `app` | `taskmaster_app` | API and web interface; applies the migrations at startup |
 | `postgres` | `taskmaster_db` | PostgreSQL 18 |
-| `redis` | `taskmaster_redis` | Redis 8: cache, job queues, sign-in lockouts |
+| `redis` | `taskmaster_redis` | Redis 8: sign-in sessions and lockouts, scheduled job locks |
 | `app-storage` | Compose-generated | Runs once as root to give the app user ownership of the Todo attachment and export volumes, then exits |
 
 Data lives in named volumes:

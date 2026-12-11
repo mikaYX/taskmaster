@@ -17,9 +17,10 @@ if (!process.env.BACKUP_ENCRYPTION_KEY) {
     'e2e-test-backup-signing-key-not-for-production';
 }
 
+// The suite writes and deletes data: never fall back to the development database.
 if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL =
-    'postgresql://taskmaster:taskmaster_dev@localhost:5432/taskmaster';
+    'postgresql://taskmaster:taskmaster_dev@localhost:5432/taskmaster_e2e';
 }
 
 // Dummy vars to enable/mock external flows during tests
@@ -165,6 +166,8 @@ jest.mock('ioredis', () => {
     ping = async () => 'PONG';
 
     quit = jest.fn().mockResolvedValue('OK');
+    status = 'ready';
+    disconnect = jest.fn();
     on = jest.fn().mockImplementation((event, cb) => {
       if (event === 'ready') setTimeout(cb, 0);
       return this;
@@ -172,25 +175,6 @@ jest.mock('ioredis', () => {
     defineCommand = jest.fn();
   }
   return MockRedis;
-});
-
-// Mock bullmq to avoid connection errors during tests
-jest.mock('bullmq', () => {
-  class MockQueue {
-    add = jest.fn().mockResolvedValue({ id: '1' });
-    process = jest.fn();
-    on = jest.fn();
-    close = jest.fn();
-  }
-  class MockWorker {
-    on = jest.fn();
-    close = jest.fn();
-  }
-  return {
-    Queue: MockQueue,
-    Worker: MockWorker,
-    QueueEvents: class {},
-  };
 });
 
 // Disable logging for cleaner test output
