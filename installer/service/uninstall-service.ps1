@@ -16,6 +16,10 @@ param(
 
 . (Join-Path $PSScriptRoot '..\common\Taskmaster.Common.ps1')
 
+# Stop first: it also forces a stuck service and kills orphaned processes, which would
+# keep files that neither this removal nor the next version could delete.
+Stop-TaskmasterRuntime -InstallRoot (Split-Path $ServiceDir.TrimEnd('\') -Parent)
+
 if (Get-TaskmasterServiceStatus) {
     Write-Stage 'Arret et suppression du service Taskmaster...'
     Remove-TaskmasterService -ExePath (Join-Path $ServiceDir 'taskmaster-service.exe')

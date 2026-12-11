@@ -84,6 +84,83 @@ function Remove-TaskmasterService {
     }
 }
 
+function Add-TaskmasterLogLine {
+    <# Appends a line to install.log from the MSI actions, which run without a transcript. Never fails the install. #>
+    param(
+        [string] $Path,
+        [Parameter(Mandatory)] [string] $Message
+    )
+    Write-Host $Message
+    if (-not $Path) { return }
+    try {
+        New-Item -ItemType Directory -Path (Split-Path $Path) -Force | Out-Null
+        Add-Content -Path $Path -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Message" -Encoding UTF8
+    } catch {
+        Write-Warning "Ecriture impossible dans $Path : $($_.Exception.Message)"
+    }
+}
+
+function Get-TaskmasterProcess {
+    <#
+      Processes running a program shipped by Taskmaster, found by executable path:
+      an orphaned node.exe survives its service and still locks app\node_modules.
+      Only the shipped folders are looked at, whatever the root is.
+    #>
+    param([Parameter(Mandatory)] [string] $InstallRoot)
+    $root = [System.IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
+    $prefixes = @('app', 'runtime', 'garnet', 'service') | ForEach-Object { "$root\$_\" }
+    Get-CimInstance Win32_Process | Where-Object {
+        $path = $_.ExecutablePath
+        $path -and @($prefixes | Where-Object { $path.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    }
+}
+
+function Stop-TaskmasterRuntime {
+    <#
+      Stops the Taskmaster services, then kills whatever still runs from the
+      install folder, and returns only once nothing is left.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $InstallRoot,
+        # Application first: it depends on the cache. Above WinSW's 30 s stoptimeout.
+        [string[]] $ServiceNames = @('Taskmaster', 'TaskmasterCache'),
+        [int] $TimeoutSeconds = 45,
+        [string] $LogPath
+    )
+    foreach ($name in $ServiceNames) {
+        $status = Get-TaskmasterServiceStatus -Name $name
+        if (-not $status -or $status -eq 'Stopped') { continue }
+        Add-TaskmasterLogLine -Path $LogPath -Message "Arret du service $name..."
+        Stop-Service -Name $name -Force -NoWait -ErrorAction SilentlyContinue
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        while ($status -and $status -ne 'Stopped' -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $status = Get-TaskmasterServiceStatus -Name $name
+        }
+        if ($status -and $status -ne 'Stopped') {
+            # Killing its process would make Windows restart it: drop the recovery
+            # actions first. The service is registered again right afterwards.
+            Add-TaskmasterLogLine -Path $LogPath -Message "Le service $name ne repond pas (etat : $status), arret force."
+            & sc.exe failure $name reset= 0 actions= '""' | Out-Null
+        }
+    }
+
+    $deadline = (Get-Date).AddSeconds(30)
+    while ($true) {
+        $running = @(Get-TaskmasterProcess -InstallRoot $InstallRoot)
+        if ($running.Count -eq 0) { return }
+        if ((Get-Date) -ge $deadline) {
+            $list = ($running | ForEach-Object { "$($_.Name) (PID $($_.ProcessId))" }) -join ', '
+            throw "Impossible d'arreter les processus Taskmaster : $list. Redemarrez le serveur puis relancez l'installation."
+        }
+        foreach ($process in $running) {
+            Add-TaskmasterLogLine -Path $LogPath -Message "Arret du processus $($process.Name) (PID $($process.ProcessId))."
+            Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+
 function Register-TaskmasterService {
     <# Runs WinSW `install`, retrying while Windows is still releasing the previous registration. #>
     param(

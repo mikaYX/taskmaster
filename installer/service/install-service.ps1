@@ -33,10 +33,17 @@ param(
     # static <depend> for exactly this reason: a hardcoded dependency on a
     # service that doesn't exist makes the SCM refuse to start Taskmaster at
     # all (error 1075) - confirmed on a real Existing-mode install.
-    [string[]] $Dependencies = @()
+    [string[]] $Dependencies = @(),
+    # install.log, when run as a quiet MSI action without any transcript.
+    [string] $LogPath
 )
 
 . (Join-Path $PSScriptRoot '..\common\Taskmaster.Common.ps1')
+
+trap {
+    if ($LogPath) { Add-TaskmasterLogLine -Path $LogPath -Message "ECHEC DE L'INSTALLATION DU SERVICE : $($_.Exception.Message)" }
+    break
+}
 
 Assert-WindowsX64
 

@@ -13,7 +13,10 @@
 #>
 param(
     [Parameter(Mandatory)] [string] $ArchivePath,
-    [Parameter(Mandatory)] [string] $DestinationDir
+    [Parameter(Mandatory)] [string] $DestinationDir,
+    # Root of the installation: every process running from it is stopped first.
+    [Parameter(Mandatory)] [string] $InstallRoot,
+    [string] $LogPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,35 +31,28 @@ $ErrorActionPreference = 'Stop'
 # separator here sidesteps the whole class of bug.
 $DestinationDir = $DestinationDir.TrimEnd('\', '/')
 
-# Self-contained (no Taskmaster.Common.psm1 import): this script is shipped
-# as an MSI payload file, not run from a repo checkout, so it cannot rely on
-# a sibling common/ folder being present next to it on the target machine.
+# Installed under common\ next to the shared helpers; in the repository they are
+# in the common\ sub-folder of this script's own folder.
+$common = Join-Path $PSScriptRoot 'Taskmaster.Common.ps1'
+if (-not (Test-Path $common)) { $common = Join-Path $PSScriptRoot 'common\Taskmaster.Common.ps1' }
+. $common
+
+# This runs as a quiet MSI action: without this, a failure leaves no readable trace.
+trap {
+    Add-TaskmasterLogLine -Path $LogPath -Message "ECHEC DE L'EXTRACTION : $($_.Exception.Message)"
+    exit 1
+}
+
 if (-not (Test-Path $ArchivePath)) {
     throw "Archive introuvable : $ArchivePath"
 }
 
-Write-Host "==> Extraction de $(Split-Path $ArchivePath -Leaf)..." -ForegroundColor Cyan
+Add-TaskmasterLogLine -Path $LogPath -Message "Extraction de $(Split-Path $ArchivePath -Leaf)..."
 
-# Defensively stop the Taskmaster service if it's still running, regardless
-# of what the MSI's own Installed/REINSTALL-gated UninstallService action
-# decided to do. That action only fires when MSI's database considers the
-# product currently installed - but a PREVIOUS install attempt that failed
-# partway through (after InstallService ran, before the whole transaction
-# failed) leaves the service running as an untracked side effect, since MSI
-# rollback doesn't automatically undo a plain deferred custom action. The
-# service's own node.exe then holds files open under app/ or runtime/node/,
-# so purging+re-extracting below fails with "file in use" (MSI error 1722) -
-# confirmed on a real install. Idempotent: a no-op when nothing is running.
-foreach ($serviceName in @('Taskmaster', 'TaskmasterCache')) {
-    $existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-    if (-not $existingService -or $existingService.Status -eq 'Stopped') { continue }
-    Write-Host "==> Arret du service $serviceName existant avant extraction..." -ForegroundColor Cyan
-    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
-    $deadline = (Get-Date).AddSeconds(15)
-    while ((Get-Service -Name $serviceName -ErrorAction SilentlyContinue).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 500
-    }
-}
+# Whatever the MSI's own UninstallService action did or not: a previous failed
+# attempt can leave a service or an orphaned node.exe holding files, which then
+# fails the purge below with "file in use" (MSI error 1722).
+Stop-TaskmasterRuntime -InstallRoot $InstallRoot -LogPath $LogPath
 
 # The zip is the only MSI-tracked file in $DestinationDir - everything else
 # extracted from it is invisible to MSI's file tracking. Purge any prior
@@ -67,9 +63,21 @@ foreach ($serviceName in @('Taskmaster', 'TaskmasterCache')) {
 # short/8.3 path segment like TEMP differently, so the string comparison
 # never matched).
 $archiveName = Split-Path $ArchivePath -Leaf
-Get-ChildItem -LiteralPath $DestinationDir -Force |
-    Where-Object { $_.Name -ne $archiveName } |
-    Remove-Item -Recurse -Force
+# Retried: an antivirus can hold a file for a few seconds after its process ended.
+for ($attempt = 1; ; $attempt++) {
+    try {
+        Get-ChildItem -LiteralPath $DestinationDir -Force |
+            Where-Object { $_.Name -ne $archiveName } |
+            Remove-Item -Recurse -Force
+        break
+    } catch {
+        if ($attempt -ge 5) {
+            throw "Impossible de vider $DestinationDir, un fichier est utilise par un autre programme : $($_.TargetObject) ($($_.Exception.Message))"
+        }
+        Start-Sleep -Seconds 3
+        Stop-TaskmasterRuntime -InstallRoot $InstallRoot -LogPath $LogPath
+    }
+}
 
 # tar.exe (bundled since Windows 10 1803 / Server 2019) rather than
 # Expand-Archive - the latter takes 10+ minutes on a node_modules-sized
@@ -78,4 +86,4 @@ Get-ChildItem -LiteralPath $DestinationDir -Force |
 if ($LASTEXITCODE -ne 0) { throw "tar extraction failed for $ArchivePath (exit $LASTEXITCODE)" }
 Remove-Item -LiteralPath $ArchivePath -Force
 
-Write-Host "==> Extraction terminee : $DestinationDir" -ForegroundColor Cyan
+Add-TaskmasterLogLine -Path $LogPath -Message "Extraction terminee : $DestinationDir"

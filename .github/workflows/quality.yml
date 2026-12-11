@@ -78,6 +78,9 @@ jobs:
       - name: Windows installer cache choice checks
         shell: powershell
         run: ./installer/test-redis-mode.ps1
+      - name: Windows installer leftover process checks
+        shell: powershell
+        run: ./installer/test-stop-processes.ps1
       - name: Bundled cache service (Garnet) install and compatibility
         shell: powershell
         run: ./installer/test-garnet-service.ps1

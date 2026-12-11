@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows installer: an update or a new attempt no longer fails with error 1722 when a Taskmaster process was left running. The services are stopped, any process still running from the installation folder is killed before files are replaced or removed, and a failure to extract is written to `install.log` with the file in use.
+- Windows installer: no more console windows flashing during setup. Updating from 1.2.3-beta.7 or earlier can still show a few, from the removal of the previous version.
+
 ## [1.2.3-beta.7] - 2026-12-11
 
 Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5.

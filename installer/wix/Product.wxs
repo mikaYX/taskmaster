@@ -284,6 +284,15 @@
          and created by orchestrate-install.ps1 before anything else is installed. -->
     <Property Id="TASKMASTER_BACKUP_PATH" Secure="yes" />
 
+    <!-- ================= Quiet custom actions =================
+         Every script runs through WiX's quiet execution (no console window
+         flashing during setup). It reads its command line from the property
+         named after the action, hence each SetProperty Id. WixQuietExec copies
+         the command and its output to the MSI log; RunOrchestrateInstall carries
+         the database passwords, so it uses WixSilentExec, which logs neither,
+         with its property hidden. -->
+    <Property Id="RunOrchestrateInstall" Hidden="yes" />
+
     <!-- ================= App + runtime files (single-archive install) =================
          AppFiles.wxs and NodeRuntimeFiles.wxs each define ONE Component
          wrapping a zip built by installer/build.ps1 (app.zip,
@@ -303,27 +312,27 @@
          command line under a SYSTEM-context scheduled task, where
          Get-ChildItem failed on a $DestinationDir value with a literal
          trailing '"' character baked into the string. -->
-    <SetProperty Id="ExtractAppArchiveCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#AppArchiveZip]&quot; -DestinationDir &quot;[APPFOLDER]\&quot;"
+    <SetProperty Id="ExtractAppArchive"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#AppArchiveZip]&quot; -DestinationDir &quot;[APPFOLDER]\&quot; -InstallRoot &quot;[TASKMASTERROOT].&quot; -LogPath &quot;[TASKMASTERDATAROOT]logs\install.log&quot;"
                  Sequence="execute"
                  Before="ExtractAppArchive" />
-    <CustomAction Id="ExtractAppArchive" Execute="deferred" Return="check" Impersonate="no"
-                  ExeCommand="[ExtractAppArchiveCmd]" Directory="APPFOLDER" />
+    <CustomAction Id="ExtractAppArchive" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="check" Impersonate="no" />
 
     <!-- Same trailing "\\" reasoning as ExtractAppArchiveCmd above. -->
-    <SetProperty Id="ExtractNodeRuntimeArchiveCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#NodeRuntimeArchiveZip]&quot; -DestinationDir &quot;[NODEFOLDER]\&quot;"
+    <SetProperty Id="ExtractNodeRuntimeArchive"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#NodeRuntimeArchiveZip]&quot; -DestinationDir &quot;[NODEFOLDER]\&quot; -InstallRoot &quot;[TASKMASTERROOT].&quot; -LogPath &quot;[TASKMASTERDATAROOT]logs\install.log&quot;"
                  Sequence="execute"
                  Before="ExtractNodeRuntimeArchive" />
-    <CustomAction Id="ExtractNodeRuntimeArchive" Execute="deferred" Return="check" Impersonate="no"
-                  ExeCommand="[ExtractNodeRuntimeArchiveCmd]" Directory="NODEFOLDER" />
+    <CustomAction Id="ExtractNodeRuntimeArchive" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="check" Impersonate="no" />
 
-    <SetProperty Id="ExtractGarnetArchiveCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#GarnetArchiveZip]&quot; -DestinationDir &quot;[CACHEFOLDER]\&quot;"
+    <SetProperty Id="ExtractGarnetArchive"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#ExpandArchivePs1]&quot; -ArchivePath &quot;[#GarnetArchiveZip]&quot; -DestinationDir &quot;[CACHEFOLDER]\&quot; -InstallRoot &quot;[TASKMASTERROOT].&quot; -LogPath &quot;[TASKMASTERDATAROOT]logs\install.log&quot;"
                  Sequence="execute"
                  Before="ExtractGarnetArchive" />
-    <CustomAction Id="ExtractGarnetArchive" Execute="deferred" Return="check" Impersonate="no"
-                  ExeCommand="[ExtractGarnetArchiveCmd]" Directory="CACHEFOLDER" />
+    <CustomAction Id="ExtractGarnetArchive" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="check" Impersonate="no" />
 
     <!-- ================= Service install/uninstall (WinSW-managed) =================
          WinSW manages the actual Windows Service (not MSI's native
@@ -433,12 +442,12 @@
          at the hardcoded default, throws "WinSW service files not found",
          and the whole MSI fails with error 1722 at the InstallService action
          - confirmed on a real install. -->
-    <SetProperty Id="InstallServiceCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#InstallServicePs1]&quot; -ServiceDir &quot;[SERVICEFOLDER]\&quot;"
+    <SetProperty Id="InstallService"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#InstallServicePs1]&quot; -ServiceDir &quot;[SERVICEFOLDER]\&quot; -LogPath &quot;[TASKMASTERDATAROOT]logs\install.log&quot;"
                  Sequence="execute"
                  Before="InstallService" />
-    <CustomAction Id="InstallService" Execute="deferred" Return="check" Impersonate="no"
-                  ExeCommand="[InstallServiceCmd]" Directory="SERVICEFOLDER" />
+    <CustomAction Id="InstallService" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="check" Impersonate="no" />
 
     <!-- Full orchestration (secrets, .env, Prisma migration, service
          install+start, health check) for a STANDALONE `msiexec /i` install
@@ -466,20 +475,20 @@
                  Condition="TASKMASTER_BACKUP_PATH"
                  Sequence="execute"
                  After="CostFinalize" />
-    <SetProperty Id="RunOrchestrateInstallCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#OrchestrateInstallPs1]&quot; -Port [TASKMASTER_PORT] -PublicUrl &quot;[TASKMASTER_PUBLIC_URL]&quot; -OfflineMode &quot;[TASKMASTER_OFFLINE_MODE]&quot; -InstallDir &quot;[APPFOLDER]\&quot; -DataDir &quot;[TASKMASTERDATAROOT]\&quot; -PostgresMode Existing -PostgresDbHost &quot;[POSTGRES_DB_HOST]&quot; -PostgresDbPort [POSTGRES_DB_PORT] -PostgresDb &quot;[POSTGRES_DB_NAME]&quot; -PostgresUser &quot;[POSTGRES_DB_USER]&quot; -PostgresPassword &quot;[POSTGRES_DB_PASSWORD]&quot; -PostgresAdminUser &quot;[POSTGRES_ADMIN_USER]&quot; -PostgresAdminPassword &quot;[POSTGRES_ADMIN_PASSWORD]&quot; -RedisMode [REDIS_MODE] -RedisDbHost &quot;[REDIS_DB_HOST]&quot; -RedisDbPort [REDIS_DB_PORT] [PgBinArg] [BackupArg]"
+    <SetProperty Id="RunOrchestrateInstall"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#OrchestrateInstallPs1]&quot; -Port [TASKMASTER_PORT] -PublicUrl &quot;[TASKMASTER_PUBLIC_URL]&quot; -OfflineMode &quot;[TASKMASTER_OFFLINE_MODE]&quot; -InstallDir &quot;[APPFOLDER]\&quot; -DataDir &quot;[TASKMASTERDATAROOT]\&quot; -PostgresMode Existing -PostgresDbHost &quot;[POSTGRES_DB_HOST]&quot; -PostgresDbPort [POSTGRES_DB_PORT] -PostgresDb &quot;[POSTGRES_DB_NAME]&quot; -PostgresUser &quot;[POSTGRES_DB_USER]&quot; -PostgresPassword &quot;[POSTGRES_DB_PASSWORD]&quot; -PostgresAdminUser &quot;[POSTGRES_ADMIN_USER]&quot; -PostgresAdminPassword &quot;[POSTGRES_ADMIN_PASSWORD]&quot; -RedisMode [REDIS_MODE] -RedisDbHost &quot;[REDIS_DB_HOST]&quot; -RedisDbPort [REDIS_DB_PORT] [PgBinArg] [BackupArg]"
                  Sequence="execute"
                  Before="RunOrchestrateInstall" />
-    <CustomAction Id="RunOrchestrateInstall" Execute="deferred" Return="check" Impersonate="no"
-                  ExeCommand="[RunOrchestrateInstallCmd]" Directory="APPFOLDER" />
+    <CustomAction Id="RunOrchestrateInstall" BinaryRef="Wix4UtilCA_X64" DllEntry="WixSilentExec"
+                  Execute="deferred" Return="check" Impersonate="no" HideTarget="yes" />
 
     <!-- Same -ServiceDir reasoning as InstallServiceCmd above. -->
-    <SetProperty Id="UninstallServiceCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#UninstallServicePs1]&quot; -ServiceDir &quot;[SERVICEFOLDER]\&quot;"
+    <SetProperty Id="UninstallService"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[#UninstallServicePs1]&quot; -ServiceDir &quot;[SERVICEFOLDER]\&quot;"
                  Sequence="execute"
                  Before="UninstallService" />
-    <CustomAction Id="UninstallService" Execute="deferred" Return="ignore" Impersonate="no"
-                  ExeCommand="[UninstallServiceCmd]" Directory="SERVICEFOLDER" />
+    <CustomAction Id="UninstallService" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="ignore" Impersonate="no" />
 
     <!-- Recursively wipes APPFOLDER/NODEFOLDER on full uninstall - their
          extracted content (from expand-staged-archive.ps1) is invisible to
@@ -499,19 +508,19 @@
          PowerShell's own parser (not double-quoting) sidesteps it entirely,
          since CommandLineToArgvW only treats a backslash specially when it
          immediately precedes a double quote. -->
-    <SetProperty Id="CleanupAppFolderCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[APPFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
+    <SetProperty Id="CleanupAppFolder"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[APPFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
                  Sequence="execute"
                  Before="CleanupAppFolder" />
-    <CustomAction Id="CleanupAppFolder" Execute="deferred" Return="ignore" Impersonate="no"
-                  ExeCommand="[CleanupAppFolderCmd]" Directory="APPFOLDER" />
+    <CustomAction Id="CleanupAppFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="ignore" Impersonate="no" />
 
-    <SetProperty Id="CleanupNodeFolderCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[NODEFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
+    <SetProperty Id="CleanupNodeFolder"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[NODEFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
                  Sequence="execute"
                  Before="CleanupNodeFolder" />
-    <CustomAction Id="CleanupNodeFolder" Execute="deferred" Return="ignore" Impersonate="no"
-                  ExeCommand="[CleanupNodeFolderCmd]" Directory="NODEFOLDER" />
+    <CustomAction Id="CleanupNodeFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="ignore" Impersonate="no" />
 
     <!-- Same reasoning as CleanupAppFolderCmd/CleanupNodeFolderCmd above,
          for Taskmaster.url (written directly by orchestrate-install.ps1
@@ -519,19 +528,19 @@
          the folder's contents so RemoveFolder (ShortcutGroup's Component,
          On="uninstall") can actually remove the now-empty directory instead
          of silently failing on a non-empty one. -->
-    <SetProperty Id="CleanupStartMenuFolderCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[TASKMASTERSTARTMENU]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
+    <SetProperty Id="CleanupStartMenuFolder"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[TASKMASTERSTARTMENU]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
                  Sequence="execute"
                  Before="CleanupStartMenuFolder" />
-    <CustomAction Id="CleanupStartMenuFolder" Execute="deferred" Return="ignore" Impersonate="no"
-                  ExeCommand="[CleanupStartMenuFolderCmd]" Directory="TASKMASTERSTARTMENU" />
+    <CustomAction Id="CleanupStartMenuFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="ignore" Impersonate="no" />
 
-    <SetProperty Id="CleanupGarnetFolderCmd"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[CACHEFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
+    <SetProperty Id="CleanupGarnetFolder"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -InputFormat None -WindowStyle Hidden -ExecutionPolicy Bypass -Command &quot;Get-ChildItem -LiteralPath '[CACHEFOLDER]' -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue&quot;"
                  Sequence="execute"
                  Before="CleanupGarnetFolder" />
-    <CustomAction Id="CleanupGarnetFolder" Execute="deferred" Return="ignore" Impersonate="no"
-                  ExeCommand="[CleanupGarnetFolderCmd]" Directory="CACHEFOLDER" />
+    <CustomAction Id="CleanupGarnetFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Return="ignore" Impersonate="no" />
 
     <InstallExecuteSequence>
       <!-- Stop the service before files are replaced (fresh install: no-op, service doesn't exist yet). -->
