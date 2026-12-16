@@ -483,12 +483,8 @@
             "tasksDeleteWarning_one": "This channel is used by {{count}} task: it will be removed from its notifications.",
             "tasksDeleteWarning_other": "This channel is used by {{count}} tasks: they will lose it from their notifications."
         },
-        "usersManager": "User Management",
         "usersTab": "Users",
-        "usersManagerDescription": "Create and manage user accounts and assign roles.",
-        "groupsManager": "Group Management",
         "groupsTab": "Groups",
-        "groupsManagerDescription": "Create groups to organize users and permissions.",
         "sites": "Sites",
         "updates": "Updates",
         "updatesDescription": "Review the installed version and trigger a fresh remote check when needed.",
@@ -1269,7 +1265,7 @@
     "users": {
         "title": "Users",
         "description": "Manage user accounts, roles, and permissions.",
-        "addUser": "Add User",
+        "addUser": "Add user",
         "editUser": "Edit User",
         "roles": {
             "admin": "Admin",
@@ -1297,7 +1293,7 @@
     "groups": {
         "title": "Groups",
         "description": "Organize users into groups for streamlined task assignment.",
-        "addGroup": "Add Group",
+        "addGroup": "Add group",
         "editGroup": "Edit Group",
         "members": "Members",
         "manageMembers": "Manage Members",
@@ -2376,6 +2372,7 @@
     },
     "userMgmt": {
         "validation": {
+            "siteRequired": "Select at least one site",
             "firstNameRequired": "First name is required",
             "lastNameRequired": "Last name is required",
             "invalidEmail": "Invalid email address",
@@ -2384,22 +2381,37 @@
             "passwordsMismatch": "Passwords don't match"
         },
         "page": {
-            "count": "{{n}} user(s)",
             "showDeleted": "Show deleted accounts",
             "emptyTitle": "No users yet",
             "emptyBody": "Get started by creating your first user account.",
             "guestLinks": "Guest TV Links",
+            "allSites": "All sites",
+            "filterBySite": "Filter by site",
+            "noSite": "No site",
             "columns": {
-                "fullName": "Full Name",
-                "email": "Email",
                 "role": "Role",
-                "status": "Status"
-            }
+                "sites": "Sites",
+                "person": "Person",
+                "groups": "Groups"
+            },
+            "search": "Search a name or email",
+            "filterByRole": "Filter by role",
+            "everyone": "All",
+            "rolePlural": {
+                "SUPER_ADMIN": "Super admins",
+                "MANAGER": "Managers",
+                "USER": "Users",
+                "GUEST": "TV screens"
+            },
+            "noMatch": "No user matches these filters",
+            "noGroup": "No group",
+            "allSitesOf": "All sites of {{name}}",
+            "allGroupsOf": "All groups of {{name}}"
         },
         "form": {
-            "createTitle": "Create New User",
-            "editDescription": "Update the user's information below.",
-            "createDescription": "Fill in the details to create a new user. A secure password will be generated automatically.",
+            "createTitle": "New user",
+            "editDescription": "Identity, role, sites and groups of the account.",
+            "createDescription": "A temporary password is generated on creation.",
             "firstName": "First Name",
             "firstNamePlaceholder": "John",
             "lastName": "Last Name",
@@ -2407,20 +2419,28 @@
             "email": "Email Address",
             "emailPlaceholder": "john.doe@company.com",
             "role": "Role",
-            "selectRole": "Select a role",
             "roles": {
                 "superAdmin": "Super Admin",
                 "manager": "Manager",
                 "user": "Standard User"
             },
-            "site": "Site",
-            "selectSite": "Select a site",
+            "sites": "Sites",
+            "sitesHint": "The groups offered are those of the ticked sites. Leaving a site also removes the person from its groups.",
+            "groupsOptional": "Groups (optional)",
+            "noGroupsOnSite": "No group on this site yet.",
             "sendEmail": "Send the login and temporary password to the user by email",
             "sendEmailHint": "The temporary password is still shown after creation.",
             "emailInactive": "Email sending is not active, so no email will be sent. After creation, give the temporary password to the user directly.",
-            "update": "Update User",
+            "update": "Save",
             "create": "Create User",
-            "createFailed": "Failed to create the user"
+            "createFailed": "Failed to create the user",
+            "updateFailed": "Failed to update the user",
+            "pickSiteFirst": "Tick a site to see its groups.",
+            "roleHints": {
+                "user": "Carries out and validates the tasks of their sites.",
+                "manager": "Manages the tasks, users and groups of their sites.",
+                "superAdmin": "Access to every site and to the application settings."
+            }
         },
         "reset": {
             "confirm": "Are you sure you want to reset the password for <strong>{{name}}</strong>?",
@@ -2513,29 +2533,36 @@
             "nameMin2": "Group name must be at least 2 characters"
         },
         "page": {
-            "count": "{{n}} group(s)",
             "emptyTitle": "No groups yet",
             "emptyBody": "Create groups to organize users and simplify task assignments.",
             "columns": {
-                "name": "Name",
                 "site": "Site",
                 "members": "Members",
-                "description": "Description"
+                "group": "Group"
             },
-            "noDescription": "No description"
+            "search": "Search a group",
+            "noMatch": "No group matches these filters",
+            "addMembers": "Add members",
+            "membersOf": "Members of {{name}}: {{n}}"
         },
         "form": {
-            "createTitle": "Create New Group",
-            "editDescription": "Update the group's information below.",
-            "createDescription": "Create a new group to organize users and simplify task assignments.",
+            "createTitle": "New group",
+            "editDescription": "Name, site and description of the group.",
+            "createDescription": "A team to assign tasks to.",
             "name": "Group Name",
             "namePlaceholder": "Engineering Team",
             "site": "Site",
             "selectSite": "Select a site",
             "description": "Description",
             "descriptionPlaceholder": "Optional description of the group's purpose...",
-            "update": "Update Group",
-            "create": "Create Group"
+            "update": "Save",
+            "create": "Create Group",
+            "createFailed": "Failed to create the group",
+            "updateFailed": "Failed to update the group",
+            "membersFailed": "The group was created, but its members could not be added. Open its members to try again.",
+            "membersOptional": "Members (optional)",
+            "membersHint": "Only people attached to the group's site are offered.",
+            "nobodyOnSite": "Nobody is attached to this site yet."
         },
         "actions": {
             "openMenu": "Open menu",
@@ -2551,18 +2578,14 @@
             "removeLead": "Remove {{name}} from the leads",
             "makeLeadShort": "Make lead",
             "removeLeadShort": "Remove lead",
-            "title": "Group Members",
-            "description": "Manage members for <strong>{{name}}</strong>",
-            "addTitle": "Add New Member",
-            "searchPlaceholder": "Search by name, username or email...",
+            "addTitle": "Can be added",
+            "searchPlaceholder": "Search a name or email",
             "noneToAdd": "No users to add",
-            "noResults": "No results for “{{query}}”",
             "add": "Add",
-            "current": "Current Members",
+            "current": "In the group",
             "count": "{{n}} member(s)",
             "loading": "Loading members...",
             "empty": "No members in this group yet.",
-            "emptyHint": "Use the selector above to add users.",
             "toasts": {
                 "leadSet": "Lead appointed",
                 "leadRemoved": "Lead removed",
@@ -2571,7 +2594,12 @@
                 "addFailed": "Failed to add member",
                 "removed": "Member removed successfully",
                 "removeFailed": "Failed to remove member"
-            }
+            },
+            "remove": "Remove from group",
+            "removeFrom": "Remove {{name}} from the group",
+            "addPerson": "Add {{name}}",
+            "otherSite": "Other site",
+            "leadHint": "A lead can hand out the team's todos."
         }
     },
     "profilePage": {
@@ -3113,5 +3141,11 @@
             "yearly": "Yearly",
             "custom": "Custom"
         }
+    },
+    "directory": {
+        "selected": "{{n}} selected",
+        "search": "Search",
+        "noMatch": "No result.",
+        "clearFilters": "Clear filters"
     }
 }

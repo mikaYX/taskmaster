@@ -20,8 +20,8 @@ export class GroupsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The sites a manager is attached to, read from the database (the token can be up to 15 minutes old). */
-  private async managerSiteIds(userId: number): Promise<number[]> {
+  /** The sites an account is attached to, read from the database (the token can be up to 15 minutes old). */
+  private async assignedSiteIds(userId: number): Promise<number[]> {
     const rows = await this.prisma.client.userSiteAssignment.findMany({
       where: { userId },
       select: { siteId: true },
@@ -38,7 +38,7 @@ export class GroupsService {
     const user = this.prisma.getCurrentUser();
     if (!user || user.role !== 'MANAGER') return;
 
-    const mine = await this.managerSiteIds(user.id);
+    const mine = await this.assignedSiteIds(user.id);
     if (!mine.includes(siteId)) {
       throw new ForbiddenException(
         'This group does not belong to one of your sites.',
@@ -46,9 +46,24 @@ export class GroupsService {
     }
   }
 
-  async findAll(): Promise<GroupResponseDto[]> {
+  private async accessibleSitesFilter(): Promise<{
+    siteId?: { in: number[] };
+  }> {
+    const user = this.prisma.getCurrentUser();
+    if (!user || user.role === 'SUPER_ADMIN') return {};
+    return { siteId: { in: await this.assignedSiteIds(user.id) } };
+  }
+
+  /**
+   * Groups of the site picked in the header. With `allSites`, those of every
+   * site the caller has access to, whatever the header says.
+   */
+  async findAll(allSites = false): Promise<GroupResponseDto[]> {
+    const siteFilter = allSites
+      ? await this.accessibleSitesFilter()
+      : this.prisma.buildSiteFilter();
     const groups = await this.prisma.client.group.findMany({
-      where: { deletedAt: null, ...this.prisma.buildSiteFilter() },
+      where: { deletedAt: null, ...siteFilter },
       include: {
         site: { select: { id: true, name: true, code: true } },
         _count: { select: { members: true } },

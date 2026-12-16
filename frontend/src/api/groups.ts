@@ -15,10 +15,11 @@ export const groupsApi = {
     /**
      * Get all groups (paginated).
      */
-    getAll: (params?: PaginationParams) => {
+    getAll: (params?: PaginationParams & { allSites?: boolean }) => {
         const searchParams = new URLSearchParams();
         if (params?.page) searchParams.set('page', String(params.page));
         if (params?.limit) searchParams.set('limit', String(params.limit));
+        if (params?.allSites) searchParams.set('allSites', 'true');
         const query = searchParams.toString();
         return http.get<Group[]>(`/groups${query ? `?${query}` : ''}`);
     },

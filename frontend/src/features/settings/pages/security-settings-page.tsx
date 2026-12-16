@@ -21,12 +21,12 @@ export function SecuritySettingsPage() {
                     </TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="users" className="mt-6 space-y-4">
-                    <UsersList embedded />
+                <TabsContent value="users" className="mt-4">
+                    <UsersList />
                 </TabsContent>
 
-                <TabsContent value="groups" className="mt-6 space-y-4">
-                    <GroupsList embedded />
+                <TabsContent value="groups" className="mt-4">
+                    <GroupsList />
                 </TabsContent>
 
 

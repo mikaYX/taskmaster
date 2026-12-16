@@ -144,6 +144,190 @@ export class UsersService {
     return siteId;
   }
 
+  /**
+   * Replaces the sites and/or the groups of an account (an omitted list is left
+   * alone). Everything is checked before anything is written. A manager only
+   * changes the sites they manage and the groups of those sites; the rest stays.
+   * Leaving a site also leaves its groups, and an account keeps at least one site.
+   */
+  private async applyAccess(
+    target: { id: number; username: string },
+    requested: { siteIds?: number[]; groupIds?: number[] },
+    actor?: UserActor,
+  ): Promise<void> {
+    const mine =
+      actor && actor.role !== 'SUPER_ADMIN'
+        ? await this.getSiteIds(actor.id)
+        : null;
+    const inScope = (siteId: number) => !mine || mine.includes(siteId);
+
+    const current = await this.prisma.client.userSiteAssignment.findMany({
+      where: { userId: target.id },
+      select: { siteId: true, isDefault: true },
+    });
+    const currentIds = current.map((a) => a.siteId);
+
+    let finalIds = currentIds;
+    if (requested.siteIds) {
+      const wanted = [...new Set(requested.siteIds)];
+      if (!wanted.every(inScope)) {
+        throw new ForbiddenException(
+          'Managers can only attach users to their own sites.',
+        );
+      }
+      finalIds = [
+        ...new Set([...currentIds.filter((id) => !inScope(id)), ...wanted]),
+      ];
+      if (finalIds.length === 0) {
+        throw new BadRequestException('An account needs at least one site.');
+      }
+      await this.assertSitesExist(finalIds);
+    }
+    const addedSites = finalIds.filter((id) => !currentIds.includes(id));
+    const removedSites = currentIds.filter((id) => !finalIds.includes(id));
+
+    let addedGroups: number[] = [];
+    let removedGroups: number[] = [];
+    if (requested.groupIds) {
+      const wanted = [...new Set(requested.groupIds)];
+      const memberships = await this.prisma.client.userGroupMembership.findMany(
+        {
+          where: { userId: target.id, group: { deletedAt: null } },
+          select: { groupId: true, group: { select: { siteId: true } } },
+        },
+      );
+      const memberOf = memberships.map((m) => m.groupId);
+      addedGroups = wanted.filter((id) => !memberOf.includes(id));
+      if (addedGroups.length > 0) {
+        const joinable = await this.prisma.client.group.findMany({
+          where: {
+            id: { in: addedGroups },
+            deletedAt: null,
+            siteId: { in: finalIds.filter(inScope) },
+          },
+          select: { id: true },
+        });
+        if (joinable.length !== addedGroups.length) {
+          throw new BadRequestException(
+            'Some groups do not exist or do not belong to the chosen sites.',
+          );
+        }
+      }
+      removedGroups = memberships
+        .filter((m) => !wanted.includes(m.groupId) && inScope(m.group.siteId))
+        .map((m) => m.groupId);
+    }
+
+    if (
+      addedSites.length +
+        removedSites.length +
+        addedGroups.length +
+        removedGroups.length ===
+      0
+    ) {
+      return;
+    }
+
+    const keepsDefault = current.some(
+      (a) => a.isDefault && finalIds.includes(a.siteId),
+    );
+    const { client } = this.prisma;
+    await client.$transaction([
+      ...(removedSites.length > 0
+        ? [
+            client.userGroupMembership.deleteMany({
+              where: {
+                userId: target.id,
+                group: { siteId: { in: removedSites } },
+              },
+            }),
+            client.userSiteAssignment.deleteMany({
+              where: { userId: target.id, siteId: { in: removedSites } },
+            }),
+          ]
+        : []),
+      ...(addedSites.length > 0
+        ? [
+            client.userSiteAssignment.createMany({
+              data: addedSites.map((siteId) => ({
+                userId: target.id,
+                siteId,
+              })),
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+      ...(requested.siteIds && !keepsDefault
+        ? [
+            client.userSiteAssignment.updateMany({
+              where: { userId: target.id, siteId: finalIds[0] },
+              data: { isDefault: true },
+            }),
+          ]
+        : []),
+      ...(removedGroups.length > 0
+        ? [
+            client.userGroupMembership.deleteMany({
+              where: { userId: target.id, groupId: { in: removedGroups } },
+            }),
+          ]
+        : []),
+      ...(addedGroups.length > 0
+        ? [
+            client.userGroupMembership.createMany({
+              data: addedGroups.map((groupId) => ({
+                userId: target.id,
+                groupId,
+              })),
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+    ]);
+
+    if (actor) {
+      await this.auditService.log({
+        action: AuditAction.USER_UPDATED,
+        actorId: actor.id,
+        actorName: actor.username,
+        target: `User:${target.id}`,
+        category: AuditCategory.USER,
+        severity: AuditSeverity.WARN,
+        details: { addedSites, removedSites, addedGroups, removedGroups },
+      });
+    }
+    this.logger.log(`Changed the access of ${target.username} (${target.id})`);
+  }
+
+  private async assertSitesExist(siteIds: number[]): Promise<void> {
+    const known = await this.prisma.client.site.findMany({
+      where: { id: { in: siteIds } },
+      select: { id: true },
+    });
+    if (known.length !== siteIds.length) {
+      throw new BadRequestException('Some sites do not exist.');
+    }
+  }
+
+  /** Groups requested for a new account: they must exist and belong to one of its sites. */
+  private async resolveCreationGroups(
+    requested: number[] | undefined,
+    siteIds: number[],
+  ): Promise<number[]> {
+    const ids = [...new Set(requested ?? [])];
+    if (ids.length === 0) return [];
+    const groups = await this.prisma.client.group.findMany({
+      where: { id: { in: ids }, deletedAt: null, siteId: { in: siteIds } },
+      select: { id: true },
+    });
+    if (groups.length !== ids.length) {
+      throw new BadRequestException(
+        'Some groups do not exist or do not belong to the chosen sites.',
+      );
+    }
+    return ids;
+  }
+
   private readonly profileSelect = {
     id: true,
     username: true,
@@ -205,9 +389,18 @@ export class UsersService {
       where,
       include: {
         groupMemberships: {
+          where: { group: { deletedAt: null } },
           include: {
             group: { select: { name: true } },
           },
+        },
+        sites: {
+          select: {
+            siteId: true,
+            isDefault: true,
+            site: { select: { name: true, code: true } },
+          },
+          orderBy: { siteId: 'asc' },
         },
       },
       orderBy: { username: 'asc' },
@@ -293,7 +486,16 @@ export class UsersService {
       );
     }
 
-    const siteId = await this.resolveCreationSite(dto.siteId, actor);
+    const requestedSites = [
+      ...new Set(dto.siteIds?.length ? dto.siteIds : [dto.siteId]),
+    ];
+    const siteIds: number[] = [];
+    for (const requested of requestedSites) {
+      siteIds.push(await this.resolveCreationSite(requested, actor));
+    }
+    if (dto.siteIds?.length) await this.assertSitesExist(siteIds);
+    const siteId = siteIds[0];
+    const groupIds = await this.resolveCreationGroups(dto.groupIds, siteIds);
     const passwordHash = await this.authService.hashPassword(dto.password);
 
     const user = await this.prisma.client.user.create({
@@ -318,9 +520,22 @@ export class UsersService {
     await this.prisma.client.userSiteAssignment.create({
       data: { userId: user.id, siteId, isDefault: true },
     });
+    if (siteIds.length > 1) {
+      await this.prisma.client.userSiteAssignment.createMany({
+        data: siteIds.slice(1).map((id) => ({ userId: user.id, siteId: id })),
+        skipDuplicates: true,
+      });
+    }
+
+    if (groupIds.length > 0) {
+      await this.prisma.client.userGroupMembership.createMany({
+        data: groupIds.map((groupId) => ({ userId: user.id, groupId })),
+        skipDuplicates: true,
+      });
+    }
 
     this.logger.log(
-      `Created user: ${user.username} (ID: ${user.id}) on site ${siteId}`,
+      `Created user: ${user.username} (ID: ${user.id}) on site ${siteIds.join(', ')}`,
     );
     return toUserResponse(user);
   }
@@ -364,6 +579,10 @@ export class UsersService {
 
     await this.assertCanManage(actor, existing);
     this.assertNotDeleted(existing);
+
+    if (dto.siteIds || dto.groupIds) {
+      await this.applyAccess(existing, dto, actor);
+    }
 
     const user = await this.prisma.client.user.update({
       where: { id },

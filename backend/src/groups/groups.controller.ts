@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseGuards,
   HttpCode,
@@ -45,12 +46,13 @@ export class GroupsController {
   constructor(private readonly groupsService: GroupsService) {}
 
   /**
-   * Get all groups with member counts.
+   * Get all groups with member counts. `allSites=true` ignores the site picked
+   * in the header and covers every site the caller has access to.
    */
   @Get()
   @Roles('SUPER_ADMIN', 'MANAGER', 'USER', 'GUEST')
-  async findAll() {
-    return this.groupsService.findAll();
+  async findAll(@Query('allSites') allSites?: string) {
+    return this.groupsService.findAll(allSites === 'true');
   }
 
   /**

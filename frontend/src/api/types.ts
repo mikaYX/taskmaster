@@ -46,6 +46,8 @@ export interface User {
   /** TV (GUEST) accounts only: the screen the link opens. */
   guestView?: GuestViewName | null;
   groupIds: number[];
+  /** Names of those groups (users list only). */
+  groups?: string[];
   siteId?: number;
   sites?: Array<{
     siteId: number;
@@ -64,6 +66,10 @@ export interface CreateUserDto {
   password: string;
   role: UserRole;
   siteId?: number;
+  /** Every site of the account, the first one being its default. */
+  siteIds?: number[];
+  /** Groups to join right away; they must belong to one of its sites. */
+  groupIds?: number[];
   sendEmail?: boolean;
 }
 
@@ -75,6 +81,10 @@ export interface UpdateUserDto {
   fullname?: string;
   email?: string;
   role?: UserRole;
+  /** Every site the account is attached to (replaces the list). */
+  siteIds?: number[];
+  /** Every group of the account (replaces the list). */
+  groupIds?: number[];
 }
 
 // ============================================

@@ -4,6 +4,7 @@ import { GroupsService } from './groups.service';
 describe('GroupsService - manager scope', () => {
   const group = {
     findFirst: jest.fn(),
+    findMany: jest.fn(),
     findUnique: jest.fn(),
     update: jest.fn(),
   };
@@ -159,5 +160,30 @@ describe('GroupsService - manager scope', () => {
       NotFoundException,
     );
     expect(userSiteAssignment.findMany).not.toHaveBeenCalled();
+  });
+
+  describe('findAll with allSites', () => {
+    beforeEach(() => {
+      prisma.buildSiteFilter.mockReturnValue({ siteId: 1 });
+      group.findMany.mockResolvedValue([]);
+    });
+    const where = () => group.findMany.mock.calls[0][0].where;
+
+    it('follows the site picked in the header by default', async () => {
+      await service.findAll();
+      expect(where()).toEqual({ deletedAt: null, siteId: 1 });
+    });
+
+    it('covers every site of a manager, and nothing else', async () => {
+      asManager([1, 2]);
+      await service.findAll(true);
+      expect(where()).toEqual({ deletedAt: null, siteId: { in: [1, 2] } });
+    });
+
+    it('covers every site for an administrator', async () => {
+      current.user = { id: 1, role: 'SUPER_ADMIN', sites: [] };
+      await service.findAll(true);
+      expect(where()).toEqual({ deletedAt: null });
+    });
   });
 });

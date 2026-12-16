@@ -37,6 +37,7 @@ export function useCreateUser() {
         mutationFn: (dto: CreateUserDto) => usersApi.create(dto),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['groups'] });
         },
     });
 }
@@ -60,6 +61,7 @@ export function useUpdateUser() {
             usersApi.update(id, dto),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['groups'] });
             // The profile page shows the same account: refresh it too (email, name, role).
             queryClient.invalidateQueries({ queryKey: ['own-profile'] });
         },
@@ -86,6 +88,7 @@ export function useDeleteUser() {
         mutationFn: (id: number) => usersApi.delete(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['groups'] });
         },
     });
 }
@@ -97,6 +100,7 @@ export function useRestoreUser() {
         mutationFn: (id: number) => usersApi.restore(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: ['groups'] });
         },
     });
 }

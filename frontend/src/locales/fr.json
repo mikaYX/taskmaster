@@ -483,12 +483,8 @@
             "tasksDeleteWarning_one": "Ce canal est utilisé par {{count}} tâche : il sera retiré de ses notifications.",
             "tasksDeleteWarning_other": "Ce canal est utilisé par {{count}} tâches : il sera retiré de leurs notifications."
         },
-        "usersManager": "Gestion des Utilisateurs",
         "usersTab": "Utilisateurs",
-        "usersManagerDescription": "Créer et gérer les comptes utilisateurs et attribuer les rôles.",
-        "groupsManager": "Gestion des Groupes",
         "groupsTab": "Groupes",
-        "groupsManagerDescription": "Créer des groupes pour organiser les utilisateurs et les permissions.",
         "sites": "Sites",
         "updates": "Mises à jour",
         "updatesDescription": "Consulter la version installée et relancer une vérification distante si nécessaire.",
@@ -1269,7 +1265,7 @@
     "users": {
         "title": "Utilisateurs",
         "description": "Gérer les comptes utilisateurs, les rôles et les permissions.",
-        "addUser": "Ajouter Utilisateur",
+        "addUser": "Ajouter un utilisateur",
         "editUser": "Modifier Utilisateur",
         "roles": {
             "admin": "Admin",
@@ -1297,7 +1293,7 @@
     "groups": {
         "title": "Groupes",
         "description": "Organiser les utilisateurs en groupes pour simplifier l'affectation des tâches.",
-        "addGroup": "Ajouter Groupe",
+        "addGroup": "Ajouter un groupe",
         "editGroup": "Modifier Groupe",
         "members": "Membres",
         "manageMembers": "Gérer les membres",
@@ -2376,6 +2372,7 @@
     },
     "userMgmt": {
         "validation": {
+            "siteRequired": "Sélectionnez au moins un site",
             "firstNameRequired": "Le prénom est requis",
             "lastNameRequired": "Le nom est requis",
             "invalidEmail": "Adresse email invalide",
@@ -2384,22 +2381,37 @@
             "passwordsMismatch": "Les mots de passe ne correspondent pas"
         },
         "page": {
-            "count": "{{n}} utilisateur(s)",
             "showDeleted": "Afficher les comptes supprimés",
             "emptyTitle": "Aucun utilisateur pour le moment",
             "emptyBody": "Commencez par créer votre premier compte utilisateur.",
             "guestLinks": "Liens invités TV",
+            "allSites": "Tous les sites",
+            "filterBySite": "Filtrer par site",
+            "noSite": "Aucun site",
             "columns": {
-                "fullName": "Nom complet",
-                "email": "Email",
                 "role": "Rôle",
-                "status": "Statut"
-            }
+                "sites": "Sites",
+                "person": "Personne",
+                "groups": "Groupes"
+            },
+            "search": "Rechercher un nom ou un email",
+            "filterByRole": "Filtrer par rôle",
+            "everyone": "Tous",
+            "rolePlural": {
+                "SUPER_ADMIN": "Super admins",
+                "MANAGER": "Managers",
+                "USER": "Utilisateurs",
+                "GUEST": "Écrans TV"
+            },
+            "noMatch": "Aucun utilisateur ne correspond à ces filtres",
+            "noGroup": "Aucun groupe",
+            "allSitesOf": "Tous les sites de {{name}}",
+            "allGroupsOf": "Tous les groupes de {{name}}"
         },
         "form": {
-            "createTitle": "Créer un nouvel utilisateur",
-            "editDescription": "Mettez à jour les informations de l'utilisateur ci-dessous.",
-            "createDescription": "Renseignez les informations pour créer un nouvel utilisateur. Un mot de passe sécurisé sera généré automatiquement.",
+            "createTitle": "Nouvel utilisateur",
+            "editDescription": "Identité, rôle, sites et groupes du compte.",
+            "createDescription": "Un mot de passe temporaire est généré à la création.",
             "firstName": "Prénom",
             "firstNamePlaceholder": "Jean",
             "lastName": "Nom",
@@ -2407,20 +2419,28 @@
             "email": "Adresse email",
             "emailPlaceholder": "jean.dupont@entreprise.com",
             "role": "Rôle",
-            "selectRole": "Sélectionner un rôle",
             "roles": {
                 "superAdmin": "Super administrateur",
                 "manager": "Manager",
                 "user": "Utilisateur standard"
             },
-            "site": "Site",
-            "selectSite": "Sélectionner un site",
+            "sites": "Sites",
+            "sitesHint": "Les groupes proposés sont ceux des sites cochés. Quitter un site retire aussi la personne de ses groupes.",
+            "groupsOptional": "Groupes (facultatif)",
+            "noGroupsOnSite": "Aucun groupe sur ce site pour le moment.",
             "sendEmail": "Envoyer l'identifiant et le mot de passe temporaire à l'utilisateur par email",
             "sendEmailHint": "Le mot de passe temporaire reste affiché après la création.",
             "emailInactive": "L'envoi d'emails n'est pas activé, aucun email ne sera envoyé. Après la création, transmettez directement le mot de passe temporaire à l'utilisateur.",
-            "update": "Mettre à jour l'utilisateur",
+            "update": "Enregistrer",
             "create": "Créer l'utilisateur",
-            "createFailed": "Échec de la création de l'utilisateur"
+            "createFailed": "Échec de la création de l'utilisateur",
+            "updateFailed": "Échec de la mise à jour de l'utilisateur",
+            "pickSiteFirst": "Cochez un site pour voir ses groupes.",
+            "roleHints": {
+                "user": "Réalise et valide les tâches de ses sites.",
+                "manager": "Gère les tâches, les utilisateurs et les groupes de ses sites.",
+                "superAdmin": "Accès à tous les sites et aux paramètres de l'application."
+            }
         },
         "reset": {
             "confirm": "Voulez-vous vraiment réinitialiser le mot de passe de <strong>{{name}}</strong> ?",
@@ -2513,29 +2533,36 @@
             "nameMin2": "Le nom du groupe doit contenir au moins 2 caractères"
         },
         "page": {
-            "count": "{{n}} groupe(s)",
             "emptyTitle": "Aucun groupe pour le moment",
             "emptyBody": "Créez des groupes pour organiser les utilisateurs et simplifier l'affectation des tâches.",
             "columns": {
-                "name": "Nom",
                 "site": "Site",
                 "members": "Membres",
-                "description": "Description"
+                "group": "Groupe"
             },
-            "noDescription": "Aucune description"
+            "search": "Rechercher un groupe",
+            "noMatch": "Aucun groupe ne correspond à ces filtres",
+            "addMembers": "Ajouter des membres",
+            "membersOf": "Membres de {{name}} : {{n}}"
         },
         "form": {
-            "createTitle": "Créer un nouveau groupe",
-            "editDescription": "Mettez à jour les informations du groupe ci-dessous.",
-            "createDescription": "Créez un groupe pour organiser les utilisateurs et simplifier l'affectation des tâches.",
+            "createTitle": "Nouveau groupe",
+            "editDescription": "Nom, site et description du groupe.",
+            "createDescription": "Une équipe à qui affecter des tâches.",
             "name": "Nom du groupe",
             "namePlaceholder": "Équipe technique",
             "site": "Site",
             "selectSite": "Sélectionner un site",
             "description": "Description",
             "descriptionPlaceholder": "Description facultative de l'objectif du groupe...",
-            "update": "Mettre à jour le groupe",
-            "create": "Créer le groupe"
+            "update": "Enregistrer",
+            "create": "Créer le groupe",
+            "createFailed": "Échec de la création du groupe",
+            "updateFailed": "Échec de la mise à jour du groupe",
+            "membersFailed": "Le groupe est créé, mais ses membres n'ont pas pu être ajoutés. Ouvrez ses membres pour réessayer.",
+            "membersOptional": "Membres (facultatif)",
+            "membersHint": "Seules les personnes rattachées au site du groupe sont proposées.",
+            "nobodyOnSite": "Personne n'est rattaché à ce site pour le moment."
         },
         "actions": {
             "openMenu": "Ouvrir le menu",
@@ -2551,18 +2578,14 @@
             "removeLead": "Retirer {{name}} des responsables",
             "makeLeadShort": "Nommer responsable",
             "removeLeadShort": "Retirer responsable",
-            "title": "Membres du groupe",
-            "description": "Gérez les membres de <strong>{{name}}</strong>",
-            "addTitle": "Ajouter un membre",
-            "searchPlaceholder": "Rechercher par nom, identifiant ou email...",
+            "addTitle": "À ajouter",
+            "searchPlaceholder": "Rechercher un nom ou un email",
             "noneToAdd": "Aucun utilisateur à ajouter",
-            "noResults": "Aucun résultat pour « {{query}} »",
             "add": "Ajouter",
-            "current": "Membres actuels",
+            "current": "Dans le groupe",
             "count": "{{n}} membre(s)",
             "loading": "Chargement des membres...",
             "empty": "Aucun membre dans ce groupe pour le moment.",
-            "emptyHint": "Utilisez le sélecteur ci-dessus pour ajouter des utilisateurs.",
             "toasts": {
                 "leadSet": "Responsable nommé",
                 "leadRemoved": "Responsable retiré",
@@ -2571,7 +2594,12 @@
                 "addFailed": "Échec de l'ajout du membre",
                 "removed": "Membre retiré avec succès",
                 "removeFailed": "Échec du retrait du membre"
-            }
+            },
+            "remove": "Retirer du groupe",
+            "removeFrom": "Retirer {{name}} du groupe",
+            "addPerson": "Ajouter {{name}}",
+            "otherSite": "Autre site",
+            "leadHint": "Un responsable peut distribuer les todos de l'équipe."
         }
     },
     "profilePage": {
@@ -3113,5 +3141,11 @@
             "yearly": "Annuelle",
             "custom": "Personnalisée"
         }
+    },
+    "directory": {
+        "selected": "{{n}} sélectionné(s)",
+        "search": "Rechercher",
+        "noMatch": "Aucun résultat.",
+        "clearFilters": "Effacer les filtres"
     }
 }

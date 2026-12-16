@@ -17,6 +17,13 @@ export class UserResponseDto {
   /** Set only for soft-deleted accounts, listed on request by administrators and managers. */
   deletedAt?: Date | null;
   groups?: string[];
+  groupIds?: number[];
+  /** Sites the account is attached to (only on the users list). */
+  sites?: {
+    siteId: number;
+    isDefault: boolean;
+    site: { name: string; code: string };
+  }[];
 }
 
 /**
@@ -34,7 +41,12 @@ export function toUserResponse(user: {
   createdAt: Date;
   updatedAt: Date;
   deletedAt?: Date | null;
-  groupMemberships?: { group: { name: string } }[];
+  groupMemberships?: { groupId?: number; group: { name: string } }[];
+  sites?: {
+    siteId: number;
+    isDefault: boolean;
+    site: { name: string; code: string };
+  }[];
 }): UserResponseDto {
   return {
     id: user.id,
@@ -48,5 +60,15 @@ export function toUserResponse(user: {
     updatedAt: user.updatedAt,
     deletedAt: user.deletedAt ?? null,
     groups: user.groupMemberships?.map((m) => m.group.name),
+    groupIds: user.groupMemberships?.flatMap((m) => m.groupId ?? []),
+    ...(user.sites
+      ? {
+          sites: user.sites.map((a) => ({
+            siteId: a.siteId,
+            isDefault: a.isDefault,
+            site: { name: a.site.name, code: a.site.code },
+          })),
+        }
+      : {}),
   };
 }

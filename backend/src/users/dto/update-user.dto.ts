@@ -1,6 +1,10 @@
 import { UserRole } from '@prisma/client';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEmail,
+  IsInt,
   IsEnum,
   IsOptional,
   IsString,
@@ -30,4 +34,25 @@ export class UpdateUserDto {
   @IsString()
   @MaxLength(512)
   avatarUrl?: string;
+
+  /**
+   * Sites the account is attached to (replaces the current list). A manager
+   * only changes the sites they manage; the other sites are kept.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  siteIds?: number[];
+
+  /**
+   * Groups of the account (replaces the current list). New ones must belong to
+   * one of its sites; a manager only changes the groups of their own sites.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  groupIds?: number[];
 }

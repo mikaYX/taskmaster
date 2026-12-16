@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { groupsApi } from '@/api/groups';
 import type { CreateGroupDto, UpdateGroupDto, GroupMembersDto } from '@/api/types';
+import { userKeys } from './use-users';
 
 export const groupKeys = {
     all: ['groups'] as const,
@@ -11,10 +12,14 @@ export const groupKeys = {
     members: (id: number) => [...groupKeys.detail(id), 'members'] as const,
 };
 
-export function useGroups(enabled = true) {
+/**
+ * Groups of the site picked in the header; with `allSites`, those of every
+ * site the caller has access to (user and group administration).
+ */
+export function useGroups(enabled = true, allSites = false) {
     return useQuery({
-        queryKey: groupKeys.lists(),
-        queryFn: () => groupsApi.getAll(),
+        queryKey: allSites ? [...groupKeys.lists(), 'all-sites'] : groupKeys.lists(),
+        queryFn: () => groupsApi.getAll(allSites ? { allSites } : undefined),
         enabled,
     });
 }
@@ -46,6 +51,8 @@ export function useUpdateGroup() {
             groupsApi.update(id, dto),
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: groupKeys.lists() });
+            // The users list names the groups of each account.
+            queryClient.invalidateQueries({ queryKey: userKeys.lists() });
             queryClient.invalidateQueries({ queryKey: groupKeys.detail(data.id) });
         },
     });
@@ -58,6 +65,8 @@ export function useDeleteGroup() {
         mutationFn: (id: number) => groupsApi.delete(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: groupKeys.lists() });
+            // The users list names the groups of each account.
+            queryClient.invalidateQueries({ queryKey: userKeys.lists() });
         },
     });
 }
@@ -78,6 +87,8 @@ export function useAddGroupMembers() {
             groupsApi.addMembers(id, dto),
         onSuccess: (_, { id }) => {
             queryClient.invalidateQueries({ queryKey: groupKeys.members(id) });
+            queryClient.invalidateQueries({ queryKey: groupKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: userKeys.lists() });
         },
     });
 }
@@ -90,6 +101,8 @@ export function useRemoveGroupMembers() {
             groupsApi.removeMembers(id, dto),
         onSuccess: (_, { id }) => {
             queryClient.invalidateQueries({ queryKey: groupKeys.members(id) });
+            queryClient.invalidateQueries({ queryKey: groupKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: userKeys.lists() });
         },
     });
 }

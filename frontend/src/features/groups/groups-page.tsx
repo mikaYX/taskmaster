@@ -1,206 +1,206 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Users } from 'lucide-react';
+import { Plus, SearchX, UserPlus, UsersRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
+import { Card } from '@/components/ui/card';
+import { AvatarGroup } from '@/components/ui/avatar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGroups } from '@/hooks/use-groups';
+import { useSites } from '@/hooks/use-sites';
+import { useUsers } from '@/hooks/use-users';
+import { PersonAvatar } from '@/features/todos/person-avatar';
+import { ListToolbar } from '@/features/directory/list-toolbar';
+import { matchesSearch } from '@/features/directory/text';
+import type { Group, User } from '@/api/types';
 import { GroupActions } from './components/group-actions';
 import { GroupFormDialog } from './components/group-form-dialog';
 import { GroupMembersSheet } from './components/group-members-sheet';
-import type { Group } from '@/api/types';
 
-interface GroupsListProps {
-    embedded?: boolean;
-}
+const FACES = 4;
 
-export function GroupsList({ embedded = false }: GroupsListProps) {
+/** Groups of every site the caller manages, with the people in them. */
+export function GroupsList() {
     const { t } = useTranslation();
-    const { data: groups, isLoading } = useGroups();
+    const { data: groups = [], isLoading } = useGroups(true, true);
+    const { data: sites = [] } = useSites();
+    const { data: users } = useUsers();
+    const showSites = sites.length > 1;
 
+    const [search, setSearch] = useState('');
+    const [site, setSite] = useState('all');
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [groupToEdit, setGroupToEdit] = useState<Group | undefined>(undefined);
     const [groupToManage, setGroupToManage] = useState<Group | undefined>(undefined);
 
-    const handleEdit = (group: Group) => {
+    const membersByGroup = useMemo(() => {
+        const map = new Map<number, User[]>();
+        for (const user of users ?? []) {
+            for (const id of user.groupIds ?? []) map.set(id, [...(map.get(id) ?? []), user]);
+        }
+        return map;
+    }, [users]);
+
+    const shown = groups.filter(
+        (group) => (site === 'all' || String(group.siteId) === site) && matchesSearch(search, group.name, group.description),
+    );
+
+    const openForm = (group?: Group) => {
         setGroupToEdit(group);
         setIsFormOpen(true);
     };
 
-    const handleManageMembers = (group: Group) => {
-        setGroupToManage(group);
-    };
-
-    const handleFormClose = (open: boolean) => {
-        setIsFormOpen(open);
-        if (!open) setGroupToEdit(undefined);
-    };
-
-    const handleCreate = () => {
-        setGroupToEdit(undefined);
-        setIsFormOpen(true);
-    };
-
     return (
-        <div className="space-y-6">
-            {!embedded && (
-                <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight">{t('groups.title')}</h1>
-                            <p className="text-muted-foreground">
-                                {t('groups.description')}
-                            </p>
-                        </div>
-                        <Button size="lg" onClick={handleCreate}>
-                            <Plus className="mr-2 h-4 w-4" />
-                            {t('groups.addGroup')}
-                        </Button>
-                    </div>
-                </div>
-            )}
+        <div className="space-y-4">
+            <ListToolbar
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel={t('groupMgmt.page.search')}
+                sites={sites}
+                site={site}
+                onSiteChange={setSite}
+            >
+                <Button onClick={() => openForm()}>
+                    <Plus className="h-4 w-4" />
+                    {t('groups.addGroup')}
+                </Button>
+            </ListToolbar>
+
             <Card className="gap-0 overflow-hidden py-0 shadow-sm">
-                {embedded && (
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b px-6 py-4">
-                        <div className="flex items-start gap-3">
-                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                <Users className="h-4 w-4" />
-                            </span>
-                            <div>
-                                <h3 className="font-semibold leading-tight">{t('settings.groupsManager')}</h3>
-                                <p className="mt-1 text-sm text-muted-foreground">{t('settings.groupsManagerDescription')}</p>
+                {isLoading ? (
+                    <div className="space-y-4 p-4">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                            <div key={i} className="flex items-center gap-3">
+                                <Skeleton className="h-9 w-9 rounded-lg" />
+                                <Skeleton className="h-4 w-40" />
+                                <Skeleton className="ml-auto h-7 w-24" />
                             </div>
-                        </div>
-                        <Button className="gap-2" onClick={handleCreate}>
-                            <Plus className="h-4 w-4" />
-                            {t('groups.addGroup')}
-                        </Button>
+                        ))}
                     </div>
-                )}
-                <CardHeader className="border-b bg-muted/30 py-3">
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">
-                            {isLoading ? t('common.loading') : t('groupMgmt.page.count', { n: groups?.length || 0 })}
-                        </span>
+                ) : shown.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+                        {groups.length === 0 ? (
+                            <>
+                                <UsersRound className="mb-3 h-10 w-10 text-muted-foreground/40" />
+                                <h3 className="font-semibold">{t('groupMgmt.page.emptyTitle')}</h3>
+                                <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t('groupMgmt.page.emptyBody')}</p>
+                            </>
+                        ) : (
+                            <>
+                                <SearchX className="mb-3 h-10 w-10 text-muted-foreground/40" />
+                                <h3 className="font-semibold">{t('groupMgmt.page.noMatch')}</h3>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="mt-4"
+                                    onClick={() => {
+                                        setSearch('');
+                                        setSite('all');
+                                    }}
+                                >
+                                    {t('directory.clearFilters')}
+                                </Button>
+                            </>
+                        )}
                     </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                    {isLoading ? (
-                        <div className="p-6 space-y-4">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                                <div key={i} className="flex items-center gap-4">
-                                    <Skeleton className="h-10 w-10 rounded-lg" />
-                                    <div className="space-y-2 flex-1">
-                                        <Skeleton className="h-4 w-32" />
-                                        <Skeleton className="h-3 w-64" />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : groups?.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-16 text-center">
-                            <Users className="h-12 w-12 text-muted-foreground/30 mb-4" />
-                            <h3 className="font-semibold text-lg">{t('groupMgmt.page.emptyTitle')}</h3>
-                            <p className="text-muted-foreground text-sm max-w-sm mt-1">
-                                {t('groupMgmt.page.emptyBody')}
-                            </p>
-                            <Button className="mt-6" onClick={handleCreate}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                {t('groups.addGroup')}
-                            </Button>
-                        </div>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                    <TableHead className="text-xs uppercase tracking-wide text-muted-foreground font-medium py-3 px-6">
-                                        {t('groupMgmt.page.columns.name')}
-                                    </TableHead>
-                                    <TableHead className="text-xs uppercase tracking-wide text-muted-foreground font-medium py-3 px-6">
-                                        {t('groupMgmt.page.columns.site')}
-                                    </TableHead>
-                                    <TableHead className="text-xs uppercase tracking-wide text-muted-foreground font-medium py-3 px-6">
-                                        {t('groupMgmt.page.columns.members')}
-                                    </TableHead>
-                                    <TableHead className="text-xs uppercase tracking-wide text-muted-foreground font-medium py-3 px-6">
-                                        {t('groupMgmt.page.columns.description')}
-                                    </TableHead>
-                                    <TableHead className="w-[60px]"></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {groups?.map((group) => (
-                                    <TableRow
-                                        key={group.id}
-                                        className="hover:bg-muted/30 transition-colors"
-                                    >
-                                        <TableCell className="py-4 px-6">
-                                            <div className="flex items-center gap-3">
-                                                <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                                                    <Users className="h-4 w-4" />
-                                                </div>
-                                                <span className="font-medium">
+                ) : (
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                                <TableHead className="pl-5">{t('groupMgmt.page.columns.group')}</TableHead>
+                                {showSites && <TableHead className="hidden md:table-cell">{t('groupMgmt.page.columns.site')}</TableHead>}
+                                <TableHead>{t('groupMgmt.page.columns.members')}</TableHead>
+                                <TableHead className="w-14"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {shown.map((group) => (
+                                <TableRow key={group.id}>
+                                    <TableCell className="py-2.5 pl-5">
+                                        <div className="flex items-center gap-3">
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                                <UsersRound className="h-4 w-4" />
+                                            </span>
+                                            <div className="min-w-0 max-w-80">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openForm(group)}
+                                                    className="block max-w-full truncate rounded-sm text-left font-medium outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                                                >
                                                     {group.name}
-                                                </span>
+                                                </button>
+                                                {group.description && (
+                                                    <p className="truncate text-xs text-muted-foreground" title={group.description}>{group.description}</p>
+                                                )}
                                             </div>
+                                        </div>
+                                    </TableCell>
+                                    {showSites && (
+                                        <TableCell className="hidden md:table-cell">
+                                            {group.site && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{group.site.name}</span>}
                                         </TableCell>
-                                        <TableCell className="py-4 px-6">
-                                            {group.site ? (
-                                                <Badge variant="outline" className="font-normal">
-                                                    {group.site.name}
-                                                </Badge>
-                                            ) : (
-                                                <span className="text-muted-foreground">-</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="py-4 px-6">
-                                            <button
-                                                onClick={() => handleManageMembers(group)}
-                                                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-primary/10 hover:text-primary"
-                                                aria-label={t('groupMgmt.page.columns.members')}
-                                            >
-                                                <Users className="h-3.5 w-3.5" />
-                                                {group.memberCount ?? 0}
-                                            </button>
-                                        </TableCell>
-                                        <TableCell className="py-4 px-6 text-muted-foreground max-w-xs truncate">
-                                            {group.description || <span className="italic">{t('groupMgmt.page.noDescription')}</span>}
-                                        </TableCell>
-                                        <TableCell className="py-4 px-6">
-                                            <GroupActions
-                                                group={group}
-                                                onEdit={handleEdit}
-                                                onManageMembers={handleManageMembers}
-                                            />
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
+                                    )}
+                                    <TableCell>
+                                        <MembersButton
+                                            group={group}
+                                            members={membersByGroup.get(group.id) ?? []}
+                                            onClick={() => setGroupToManage(group)}
+                                        />
+                                    </TableCell>
+                                    <TableCell className="pr-3 text-right">
+                                        <GroupActions group={group} onEdit={openForm} onManageMembers={setGroupToManage} />
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
             </Card>
 
             <GroupFormDialog
                 open={isFormOpen}
-                onOpenChange={handleFormClose}
+                onOpenChange={setIsFormOpen}
                 groupToEdit={groupToEdit}
+                onManageMembers={(group) => {
+                    setIsFormOpen(false);
+                    setGroupToManage(group);
+                }}
             />
-
             <GroupMembersSheet
                 group={groupToManage}
                 open={!!groupToManage}
                 onOpenChange={(open) => !open && setGroupToManage(undefined)}
             />
         </div>
+    );
+}
+
+/** The first faces of the group and its size; opens the members panel. */
+function MembersButton({ group, members, onClick }: { group: Group; members: User[]; onClick: () => void }) {
+    const { t } = useTranslation();
+    const count = group.memberCount ?? 0;
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label={t('groupMgmt.page.membersOf', { name: group.name, n: count })}
+            className="-ml-2 flex items-center gap-2 whitespace-nowrap rounded-full py-1 pl-2 pr-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            {count === 0 ? (
+                <>
+                    <UserPlus className="h-4 w-4" />
+                    {t('groupMgmt.page.addMembers')}
+                </>
+            ) : (
+                <>
+                    <AvatarGroup className="-space-x-1">
+                        {members.slice(0, FACES).map((member) => (
+                            <PersonAvatar key={member.id} person={member} className="size-7 bg-card [&_[data-slot=avatar-fallback]]:text-[10px]" />
+                        ))}
+                    </AvatarGroup>
+                    <span className="tabular-nums">{count}</span>
+                </>
+            )}
+        </button>
     );
 }
