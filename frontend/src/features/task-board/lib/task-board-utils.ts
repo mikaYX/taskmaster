@@ -1,8 +1,38 @@
 import type { BoardItem, TaskStatusValue, UserRole } from '@/api/types';
-import { isAfter, startOfDay, endOfDay, differenceInDays, subDays, isSameDay } from 'date-fns';
+import { isAfter, isBefore, startOfDay, endOfDay, differenceInDays, subDays, subHours, isSameDay, parseISO } from 'date-fns';
 
 export interface TaskInstance extends BoardItem {
     key: string;
+}
+
+export type BoardBucket = 'pastDue' | 'today' | 'upcoming' | 'completed' | 'missed';
+
+/** Whether a period is still open but closes within the hour. */
+export function isClosingSoon(periodEnd: Date, now: Date): boolean {
+    return !isBefore(periodEnd, now) && isBefore(subHours(periodEnd, 1), now);
+}
+
+/** Where an occurrence goes on the board. */
+export function bucketOf(item: Pick<BoardItem, 'status' | 'periodStart' | 'periodEnd'>, now: Date): BoardBucket {
+    // Somebody reported on it, as done or as failed.
+    if (item.status === 'SUCCESS' || item.status === 'FAILED') return 'completed';
+    // Nobody did before the end of the period.
+    if (item.status === 'MISSING') return 'missed';
+
+    const today = startOfDay(now);
+    const periodStart = parseISO(item.periodStart);
+    const periodEnd = parseISO(item.periodEnd);
+    // Period over, waiting for the audit to mark it missed: shown greyed out.
+    if (isBefore(periodEnd, now)) return 'today';
+    if (isClosingSoon(periodEnd, now)) return 'pastDue';
+    // Here the period ends later than now: it is either open or still to come.
+    return isAfter(periodStart, today) && !isSameDay(periodStart, today) ? 'upcoming' : 'today';
+}
+
+/** Share of the occurrences somebody reported on; the missed ones count as not done. */
+export function boardProgress(counts: { active: number; completed: number; missed: number }) {
+    const total = counts.active + counts.completed + counts.missed;
+    return { total, percentage: total > 0 ? Math.round((counts.completed / total) * 100) : 100 };
 }
 
 export function canUserActOnTask(

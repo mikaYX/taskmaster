@@ -8,7 +8,9 @@ import { useAuthStore } from '@/stores/auth-store';
 import { tasksApi } from "@/api/tasks";
 import { useMutation } from "@tanstack/react-query";
 import { ExecutionDialog } from './execution-dialog';
-import { format, parseISO, isPast, isBefore, subHours, isSameDay } from 'date-fns';
+import { UrgentBadge } from './urgent-badge';
+import { isClosingSoon } from '../lib/task-board-utils';
+import { format, parseISO, isPast, isSameDay } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import type { Locale } from 'date-fns';
 
@@ -124,7 +126,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
     const periodEndDate = parseISO(item.periodEnd);
     const now = new Date();
     const isExpired = isRunning && isPast(periodEndDate);
-    const isUrgent = isRunning && !isExpired && isBefore(subHours(periodEndDate, 1), now);
+    const isUrgent = isRunning && isClosingSoon(periodEndDate, now);
 
     return (
         <>
@@ -175,6 +177,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                         <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground sm:hidden">
                             {formatDateTimeRange(item.periodStart, item.periodEnd, locale)}
                         </p>
+                        {isUrgent && <UrgentBadge end={periodEndDate} now={now} short className="mt-1 sm:hidden" />}
                         {!compact && item.description && (
                             <p className="text-[11px] text-muted-foreground/70 line-clamp-1 mt-0.5">{item.description}</p>
                         )}
@@ -203,12 +206,13 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                             {formatDateTimeRange(item.periodStart, item.periodEnd, locale)}
                         </span>
                         {isUrgent && (
-                            <span className="text-[10px] text-amber-400 font-semibold mt-0.5">{t('taskBoard.urgent')}</span>
+                            <UrgentBadge end={periodEndDate} now={now} className="mt-1" />
                         )}
                         {isExpired && (
                             <span className="text-[10px] text-muted-foreground/60 font-semibold mt-0.5">{t('taskBoard.awaitingAudit')}</span>
                         )}
-                        {item.validation?.byUsername && (
+                        {/* 'unknown': closed by the audit, nobody to name. */}
+                        {item.validation?.byUsername && item.validation.byUsername !== 'unknown' && (
                             <span className="text-[10px] text-muted-foreground/50 mt-0.5 truncate max-w-full">
                                 {item.validation.byUsername}
                             </span>

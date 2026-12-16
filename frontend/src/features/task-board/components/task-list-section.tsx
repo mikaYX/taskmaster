@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ChevronDown, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, CheckCircle2, CircleSlash } from 'lucide-react';
 import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { TaskRow } from './task-row';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -13,9 +13,10 @@ interface TaskListSectionProps {
     onAdminAction?: (item: BoardItem) => void;
     readonly?: boolean;
     compact?: boolean;
+    tone?: 'completed' | 'missed';
 }
 
-export function TaskListSection({ title, items, emptyMessage, onStatusChange, onAdminAction, readonly, compact }: TaskListSectionProps) {
+export function TaskListSection({ title, items, emptyMessage, onStatusChange, onAdminAction, readonly, compact, tone = 'completed' }: TaskListSectionProps) {
     const slug = title.toLowerCase().replace(/[^a-z0-0]/g, '-');
     const storageKey = `taskboard-section-expanded-${slug}`;
 
@@ -46,8 +47,15 @@ export function TaskListSection({ title, items, emptyMessage, onStatusChange, on
                                     !isExpanded && "-rotate-90"
                                 )}
                             />
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                                <CheckCircle2 className="h-4 w-4" />
+                            <span
+                                className={cn(
+                                    "flex h-7 w-7 items-center justify-center rounded-lg",
+                                    tone === 'missed'
+                                        ? "bg-orange-500/10 text-orange-700 dark:text-orange-400"
+                                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                )}
+                            >
+                                {tone === 'missed' ? <CircleSlash className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
                             </span>
                             <h3 className="text-sm font-semibold text-foreground">{title}</h3>
                             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">

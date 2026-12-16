@@ -5,7 +5,7 @@ import { useSiteStore } from '@/stores/site-store';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Loader2, AlertTriangle, CalendarIcon, Monitor, X, Search, Clock, CheckCircle2, CircleDot, LayoutDashboard } from 'lucide-react';
+import { Loader2, AlertTriangle, CalendarIcon, Monitor, X, Search, Clock, CheckCircle2, CircleDot, CircleSlash, LayoutDashboard } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { format } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
@@ -15,6 +15,7 @@ import { useTaskBoard } from './use-task-board';
 import { TaskListSection } from './components/task-list-section';
 import { TaskRow } from './components/task-row';
 import { ProgressRing } from './components/progress-ring';
+import { PulseDot } from './components/urgent-badge';
 import { AdminStatusDialog } from './components/admin-status-dialog';
 import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { Switch } from '@/components/ui/switch';
@@ -27,7 +28,7 @@ import { useUsers } from '@/hooks/use-users';
 import { useGroups } from '@/hooks/use-groups';
 import { useIsAdminOrManager } from '@/stores/auth-store';
 import { cn } from '@/lib/utils';
-import { PRESETS, getActivePresetLabel } from './lib/task-board-utils';
+import { PRESETS, boardProgress, getActivePresetLabel } from './lib/task-board-utils';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 
 // ── Page ─────────────────────────────────────────────────────────────
@@ -95,10 +96,10 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
         return items.sort((a, b) => a.instanceDate.localeCompare(b.instanceDate));
     }, [buckets]);
 
-    const totalTasks = activeItems.length + buckets.completed.length;
     const urgentCount = buckets.pastDue.filter(i => i.status === 'RUNNING').length;
     const completedCount = buckets.completed.length;
-    const percentage = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 100;
+    const missedCount = buckets.missed.length;
+    const { total: totalTasks, percentage } = boardProgress({ active: activeItems.length, completed: completedCount, missed: missedCount });
 
     if (error && !dataUpdatedAt) {
         return (
@@ -116,6 +117,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
         { key: 'running', icon: Clock, value: activeItems.length, label: t('taskBoard.runningLabel'), tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-400' },
         { key: 'urgent', icon: AlertTriangle, value: urgentCount, label: t('taskBoard.urgentLabel', { count: urgentCount }), tone: urgentCount > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-muted text-muted-foreground' },
         { key: 'completed', icon: CheckCircle2, value: completedCount, label: t('taskBoard.completedLabel'), tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
+        { key: 'missed', icon: CircleSlash, value: missedCount, label: t('taskBoard.missedLabel', { count: missedCount }), tone: missedCount > 0 ? 'bg-orange-500/10 text-orange-700 dark:text-orange-400' : 'bg-muted text-muted-foreground' },
     ];
 
     return (
@@ -162,9 +164,9 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
             </div>
 
             {/* ══════════════════ KPIs ══════════════════ */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm sm:col-span-1">
-                    <ProgressRing percentage={percentage} size={compact ? 52 : isTvMode ? 96 : 72} strokeWidth={compact ? 6 : 8} />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <div className="col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-sm lg:col-span-1">
+                    <ProgressRing percentage={percentage} done={completedCount} missed={missedCount} total={totalTasks} size={compact ? 52 : isTvMode ? 96 : 72} strokeWidth={compact ? 6 : 8} />
                     <div className="min-w-0">
                         <p className="text-xs font-medium text-muted-foreground">{t('taskBoard.progress')}</p>
                         <p className={cn("font-semibold tabular-nums", isTvMode ? "text-3xl" : "text-xl")}>
@@ -173,7 +175,8 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                     </div>
                 </div>
                 {stats.map(({ key, icon: Icon, value, label, tone }) => (
-                    <div key={key} className={cn("flex items-center gap-3 rounded-xl border bg-card p-4 shadow-sm", key === 'completed' && "col-span-2 sm:col-span-1")}>
+                    <div key={key} className="relative flex items-center gap-3 rounded-xl border bg-card p-4 shadow-sm">
+                        {key === 'urgent' && urgentCount > 0 && <span className="absolute right-3 top-3"><PulseDot className="bg-red-500" /></span>}
                         <span className={cn("flex shrink-0 items-center justify-center rounded-xl", tone, isTvMode ? "h-14 w-14" : "h-11 w-11")}>
                             <Icon className={isTvMode ? "h-7 w-7" : "h-5 w-5"} />
                         </span>
@@ -309,7 +312,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                         <div className="ml-auto flex items-center gap-2">
                             <Switch id="show-completed" checked={showCompleted} onCheckedChange={setShowCompleted} />
                             <Label htmlFor="show-completed" className="cursor-pointer whitespace-nowrap text-xs font-normal text-muted-foreground">
-                                {t('taskBoard.completed')}
+                                {t('taskBoard.showDone')}
                             </Label>
                         </div>
                     </div>
@@ -361,7 +364,19 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                         )}
                     </section>
 
-                    {/* Completed */}
+                    {/* Missed, then completed */}
+                    {showCompleted && missedCount > 0 && (
+                        <TaskListSection
+                            compact={compact}
+                            tone="missed"
+                            title={t('taskBoard.missed')}
+                            items={buckets.missed}
+                            onStatusChange={handleStatusChange}
+                            onAdminAction={setAdminDialogItem}
+                            readonly
+                        />
+                    )}
+
                     {showCompleted && buckets.completed.length > 0 && (
                         <TaskListSection
                             compact={compact}
@@ -373,7 +388,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                         />
                     )}
 
-                    {showCompleted && buckets.completed.length === 0 && (
+                    {showCompleted && completedCount + missedCount === 0 && (
                         <div className="rounded-xl border border-dashed py-10 text-center">
                             <p className="text-sm text-muted-foreground">{t('taskBoard.noCompletedTasks')}</p>
                         </div>

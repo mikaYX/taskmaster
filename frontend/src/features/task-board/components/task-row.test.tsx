@@ -46,3 +46,22 @@ describe('changing a finished status', () => {
         expect(screen.queryByRole('button', { name: 'common.edit' })).toBeNull();
     });
 });
+
+describe('a task that closes within the hour', () => {
+    it('shows the minutes left, and only then', () => {
+        const client = new QueryClient();
+        const row = (minutes: number) => (
+            <QueryClientProvider client={client}>
+                <TaskRow
+                    item={{ ...finished, status: 'RUNNING', periodEnd: new Date(Date.now() + minutes * 60_000).toISOString() }}
+                    onStatusChange={vi.fn()}
+                />
+            </QueryClientProvider>
+        );
+        const { rerender } = render(row(20));
+        // Once beside the date, once under the title for phones.
+        expect(screen.getAllByText('taskBoard.urgentIn')).toHaveLength(2);
+        rerender(row(90));
+        expect(screen.queryByText('taskBoard.urgentIn')).toBeNull();
+    });
+});

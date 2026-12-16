@@ -1,14 +1,14 @@
 import { useAuthStore } from '@/stores/auth-store';
 import { useSiteStore } from '@/stores/site-store';
 import { useState, useCallback, useRef } from 'react';
+import { isBefore, startOfDay } from 'date-fns';
 import { useQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { tasksApi } from '@/api/tasks';
 import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { ApiError } from '@/api/http';
-import { isBefore, startOfDay, parseISO, isSameDay, isAfter, subHours } from 'date-fns';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { clampDateRange, loadTaskBoardPreferences, saveTaskBoardPreferences } from './lib/task-board-utils';
+import { bucketOf, clampDateRange, loadTaskBoardPreferences, saveTaskBoardPreferences } from './lib/task-board-utils';
 
 export function useTaskBoard(filters: { filterUserId?: number; filterGroupId?: number; searchQuery?: string; refetchInterval?: number } = {}) {
     const queryClient = useQueryClient();
@@ -95,60 +95,24 @@ export function useTaskBoard(filters: { filterUserId?: number; filterGroupId?: n
     };
 
     const now = new Date();
-    const today = startOfDay(now);
 
     const buckets = {
         pastDue: [] as BoardItem[],
         today: [] as BoardItem[],
         upcoming: [] as BoardItem[],
         completed: [] as BoardItem[],
+        missed: [] as BoardItem[],
     };
 
     const boardItems = responseData?.items;
 
     if (boardItems) {
         boardItems.forEach(item => {
-            const periodStart = parseISO(item.periodStart);
-            const periodEnd = parseISO(item.periodEnd);
-
             if (filters.searchQuery && !item.taskName?.toLowerCase().includes(filters.searchQuery.toLowerCase())) {
                 return;
             }
 
-            // SUCCESS / FAILED / MISSING → terminées
-            if (item.status === 'SUCCESS' || item.status === 'FAILED' || item.status === 'MISSING') {
-                buckets.completed.push(item);
-                return;
-            }
-
-            // RUNNING dont la période est dépassée → today (grisé, en attente d'audit MISSING)
-            if (isBefore(periodEnd, now) && item.status === 'RUNNING') {
-                buckets.today.push(item);
-                return;
-            }
-
-            // RUNNING dont la fin est dans moins d'1h → urgent
-            const urgentThreshold = subHours(periodEnd, 1);
-            if (item.status === 'RUNNING' && !isBefore(periodEnd, now) && isBefore(urgentThreshold, now)) {
-                buckets.pastDue.push(item);
-                return;
-            }
-
-            // Fenêtre couvre aujourd'hui → En cours
-            if ((isBefore(periodStart, today) || isSameDay(periodStart, today)) &&
-                (isAfter(periodEnd, today) || isSameDay(periodEnd, today))) {
-                buckets.today.push(item);
-                return;
-            }
-
-            // Futur → À venir
-            if (isAfter(periodStart, today)) {
-                buckets.upcoming.push(item);
-                return;
-            }
-
-            // Fallback
-            buckets.today.push(item);
+            buckets[bucketOf(item, now)].push(item);
         });
     }
 

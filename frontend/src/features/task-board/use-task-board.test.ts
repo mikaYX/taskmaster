@@ -1,47 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { parseISO, isBefore, isSameDay, isAfter, startOfDay, subHours } from 'date-fns';
+import { parseISO } from 'date-fns';
 import type { BoardItem } from '@/api/types';
+import { boardProgress, bucketOf } from './lib/task-board-utils';
 
 /**
- * Logique de classification extraite de use-task-board.ts.
+ * Classification des occurrences du tableau de bord.
  * Dates fixes ISO : TODAY = 2026-03-04 (déterministe, indépendant du fuseau local).
  *
  * NOW simule « 2026-03-04 à 14:00 UTC » pour les tests d'urgence (< 1h avant fin).
  */
 
 const NOW = parseISO('2026-03-04T14:00:00.000Z');
-const TODAY = startOfDay(NOW);
 
-type Bucket = 'pastDue' | 'today' | 'upcoming' | 'completed';
-
-function classify(item: BoardItem): Bucket {
-    const periodStart = parseISO(item.periodStart);
-    const periodEnd = parseISO(item.periodEnd);
-
-    if (item.status === 'SUCCESS' || item.status === 'FAILED' || item.status === 'MISSING') return 'completed';
-
-    // RUNNING dont la période est dépassée → today (grisé, attente audit)
-    if (isBefore(periodEnd, NOW) && item.status === 'RUNNING') {
-        return 'today';
-    }
-
-    // RUNNING dont la fin est dans moins d'1h → urgent (pastDue)
-    const urgentThreshold = subHours(periodEnd, 1);
-    if (item.status === 'RUNNING' && !isBefore(periodEnd, NOW) && isBefore(urgentThreshold, NOW)) {
-        return 'pastDue';
-    }
-
-    if (
-        (isBefore(periodStart, TODAY) || isSameDay(periodStart, TODAY)) &&
-        (isAfter(periodEnd, TODAY) || isSameDay(periodEnd, TODAY))
-    ) {
-        return 'today';
-    }
-
-    if (isAfter(periodStart, TODAY)) return 'upcoming';
-
-    return 'today';
-}
+const classify = (item: BoardItem) => bucketOf(item, NOW);
 
 function makeItem(overrides: Partial<BoardItem>): BoardItem {
     return {
@@ -177,15 +148,15 @@ describe('Cas 4 — FAILED', () => {
     });
 });
 
-// ─── Cas 4b : MISSING → Terminées uniquement (comme SUCCESS/FAILED) ───────────
+// ─── Cas 4b : MISSING → Manquées uniquement ───────────
 describe('Cas 4b — MISSING', () => {
-    it('MISSING passé → completed', () => {
+    it('MISSING passé → missed', () => {
         const item = makeItem({
             status: 'MISSING',
             periodStart: '2026-03-03T08:00:00.000Z',
             periodEnd: '2026-03-03T18:00:00.000Z',
         });
-        expect(classify(item)).toBe('completed');
+        expect(classify(item)).toBe('missed');
     });
 
     it('MISSING ne doit PAS aller dans pastDue ni today', () => {
@@ -218,12 +189,12 @@ describe('Cas 5 — toggle showCompleted', () => {
         expect(visibleCompleted).toHaveLength(0);
     });
 
-    it('section Terminées visible quand showCompleted=true → SUCCESS + FAILED + MISSING présents', () => {
+    it('section Terminées visible quand showCompleted=true → SUCCESS + FAILED présents, sans MISSING', () => {
         const showCompleted = true;
         const visibleCompleted = showCompleted ? completedItems : [];
         expect(visibleCompleted.some(i => i.status === 'SUCCESS')).toBe(true);
         expect(visibleCompleted.some(i => i.status === 'FAILED')).toBe(true);
-        expect(visibleCompleted.some(i => i.status === 'MISSING')).toBe(true);
+        expect(visibleCompleted.some(i => i.status === 'MISSING')).toBe(false);
     });
 
     it('En cours contient uniquement des RUNNING (jamais SUCCESS/FAILED/MISSING)', () => {
@@ -254,5 +225,18 @@ describe('Cas 6 — Non-régression Timezone', () => {
             status: 'RUNNING'
         });
         expect(classify(item)).toBe('today');
+    });
+});
+
+describe('Tâches manquées', () => {
+    it('sont séparées des tâches terminées', () => {
+        expect(classify(makeItem({ status: 'MISSING' }))).toBe('missed');
+        expect(classify(makeItem({ status: 'SUCCESS' }))).toBe('completed');
+        expect(classify(makeItem({ status: 'FAILED' }))).toBe('completed');
+    });
+
+    it('comptent dans le total mais pas dans la progression', () => {
+        expect(boardProgress({ active: 0, completed: 3, missed: 4 })).toEqual({ total: 7, percentage: 43 });
+        expect(boardProgress({ active: 0, completed: 0, missed: 0 })).toEqual({ total: 0, percentage: 100 });
     });
 });
