@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4-beta.1] - 2026-12-16
+
+No database migration.
+
+### Added
+
+- **Users and groups:** the users list shows the sites and groups of each person, with a search and filters by site and by role; the groups list shows who is in each group, with the same search and site filter.
+- **Several sites per user:** choose the sites and the groups of a user when creating **and** editing the account. Leaving a site also removes the person from its groups. A manager only changes the sites and groups they manage; the others are kept. These changes are recorded in the audit log.
+- **Members at group creation:** pick the members of a group while creating it.
+
+### Changed
+
+- **Dashboard:** a task that closes within the hour shows the minutes left, in a badge with a pulsing dot that turns red for the last 15 minutes.
+- **Users and groups:** new design for the two lists, the user and group windows and the members panel. Both lists now cover every site you manage, whatever the site picked in the header.
+
+### Fixed
+
+- **Dashboard:** missed tasks no longer count as completed. They have their own counter and list, and lower the progress. The progress ring shows the done part in green and the missed part in orange, so it is full once nothing is left to do.
+- **Avatars** show the initials of the first and last name instead of the first two letters of the first name.
+- The number of members of a group is refreshed right after adding or removing someone.
+
 ## [1.2.3] - 2026-12-16
 
 First stable release of 1.2.3, including the changes tested in 1.2.3-beta.1 through beta.8 (see their sections below for the detail). The notes below cover the upgrade from 1.2.2. This stable release publishes the Docker tags `1.2.3` and `latest`.
