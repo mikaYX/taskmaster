@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-16
+
+First stable release of 1.2.3, including the changes tested in 1.2.3-beta.1 through beta.8 (see their sections below for the detail). The notes below cover the upgrade from 1.2.2. This stable release publishes the Docker tags `1.2.3` and `latest`.
+
+**Database migration:** the migrations are folded into one file, `20261204120001_baseline`. Compared with 1.2.2 it adds threaded todo comments, mentions, the per-person "comments read" mark (existing comments count as read), `tasks.exclude_from_analytics` (off by default), the tables `task_escalations` and `task_templates`, the validation columns of `corrective_actions`, the `task_action_validations` table and the `PENDING` state. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
+
+**Windows:** the cache is now shipped with Taskmaster ([Microsoft Garnet](https://github.com/microsoft/garnet), service `TaskmasterCache`): Memurai is no longer needed. Updating a server that used a local Memurai disables it (without uninstalling it) and switches to the shipped cache; users sign in again once. To keep your own Redis, update with `REDIS_MODE=Existing`. Back up the database before updating. Linux and Docker installations keep Redis and need no change.
+
+**New dependency:** `sharp`, a native image library, prepares the photos of the audit file.
+
+### Added
+
+- **Task templates, audit file export and alert escalation** (a PDF audit file per site and period, templates deployed to several sites, an alert when a missed or failed occurrence stays unresolved).
+- **Corrective action validation**, problem pointing in the failure dialog, several photos per step, checklist sub-steps and step ordering.
+- **Todo discussions** (answers, @mentions, unread comment button, notification links) and the option to exclude a task from analytics.
+
+### Changed
+
+- **Windows installer:** ships its own cache (Garnet) and works without internet access; backup, restore and import jobs no longer use BullMQ and run one at a time; only `.enc` backup files are accepted for import.
+- Redesigned validation dialog, checklist editor and task report; thinner scrollbars; "My todos" lists only your todos.
+
+### Fixed
+
+- **Windows installer:** an update or a new attempt no longer fails with error 1722 when a Taskmaster process was left running, a failed extraction is written to `install.log` with the file in use, and no console window flashes during setup.
+- Restoring a backup from the screen, missed-task alerts, task and checklist editing, backup "Next run" and several smaller issues listed in the beta sections.
+
+### Security
+
+- `npm audit` reports no vulnerability: the dev dependency `babel-plugin-istanbul` moves to 8.x, which drops the vulnerable `glob` 7 (GHSA-c6wh-w8c3-cv3g).
+- The release pipeline scans the Docker image and does not push it if it has a fixable HIGH or CRITICAL vulnerability.
+
 ## [1.2.3-beta.8] - 2026-12-11
 
 Beta of 1.2.3, for testing only (pre-release, `beta` Docker tag, never `latest`). No database migration since 1.2.3-beta.5. It only changes the Windows installer and the documentation.
