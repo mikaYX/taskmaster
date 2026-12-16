@@ -1,12 +1,15 @@
 import 'reflect-metadata';
 import { randomUUID } from 'crypto';
-import { mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
-import { TodosService, TodoActor } from '../src/todos/todos.service';
+import { getTodoAttachmentsDir } from '../src/config/app-paths';
+import { TodoTemplatesService } from '../src/todos/todo-templates.service';
+import { TodosService } from '../src/todos/todos.service';
+import { TodoActor } from '../src/todos/todo-actor.service';
 import { PrismaService } from '../src/prisma';
 import { UserNotificationsService } from '../src/notifications/user-notifications.service';
 import { PushService } from '../src/notifications/push.service';
@@ -31,6 +34,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   let client: PrismaClient;
   let pool: Pool;
   let service: TodosService;
+  let prisma: PrismaService;
   let inbox: UserNotificationsService;
   let siteId: number;
   let groupId: number;
@@ -48,6 +52,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   ): TodoActor => ({
     userId,
     role,
+    siteIds: [siteId],
     siteId,
     groupIds,
   });
@@ -101,7 +106,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       await client.userGroupMembership.create({ data: { userId, groupId } });
     }
 
-    const prisma = { client } as unknown as PrismaService;
+    prisma = { client } as unknown as PrismaService;
     const push = {
       sendToUser: jest.fn((userId: number, m: { title: string }) => {
         sent.push({ userId, title: m.title });
@@ -121,7 +126,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
 
   it('orders by priority, then manual position, then due date, then newest', async () => {
     const make = (title: string, extra: Record<string, unknown> = {}) =>
-      service.create({ title, ...extra } as never, owner, siteId);
+      service.create({ title, ...extra } as never, actor(owner, 'USER'));
     await make('low', { priority: 'LOW' });
     await make('urgent-late', { priority: 'URGENT', dueDate: '2030-02-01' });
     await make('urgent-soon', { priority: 'URGENT', dueDate: '2030-01-01' });
@@ -130,7 +135,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     const second = await make('normal-b');
 
     const before = titles(
-      await service.findAll(owner, [groupId], siteId, 'PRIVATE'),
+      await service.findAll(actor(owner, 'USER', [groupId]), 'PRIVATE'),
     );
     expect(before.slice(0, 3)).toEqual([
       'urgent-soon',
@@ -139,9 +144,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     ]);
     expect(before[before.length - 1]).toBe('low');
 
-    await service.reorder([second.id, first.id], owner, 'USER', siteId);
+    await service.reorder([second.id, first.id], actor(owner, 'USER'));
     const after = titles(
-      await service.findAll(owner, [groupId], siteId, 'PRIVATE'),
+      await service.findAll(actor(owner, 'USER', [groupId]), 'PRIVATE'),
     );
     expect(after.indexOf('normal-b')).toBeLessThan(after.indexOf('normal-a'));
     // Ordering one priority never moves the others.
@@ -149,41 +154,52 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   });
 
   it('shows private todos to their owner only, collective ones to the group', async () => {
-    await service.create({ title: 'secret' } as never, owner, siteId);
+    await service.create({ title: 'secret' } as never, actor(owner, 'USER'));
     await service.create(
       { title: 'for the team', scope: 'COLLECTIVE', groupId } as never,
-      manager,
-      siteId,
-      'MANAGER',
+      actor(manager, 'MANAGER'),
     );
 
     const others = titles(
-      await service.findAll(outsider, [], siteId, 'PRIVATE'),
+      await service.findAll(actor(outsider, 'USER', []), 'PRIVATE'),
     );
     expect(others).not.toContain('secret');
     const outsiderCollective = titles(
-      await service.findAll(outsider, [], siteId, 'COLLECTIVE'),
+      await service.findAll(actor(outsider, 'USER', []), 'COLLECTIVE'),
     );
     expect(outsiderCollective).not.toContain('for the team');
     const memberCollective = titles(
-      await service.findAll(member, [groupId], siteId, 'COLLECTIVE'),
+      await service.findAll(actor(member, 'USER', [groupId]), 'COLLECTIVE'),
     );
     expect(memberCollective).toContain('for the team');
   });
 
   it('assigns a collective todo, tells the assignee, and lets them hand it back', async () => {
     sent.length = 0;
-    const todo = await service.create(
-      {
-        title: 'assigned job',
-        scope: 'COLLECTIVE',
-        groupId,
-        assigneeId: member,
-      } as never,
-      manager,
-      siteId,
-      'MANAGER',
-    );
+    // The browser pop-up only goes out on a channel the administrator turned on.
+    const channel = await client.notificationChannel.create({
+      data: { type: 'PUSH', name: 'todos-it', config: '{}' },
+    });
+    const withPush = new TodosService(prisma, inbox, undefined, {
+      getRawValue: jest.fn((key: string) =>
+        Promise.resolve(
+          key === 'addons.todolist.notify.channelIds' ? [channel.id] : '',
+        ),
+      ),
+    } as never);
+    const todo = await withPush
+      .create(
+        {
+          title: 'assigned job',
+          scope: 'COLLECTIVE',
+          groupId,
+          assigneeId: member,
+        } as never,
+        actor(manager, 'MANAGER'),
+      )
+      .finally(() =>
+        client.notificationChannel.delete({ where: { id: channel.id } }),
+      );
 
     expect(todo.assignee?.id).toBe(member);
     const bell = await inbox.list(member);
@@ -193,71 +209,258 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     const released = await service.update(
       todo.id,
       { assigneeId: null },
-      member,
-      'USER',
-      siteId,
+      actor(member, 'USER'),
     );
     expect(released.assigneeId).toBeNull();
     await expect(
-      service.update(todo.id, { title: 'hijack' }, member, 'USER', siteId),
+      service.update(todo.id, { title: 'hijack' }, actor(member, 'USER')),
     ).rejects.toThrow();
   });
 
   it('keeps a ticked todo whose subtasks are not all done when clearing', async () => {
     const parentDone = await service.create(
       { title: 'parent with work left' } as never,
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
     await service.create(
       { title: 'open subtask', parentId: parentDone.id } as never,
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
-    await service.update(
-      parentDone.id,
-      { isCompleted: true },
-      owner,
-      'USER',
-      siteId,
-    );
+    await expect(
+      service.update(
+        parentDone.id,
+        { isCompleted: true },
+        actor(owner, 'USER'),
+      ),
+    ).rejects.toThrow('open subtasks');
+    // Ticked before that rule existed.
+    await client.todo.update({
+      where: { id: parentDone.id },
+      data: { isCompleted: true, completedAt: new Date() },
+    });
 
     const clean = await service.create(
       { title: 'clean parent' } as never,
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
     const sub = await service.create(
       { title: 'done subtask', parentId: clean.id } as never,
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
-    await service.update(sub.id, { isCompleted: true }, owner, 'USER', siteId);
-    await service.update(
-      clean.id,
-      { isCompleted: true },
-      owner,
-      'USER',
-      siteId,
-    );
+    await service.update(sub.id, { isCompleted: true }, actor(owner, 'USER'));
+    await service.update(clean.id, { isCompleted: true }, actor(owner, 'USER'));
+
+    const ticked = async (title: string, completedAt: Date) =>
+      (
+        await client.todo.create({
+          data: {
+            title,
+            userId: owner,
+            siteId,
+            isCompleted: true,
+            completedAt,
+          },
+        })
+      ).id;
+    const old = await ticked('old', new Date(Date.now() - 25 * 3600_000));
+    const hidden = await ticked('hidden by a filter', new Date());
 
     const result = await service.clearCompleted(
       'PRIVATE',
-      owner,
-      'USER',
-      siteId,
-      [],
+      actor(owner, 'USER', []),
+      [parentDone.id, clean.id, old],
     );
     // The count is the number of todos deleted on purpose; their subtasks go with them.
     expect(result.count).toBeGreaterThanOrEqual(1);
 
+    const trashed = async (id: number) =>
+      (await client.todo.findUnique({ where: { id } }))?.deletedAt != null;
+    expect(await trashed(parentDone.id)).toBe(false);
+    expect(await trashed(clean.id)).toBe(true);
+    expect(await trashed(sub.id)).toBe(true);
+    expect(await trashed(old)).toBe(false);
+    expect(await trashed(hidden)).toBe(false);
+    await client.todo.deleteMany({ where: { id: { in: [old, hidden] } } });
+  });
+
+  describe('trash', () => {
+    const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
+
+    it('hides a deleted todo everywhere, then restores it with its subtasks', async () => {
+      const me = actor(owner);
+      const todo = await service.create(
+        { title: 'to bin', subtasks: ['one', 'two', 'three'] } as never,
+        me,
+      );
+      const subs = (await service.findAll(me, 'PRIVATE')).filter(
+        (t) => t.parentId === todo.id,
+      );
+      expect(titles(subs)).toEqual(['one', 'two', 'three']);
+      // Deleted on its own beforehand: restoring the parent must not bring it back.
+      await service.remove(subs[0].id, me);
+      await service.remove(todo.id, me);
+
+      expect(ids(await service.findAll(me))).not.toContain(todo.id);
+      await expect(service.findOne(todo.id, me)).rejects.toThrow();
+      await expect(
+        service.addComment(todo.id, { body: 'x' }, me),
+      ).rejects.toThrow();
+      const trash = await service.listTrash(me);
+      expect(ids(trash.items)).toContain(todo.id);
+      // Its subtasks come with it: they are not listed on their own.
+      expect(ids(trash.items)).not.toContain(subs[1].id);
+      await expect(service.restore(subs[1].id, me)).rejects.toThrow(
+        'Restore the parent todo first',
+      );
+      expect(ids((await service.listTrash(actor(member))).items)).not.toContain(
+        todo.id,
+      );
+      await expect(service.restore(todo.id, actor(member))).rejects.toThrow();
+
+      await service.restore(todo.id, me);
+      const back = ids(await service.findAll(me));
+      expect(back).toEqual(
+        expect.arrayContaining([todo.id, subs[1].id, subs[2].id]),
+      );
+      expect(back).not.toContain(subs[0].id);
+      expect(ids((await service.listTrash(me)).items)).toContain(subs[0].id);
+    });
+
+    it('empties itself after 30 days, files of the subtasks included', async () => {
+      const me = actor(owner);
+      const todo = await service.create(
+        { title: 'old', subtasks: ['with a file'] } as never,
+        me,
+      );
+      const [sub] = await client.todo.findMany({
+        where: { parentId: todo.id },
+      });
+      const file = await service.addAttachment(
+        sub.id,
+        { buffer: Buffer.from('%PDF-1.4 x'), originalname: 'a.pdf' },
+        me,
+      );
+      const path = join(getTodoAttachmentsDir(), file.id);
+      expect(existsSync(path)).toBe(true);
+      await service.remove(todo.id, me);
+
+      const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
+      await service.purgeTrash(inDays(29));
+      expect(await client.todo.count({ where: { id: todo.id } })).toBe(1);
+      await service.purgeTrash(inDays(31));
+      expect(
+        await client.todo.count({ where: { id: { in: [todo.id, sub.id] } } }),
+      ).toBe(0);
+      expect(existsSync(path)).toBe(false);
+    });
+
+    it('deletes one todo for good, only from the trash', async () => {
+      const me = actor(owner);
+      const todo = await service.create({ title: 'gone' } as never, me);
+      await expect(service.purge(todo.id, me)).rejects.toThrow();
+      await service.remove(todo.id, me);
+      await service.purge(todo.id, me);
+      expect(await client.todo.count({ where: { id: todo.id } })).toBe(0);
+    });
+  });
+
+  it('keeps a subtask ticked long ago in the progress of its open parent', async () => {
+    const me = actor(owner);
+    const todo = await service.create(
+      { title: 'long job', subtasks: ['done early', 'left'] } as never,
+      me,
+    );
+    await client.todo.updateMany({
+      where: { parentId: todo.id, title: 'done early' },
+      data: { isCompleted: true, completedAt: new Date('2026-01-01') },
+    });
+
+    const listed = (await service.findAll(me, 'PRIVATE')).filter(
+      (t) => t.parentId === todo.id,
+    );
+    expect(listed.map((t) => [t.title, t.isCompleted]).sort()).toEqual([
+      ['done early', true],
+      ['left', false],
+    ]);
+  });
+
+  it('gathers the todos of every site of the person, and of no other', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const [second, foreign] = await Promise.all(
+      ['b', 'c'].map((n) =>
+        client.site.create({ data: { name: `${n} ${tag}`, code: n + tag } }),
+      ),
+    );
+    const everywhere = {
+      ...actor(manager, 'MANAGER'),
+      siteIds: [siteId, second.id, foreign.id],
+    };
+    for (const site of [siteId, second.id, foreign.id]) {
+      await service.create(
+        { title: `${tag} ${site}`, scope: 'COLLECTIVE', siteId: site } as never,
+        everywhere,
+      );
+    }
+
+    const reader = { ...actor(member), siteIds: [siteId, second.id] };
+    const seen = (await service.findAll(reader, 'COLLECTIVE')).filter((t) =>
+      t.title.startsWith(tag),
+    );
+    expect(seen.map((t) => t.site.id).sort()).toEqual(
+      [siteId, second.id].sort(),
+    );
     expect(
-      await client.todo.findUnique({ where: { id: parentDone.id } }),
-    ).not.toBeNull();
+      (await service.history(reader, 'COLLECTIVE', { search: tag })).items,
+    ).toEqual([]);
+    await client.todo.deleteMany({ where: { title: { startsWith: tag } } });
+  });
+
+  it('shows templates to their owner, or to the whole site, and lets managers change those', async () => {
+    const templates = new TodoTemplatesService({
+      client,
+    } as unknown as PrismaService);
+    const boss = actor(manager, 'MANAGER');
+    const mine = await templates.create(
+      { title: 'mine', subtasks: ['a', 'b'] },
+      actor(owner),
+    );
+    const shared = await templates.create(
+      { title: 'shared', subtasks: [], scope: 'COLLECTIVE' },
+      boss,
+    );
+
+    const seen = titles(await templates.list(actor(member)));
+    expect(seen).toContain('shared');
+    expect(seen).not.toContain('mine');
+    expect(titles(await templates.list({ ...boss, siteIds: [] }))).toEqual([]);
+
+    expect(() =>
+      templates.create(
+        { title: 'x', subtasks: [], scope: 'COLLECTIVE' },
+        actor(member),
+      ),
+    ).toThrow();
+    await expect(
+      templates.update(shared.id, { title: 'y' }, actor(member)),
+    ).rejects.toThrow();
+    await expect(templates.remove(mine.id, boss)).rejects.toThrow();
+    const updated = await templates.update(
+      mine.id,
+      { subtasks: ['b'] },
+      actor(owner),
+    );
+    expect(updated).toMatchObject({ title: 'mine', subtasks: ['b'] });
+
+    // Who it is for can change, for a manager and on their own sites only.
+    await expect(
+      templates.update(mine.id, { scope: 'COLLECTIVE' }, actor(owner)),
+    ).rejects.toThrow();
+    await expect(
+      templates.update(shared.id, { siteId: 999999 }, boss),
+    ).rejects.toThrow();
     expect(
-      await client.todo.findUnique({ where: { id: clean.id } }),
-    ).toBeNull();
-    expect(await client.todo.findUnique({ where: { id: sub.id } })).toBeNull();
+      await templates.update(shared.id, { scope: 'PRIVATE' }, boss),
+    ).toMatchObject({ scope: 'PRIVATE', userId: manager });
   });
 
   it('pages the history of ticked todos, newest first, with a search', async () => {
@@ -265,43 +468,52 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     for (let i = 1; i <= 5; i++) {
       const todo = await service.create(
         { title: `history-${tag}-${i}` } as never,
-        owner,
-        siteId,
+        actor(owner, 'USER'),
       );
       await service.update(
         todo.id,
         { isCompleted: true },
-        owner,
-        'USER',
-        siteId,
+        actor(owner, 'USER'),
       );
     }
 
-    const page1 = await service.history(owner, [groupId], siteId, 'PRIVATE', {
-      search: `history-${tag}`,
-      take: 2,
-    });
+    const page1 = await service.history(
+      actor(owner, 'USER', [groupId]),
+      'PRIVATE',
+      {
+        search: `history-${tag}`,
+        take: 2,
+      },
+    );
     expect(titles(page1.items)).toEqual([
       `history-${tag}-5`,
       `history-${tag}-4`,
     ]);
     expect(page1.nextCursor).not.toBeNull();
 
-    const page2 = await service.history(owner, [groupId], siteId, 'PRIVATE', {
-      search: `HISTORY-${tag}`,
-      take: 2,
-      cursor: page1.nextCursor!,
-    });
+    const page2 = await service.history(
+      actor(owner, 'USER', [groupId]),
+      'PRIVATE',
+      {
+        search: `HISTORY-${tag}`,
+        take: 2,
+        cursor: page1.nextCursor!,
+      },
+    );
     expect(titles(page2.items)).toEqual([
       `history-${tag}-3`,
       `history-${tag}-2`,
     ]);
 
-    const last = await service.history(owner, [groupId], siteId, 'PRIVATE', {
-      search: `history-${tag}`,
-      take: 2,
-      cursor: page2.nextCursor!,
-    });
+    const last = await service.history(
+      actor(owner, 'USER', [groupId]),
+      'PRIVATE',
+      {
+        search: `history-${tag}`,
+        take: 2,
+        cursor: page2.nextCursor!,
+      },
+    );
     expect(titles(last.items)).toEqual([`history-${tag}-1`]);
     expect(last.nextCursor).toBeNull();
   });
@@ -325,7 +537,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       return d.toISOString().slice(0, 10);
     };
     const make = (title: string, dueDate?: string) =>
-      service.create({ title, dueDate } as never, lone.id, siteId);
+      service.create({ title, dueDate } as never, actor(lone.id, 'USER'));
     await make('late', day(-3));
     await make('late too', day(-1));
     await make('today', day(0));
@@ -335,12 +547,10 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     await service.update(
       done.id,
       { isCompleted: true },
-      lone.id,
-      'USER',
-      siteId,
+      actor(lone.id, 'USER'),
     );
 
-    expect(await service.summary(lone.id, [], siteId, now)).toEqual({
+    expect(await service.summary(actor(lone.id, 'USER', []), now)).toEqual({
       overdue: 2,
       dueToday: 1,
       open: 5,
@@ -351,10 +561,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   it('never creates a copy when a todo is ticked', async () => {
     const todo = await service.create(
       { title: 'one-off check', dueDate: '2026-01-05' },
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
-    await service.update(todo.id, { isCompleted: true }, owner, 'USER', siteId);
+    await service.update(todo.id, { isCompleted: true }, actor(owner, 'USER'));
 
     expect(
       await client.todo.count({
@@ -366,9 +575,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   it('numbers comments and attachments on the todo and cascades on delete', async () => {
     const todo = await service.create(
       { title: 'with extras', scope: 'COLLECTIVE', groupId } as never,
-      manager,
-      siteId,
-      'MANAGER',
+      actor(manager, 'MANAGER'),
     );
     await service.addComment(todo.id, { body: 'first' }, actor(member));
     await service.addComment(
@@ -383,7 +590,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     );
 
     const [listed] = (
-      await service.findAll(member, [groupId], siteId, 'COLLECTIVE')
+      await service.findAll(actor(member, 'USER', [groupId]), 'COLLECTIVE')
     ).filter((t) => t.id === todo.id);
     expect(listed._count).toEqual({ comments: 2, attachments: 1 });
     expect(
@@ -393,7 +600,8 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       service.listComments(todo.id, actor(outsider, 'USER', [])),
     ).rejects.toThrow();
 
-    await service.remove(todo.id, manager, 'MANAGER', siteId);
+    await service.remove(todo.id, actor(manager, 'MANAGER'));
+    await service.purge(todo.id, actor(manager, 'MANAGER'));
     expect(await client.todoComment.count({ where: { todoId: todo.id } })).toBe(
       0,
     );
@@ -410,8 +618,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         dueTime: '14:00',
         remindBeforeMinutes: 60,
       } as never,
-      owner,
-      siteId,
+      actor(owner, 'USER'),
     );
     const settings = {
       getRawValue: jest.fn((key: string) =>
@@ -431,6 +638,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       settings as never,
       { send: jest.fn() } as never,
       inbox,
+      { register: jest.fn() } as never,
     );
 
     // 14:00 Paris on 10 March is 13:00 UTC; the lead time is an hour.
@@ -456,7 +664,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   });
 
   it('runs the daily maintenance', async () => {
-    const job = new TodoMaintenanceJob(inbox);
+    const job = new TodoMaintenanceJob(inbox, service, {
+      register: jest.fn(),
+    } as never);
     await expect(
       job.execute(new Date('2026-01-21T00:10:00Z')),
     ).resolves.toBeUndefined();
@@ -468,7 +678,8 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       { client } as unknown as PrismaService,
       {} as never,
     );
-    const endpoint = `https://push.example/${randomUUID()}`;
+    // An address literal: public, so accepted, and no DNS lookup needs the network.
+    const endpoint = `https://8.8.8.8/push/${randomUUID()}`;
     await push.subscribe({
       endpoint,
       keys: { p256dh: 'p', auth: 'a' },
@@ -488,9 +699,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     expect(await push.countForUser(member)).toBe(0);
   });
 
-  it('saves the reminder preferences of a person, email being opt-in', async () => {
+  it('saves the reminder preferences of a person, all on by default', async () => {
     expect(await service.getPreferences(owner)).toEqual({
-      email: false,
+      email: true,
       push: true,
       collective: true,
     });
@@ -501,8 +712,10 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         collective: false,
       }),
     ).toEqual({ email: true, push: false, collective: false });
-    // Only that person: the other account keeps email off.
-    expect((await service.getPreferences(member)).email).toBe(false);
+    await service.updatePreferences(owner, { email: false });
+    // Only that person: the other account keeps its own choice.
+    expect((await service.getPreferences(owner)).email).toBe(false);
+    expect((await service.getPreferences(member)).email).toBe(true);
   });
 
   describe('discussions', () => {
@@ -512,9 +725,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     ) =>
       service.create(
         { title, scope: 'COLLECTIVE', groupId, ...extra } as never,
-        manager,
-        siteId,
-        'MANAGER',
+        actor(manager, 'MANAGER'),
       );
     const bellFor = async (userId: number, type: string) =>
       (await inbox.list(userId)).items.filter((n) => n.type === type);
@@ -641,9 +852,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     it('keeps unread per person, reads forward only, and ignores older comments', async () => {
       const todo = await collective('unread');
       const unread = async (userId: number) =>
-        (await service.findAll(userId, [groupId], siteId, 'COLLECTIVE')).find(
-          (t) => t.id === todo.id,
-        )?.unreadComments;
+        (
+          await service.findAll(actor(userId, 'USER', [groupId]), 'COLLECTIVE')
+        ).find((t) => t.id === todo.id)?.unreadComments;
 
       const a = await service.addComment(
         todo.id,
@@ -701,7 +912,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         data: { legacyRead: true },
       });
       const [row] = (
-        await service.findAll(member, [groupId], siteId, 'COLLECTIVE')
+        await service.findAll(actor(member, 'USER', [groupId]), 'COLLECTIVE')
       ).filter((t) => t.id === todo.id);
       expect(row.unreadComments).toBe(0);
     });
@@ -752,9 +963,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         },
       });
       const lists = await service.findAll(
-        member,
-        [groupId],
-        siteId,
+        actor(member, 'USER', [groupId]),
         'COLLECTIVE',
       );
       expect(lists.some((t) => t.id === todo.id)).toBe(false);
@@ -764,8 +973,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       ).rejects.toThrow();
       const secret = await service.create(
         { title: 'private one' } as never,
-        owner,
-        siteId,
+        actor(owner, 'USER'),
       );
       await expect(service.findOne(secret.id, actor(member))).rejects.toThrow();
     });
@@ -773,8 +981,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     it('counts only my own and my assigned todos for the personal badge', async () => {
       const mine = await service.create(
         { title: 'my private', dueDate: '2000-01-01' } as never,
-        member,
-        siteId,
+        actor(member, 'USER'),
       );
       await collective('assigned to me', {
         assigneeId: member,
@@ -786,11 +993,9 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       });
       await collective('team only', { dueDate: '2000-01-01' });
 
-      const all = await service.summary(member, [groupId], siteId);
+      const all = await service.summary(actor(member, 'USER', [groupId]));
       const personal = await service.summary(
-        member,
-        [groupId],
-        siteId,
+        actor(member, 'USER', [groupId]),
         new Date(),
         {
           personal: true,

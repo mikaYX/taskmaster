@@ -6,6 +6,7 @@ import {
   Body,
   Patch,
   Param,
+  ParseArrayPipe,
   ParseIntPipe,
   ParseUUIDPipe,
   Delete,
@@ -19,48 +20,33 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { TodosService, TodoActor } from './todos.service';
+import { TodosService } from './todos.service';
+import { TodoActorService } from './todo-actor.service';
+import { TodoEnabledGuard } from './todo-enabled.guard';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { UpdateTodoDto } from './dto/update-todo.dto';
 import {
   CreateTodoCommentDto,
   MarkCommentsReadDto,
   ReorderTodosDto,
+  UpdateTodoCommentDto,
   UpdateTodoPreferencesDto,
 } from './dto/todo-extras.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
-import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../notifications/push.service';
 import { TodoScope } from '@prisma/client';
 
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, TodoEnabledGuard)
 @Controller('todos')
 export class TodosController {
   constructor(
     private readonly todosService: TodosService,
-    private readonly prisma: PrismaService,
+    private readonly actors: TodoActorService,
     private readonly push: PushService,
   ) {}
-
-  private async getUserGroupIds(userId: number): Promise<number[]> {
-    const memberships = await this.prisma.client.userGroupMembership.findMany({
-      where: { userId },
-      select: { groupId: true },
-    });
-    return memberships.map((m: { groupId: number }) => m.groupId);
-  }
-
-  private async actor(user: JwtPayload): Promise<TodoActor> {
-    return {
-      userId: user.sub,
-      role: user.role,
-      siteId: this.prisma.getDefaultSiteId() ?? 0,
-      groupIds: await this.getUserGroupIds(user.sub),
-    };
-  }
 
   private parseScope(scope?: string): 'PRIVATE' | 'COLLECTIVE' | undefined {
     if (scope === undefined || scope === '') return undefined;
@@ -73,14 +59,12 @@ export class TodosController {
   @Get()
   async findAll(
     @CurrentUser() user: JwtPayload,
-    @Query('scope') scope?: 'PRIVATE' | 'COLLECTIVE',
+    @Query('scope') scope?: string,
   ) {
-    let userGroupIds: number[] = [];
-    if (scope === 'COLLECTIVE' || !scope) {
-      userGroupIds = await this.getUserGroupIds(user.sub);
-    }
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
-    return this.todosService.findAll(user.sub, userGroupIds, siteId, scope);
+    return this.todosService.findAll(
+      await this.actors.of(user),
+      this.parseScope(scope),
+    );
   }
 
   /** The teams the current user leads, with their members (empty for anyone else). */
@@ -98,14 +82,9 @@ export class TodosController {
     if (scope !== undefined && scope !== '' && scope !== 'personal') {
       throw new BadRequestException('scope must be personal');
     }
-    const actor = await this.actor(user);
-    return this.todosService.summary(
-      actor.userId,
-      actor.groupIds,
-      actor.siteId,
-      new Date(),
-      { personal: scope === 'personal' },
-    );
+    return this.todosService.summary(await this.actors.of(user), new Date(), {
+      personal: scope === 'personal',
+    });
   }
 
   /** Ticked todos beyond the 24-hour list, searchable and paged. */
@@ -117,11 +96,8 @@ export class TodosController {
     @Query('cursor') cursor?: string,
     @Query('take') take?: string,
   ) {
-    const actor = await this.actor(user);
     return this.todosService.history(
-      actor.userId,
-      actor.groupIds,
-      actor.siteId,
+      await this.actors.of(user),
       this.parseScope(scope),
       {
         search,
@@ -168,35 +144,37 @@ export class TodosController {
         );
       }
     }
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
-    return this.todosService.create(createTodoDto, user.sub, siteId, user.role);
+    return this.todosService.create(createTodoDto, await this.actors.of(user));
   }
 
   /** Must stay above `:id` so "completed" is not read as an id. */
   @Delete('completed')
   async clearCompleted(
     @Query('scope') scope: string,
+    @Query('ids', new ParseArrayPipe({ items: Number, optional: true }))
+    ids: number[] | undefined,
     @CurrentUser() user: JwtPayload,
   ) {
     if (scope !== TodoScope.PRIVATE && scope !== TodoScope.COLLECTIVE) {
       throw new BadRequestException('scope must be PRIVATE or COLLECTIVE');
     }
-    const userGroupIds = await this.getUserGroupIds(user.sub);
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
     return this.todosService.clearCompleted(
       scope,
-      user.sub,
-      user.role,
-      siteId,
-      userGroupIds,
+      await this.actors.of(user),
+      ids,
     );
+  }
+
+  /** Deleted todos that can still be restored. Must stay above `:id`. */
+  @Get('trash')
+  async trash(@CurrentUser() user: JwtPayload) {
+    return this.todosService.listTrash(await this.actors.of(user));
   }
 
   /** Must stay above `:id`. */
   @Patch('reorder')
-  reorder(@Body() dto: ReorderTodosDto, @CurrentUser() user: JwtPayload) {
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
-    return this.todosService.reorder(dto.ids, user.sub, user.role, siteId);
+  async reorder(@Body() dto: ReorderTodosDto, @CurrentUser() user: JwtPayload) {
+    return this.todosService.reorder(dto.ids, await this.actors.of(user));
   }
 
   /** One todo, under the same access rules as the lists (even a ticked one). */
@@ -205,29 +183,46 @@ export class TodosController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.todosService.findOne(id, await this.actor(user));
+    return this.todosService.findOne(id, await this.actors.of(user));
   }
 
   @Patch(':id')
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updateTodoDto: UpdateTodoDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
     return this.todosService.update(
-      +id,
+      id,
       updateTodoDto,
-      user.sub,
-      user.role,
-      siteId,
+      await this.actors.of(user),
     );
   }
 
+  /** Moves it to the trash. */
   @Delete(':id')
-  async remove(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    const siteId = this.prisma.getDefaultSiteId() ?? 0;
-    return this.todosService.remove(+id, user.sub, user.role, siteId);
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.todosService.remove(id, await this.actors.of(user));
+  }
+
+  @Post(':id/restore')
+  async restore(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.todosService.restore(id, await this.actors.of(user));
+  }
+
+  /** Deletes a todo of the trash for good. */
+  @Delete('trash/:id')
+  async purge(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.todosService.purge(id, await this.actors.of(user));
   }
 
   // ---- Comments ----
@@ -237,7 +232,7 @@ export class TodosController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.todosService.listComments(id, await this.actor(user));
+    return this.todosService.listComments(id, await this.actors.of(user));
   }
 
   @Post(':id/comments')
@@ -246,7 +241,7 @@ export class TodosController {
     @Body() dto: CreateTodoCommentDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.todosService.addComment(id, dto, await this.actor(user));
+    return this.todosService.addComment(id, dto, await this.actors.of(user));
   }
 
   @Get(':id/mention-targets')
@@ -254,7 +249,7 @@ export class TodosController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.todosService.mentionTargets(id, await this.actor(user));
+    return this.todosService.mentionTargets(id, await this.actors.of(user));
   }
 
   /** Called once the comments were really displayed, never by a plain list request. */
@@ -267,7 +262,22 @@ export class TodosController {
     return this.todosService.markCommentsRead(
       id,
       dto.upToCommentId,
-      await this.actor(user),
+      await this.actors.of(user),
+    );
+  }
+
+  @Patch(':id/comments/:commentId')
+  async updateComment(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('commentId', ParseIntPipe) commentId: number,
+    @Body() dto: UpdateTodoCommentDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.todosService.updateComment(
+      id,
+      commentId,
+      dto,
+      await this.actors.of(user),
     );
   }
 
@@ -280,7 +290,7 @@ export class TodosController {
     return this.todosService.deleteComment(
       id,
       commentId,
-      await this.actor(user),
+      await this.actors.of(user),
     );
   }
 
@@ -291,7 +301,7 @@ export class TodosController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.todosService.listAttachments(id, await this.actor(user));
+    return this.todosService.listAttachments(id, await this.actors.of(user));
   }
 
   @Post(':id/attachments')
@@ -306,7 +316,11 @@ export class TodosController {
     @CurrentUser() user: JwtPayload,
   ) {
     if (!file) throw new BadRequestException('No file uploaded');
-    return this.todosService.addAttachment(id, file, await this.actor(user));
+    return this.todosService.addAttachment(
+      id,
+      file,
+      await this.actors.of(user),
+    );
   }
 
   @Get(':id/attachments/:attachmentId')
@@ -321,7 +335,7 @@ export class TodosController {
     const file = await this.todosService.downloadAttachment(
       id,
       attachmentId,
-      await this.actor(user),
+      await this.actors.of(user),
     );
     // The name was cleaned when stored; encoding keeps any accent safe in the header.
     return new StreamableFile(file.stream, {
@@ -341,7 +355,7 @@ export class TodosController {
     return this.todosService.deleteAttachment(
       id,
       attachmentId,
-      await this.actor(user),
+      await this.actors.of(user),
     );
   }
 }

@@ -1,4 +1,4 @@
-import type { Todo, TodoPriority, UpdateTodoDto } from '@/api/todos';
+import type { Todo, TodoPriority, TodoScope, UpdateTodoDto } from '@/api/todos';
 import { remindToSelect, selectToRemind } from './todo-schedule';
 
 export interface TodoEditForm {
@@ -14,6 +14,8 @@ export interface TodoEditForm {
     assigneeId: string;
     /** '' means the whole site (no group). */
     groupId: string;
+    scope: TodoScope;
+    siteId?: number;
 }
 
 /** `<input type="date">` wants YYYY-MM-DD; the API stores an ISO timestamp. */
@@ -28,6 +30,8 @@ export const formFromTodo = (todo: Todo): TodoEditForm => ({
     remind: remindToSelect(todo.remindBeforeMinutes),
     assigneeId: todo.assigneeId?.toString() ?? '',
     groupId: todo.groupId?.toString() ?? '',
+    scope: todo.scope,
+    siteId: todo.siteId,
 });
 
 /**
@@ -51,5 +55,7 @@ export function buildTodoUpdate(todo: Todo, form: TodoEditForm): UpdateTodoDto {
     if (form.groupId !== (todo.groupId?.toString() ?? '')) {
         dto.groupId = form.groupId === '' ? null : Number(form.groupId);
     }
+    if (form.scope !== todo.scope) dto.scope = form.scope;
+    if (form.siteId !== todo.siteId) dto.siteId = form.siteId;
     return dto;
 }

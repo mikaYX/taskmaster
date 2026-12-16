@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
-import { CornerDownRight, FileText, Image as ImageIcon, Loader2, Paperclip, Reply, Send, Trash2, Upload, X } from 'lucide-react';
+import { CornerDownRight, FileText, Image as ImageIcon, Loader2, Paperclip, Pencil, Reply, Send, Trash2, Upload, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -17,11 +17,12 @@ import {
     useMarkCommentsRead,
     useTodoAttachments,
     useTodoComments,
+    useUpdateTodoComment,
 } from '@/hooks/use-todos';
 import { getDateLocale } from '@/lib/date-locale';
 import { cn } from '@/lib/utils';
 import { MentionTextarea, type PickedMention } from './mention-textarea';
-import { mentionsStillInText, splitMentions } from './todo-mentions';
+import { mentionsStillInText, pickedFromComment, splitMentions } from './todo-mentions';
 
 interface TodoDetailsSheetProps {
     todo: Todo | null;
@@ -78,6 +79,9 @@ function DetailsBody({
     const [replyTo, setReplyTo] = useState<TodoComment | null>(null);
     const [replyDraft, setReplyDraft] = useState('');
     const [replyPicked, setReplyPicked] = useState<PickedMention[]>([]);
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editDraft, setEditDraft] = useState('');
+    const [editPicked, setEditPicked] = useState<PickedMention[]>([]);
     // The comment a link pointed at is highlighted for a few seconds.
     const [flashEnded, setFlashEnded] = useState(false);
     const flashId = focusCommentId && !flashEnded ? focusCommentId : null;
@@ -87,6 +91,7 @@ function DetailsBody({
     const comments = useTodoComments(todo.id);
     const attachments = useTodoAttachments(todo.id);
     const addComment = useAddTodoComment(todo.id);
+    const updateComment = useUpdateTodoComment(todo.id);
     const deleteComment = useDeleteTodoComment(todo.id);
     const addAttachment = useAddTodoAttachment(todo.id);
     const deleteAttachment = useDeleteTodoAttachment(todo.id);
@@ -161,6 +166,25 @@ function DetailsBody({
         setReplyPicked([]);
     };
 
+    const startEdit = (comment: TodoComment) => {
+        setEditingId(comment.id);
+        setEditDraft(comment.body);
+        setEditPicked(pickedFromComment(comment));
+    };
+
+    const submitEdit = (e?: React.FormEvent) => {
+        e?.preventDefault();
+        const body = editDraft.trim();
+        if (!body || editingId === null) return;
+        updateComment.mutate(
+            { commentId: editingId, body, mentions: mentionsStillInText(body, editPicked) },
+            {
+                onSuccess: () => setEditingId(null),
+                onError: (error) => toast.error(getErrorMessage(error, t('todos.details.editFailed'))),
+            },
+        );
+    };
+
     const excerpt = (text: string) => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
 
     const renderComment = (comment: TodoComment, isReply: boolean) => (
@@ -177,22 +201,61 @@ function DetailsBody({
                     <span className="font-medium text-foreground">{personName(comment.user)}</span>
                     {' · '}
                     {ago(comment.createdAt)}
+                    {comment.editedAt && !comment.deleted && ` (${t('todos.details.edited')})`}
                 </p>
-                {!comment.deleted && canDelete(comment.userId) && (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                        aria-label={t('todos.details.deleteComment')}
-                        disabled={deleteComment.isPending}
-                        onClick={() => deleteComment.mutate(comment.id)}
-                    >
-                        <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                {!comment.deleted && editingId !== comment.id && (
+                    <span className="flex shrink-0">
+                        {comment.userId === currentUserId && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-muted-foreground hover:text-primary"
+                                aria-label={t('todos.details.editComment')}
+                                onClick={() => startEdit(comment)}
+                            >
+                                <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                        )}
+                        {canDelete(comment.userId) && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                                aria-label={t('todos.details.deleteComment')}
+                                disabled={deleteComment.isPending}
+                                onClick={() => deleteComment.mutate(comment.id)}
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        )}
+                    </span>
                 )}
             </div>
             {comment.deleted ? (
                 <p className="mt-1 text-sm italic text-muted-foreground">{t('todos.details.deletedComment')}</p>
+            ) : editingId === comment.id ? (
+                <form onSubmit={submitEdit} className="mt-2 space-y-2">
+                    <MentionTextarea
+                        todoId={todo.id}
+                        value={editDraft}
+                        onChange={setEditDraft}
+                        picked={editPicked}
+                        onPick={(m) => setEditPicked((list) => [...list, m])}
+                        onSubmit={() => submitEdit()}
+                        rows={2}
+                        autoFocus
+                        label={t('todos.details.editComment')}
+                        placeholder={t('todos.details.newCommentPlaceholder')}
+                    />
+                    <div className="flex gap-2">
+                        <Button type="submit" size="sm" disabled={!editDraft.trim() || updateComment.isPending}>
+                            {t('common.save')}
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setEditingId(null)}>
+                            {t('common.cancel')}
+                        </Button>
+                    </div>
+                </form>
             ) : (
                 <>
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm">

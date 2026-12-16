@@ -63,7 +63,8 @@ export const JOB_DEFINITIONS = {
   'todo-maintenance': {
     name: 'todo-maintenance',
     cron: '10 0 * * *',
-    description: 'Todolist upkeep: removes old notifications of the bell',
+    description:
+      'Todolist upkeep: removes old notifications of the bell and todos deleted more than 30 days ago',
     lockTtlSeconds: 300,
   },
   'todo-reminders': {

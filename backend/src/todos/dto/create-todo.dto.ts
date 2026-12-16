@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -16,6 +18,9 @@ import { MAX_REMIND_BEFORE_MINUTES } from '../todo-reminder-time';
 
 /** HH:mm, 24-hour. */
 export const DUE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Subtasks created in one go, and lines of a template. */
+export const MAX_SUBTASKS = 50;
 
 export class CreateTodoDto {
   @IsNotEmpty()
@@ -65,4 +70,18 @@ export class CreateTodoDto {
   @IsOptional()
   @IsInt()
   parentId?: number;
+
+  /** One of the person's sites; without it, the one they work on. */
+  @IsOptional()
+  @IsInt()
+  siteId?: number;
+
+  /** Titles of the subtasks to create with it, in order. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_SUBTASKS)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(255, { each: true })
+  subtasks?: string[];
 }

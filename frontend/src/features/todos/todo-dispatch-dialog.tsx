@@ -26,8 +26,8 @@ function TodoDispatchForm({ todo, teams, saving = false, onSave, onClose }: Omit
     const { t } = useTranslation();
     const [pick, setPick] = useState<string[]>([]);
 
-    // A todo of one team goes to that team's people; one held in person may go to any team they lead.
-    const scope = todo.groupId === null ? teams : teams.filter((team) => team.id === todo.groupId);
+    // A todo of one team goes to that team's people; one held in person may go to any team they lead on its site.
+    const scope = todo.groupId === null ? teams.filter((team) => team.siteId === todo.siteId) : teams.filter((team) => team.id === todo.groupId);
     const people = new Map<number, DispatchTeam['members'][number]>();
     scope.forEach((team) => team.members.forEach((member) => people.set(member.id, member)));
     const sections = assignmentSections(t, scope, [...people.values()]);

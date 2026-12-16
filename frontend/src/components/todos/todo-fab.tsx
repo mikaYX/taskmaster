@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { getErrorMessage } from '@/api/http';
 import { useTodos, useCreateTodo, useUpdateTodo } from '@/hooks/use-todos';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -10,14 +12,17 @@ import { ArrowRight, CalendarDays, CheckSquare, ExternalLink, Loader2, PartyPopp
 import type { Todo } from '@/api/todos';
 import { useAuthStore } from '@/stores';
 import { cn } from '@/lib/utils';
-import { daysUntilDue, describeDue } from '@/features/todos/todo-due';
+import { daysUntilDue, describeDue, todayInput } from '@/features/todos/todo-due';
 import { todoLink } from '@/features/todos/todo-link';
 import { isMyTodo } from '@/features/todos/todo-mine';
-import { PRIORITY_DOT } from '@/features/todos/todo-priority';
+import { PRIORITY_CIRCLE } from '@/features/todos/todo-priority';
+import { PriorityFlag } from '@/features/todos/priority-flag';
+import { CompleteTodoDialog, type BlockedTodo } from '@/features/todos/complete-todo-dialog';
 import { parseQuickAdd } from '@/features/todos/todo-quick-add';
 import { TodoQuickAddHelp } from '@/features/todos/todo-quick-add-help';
 import { TodoAttentionBadge } from '@/features/todos/todo-attention-badge';
 import { useUndoableDelete } from '@/features/todos/use-undoable-delete';
+import { DeleteTodoDialog } from '@/features/todos/delete-todo-dialog';
 import { DateInput } from '@/components/ui/date-input';
 
 type Section = 'overdue' | 'today' | 'upcoming' | 'noDate';
@@ -39,26 +44,30 @@ export function TodoFab() {
     const [isOpen, setIsOpen] = useState(false);
     const [newTitle, setNewTitle] = useState('');
     const [newDueDate, setNewDueDate] = useState('');
+    const [blocked, setBlocked] = useState<BlockedTodo | null>(null);
     const navigate = useNavigate();
 
     const { data: todos } = useTodos();
     const createTodo = useCreateTodo();
     const updateTodo = useUpdateTodo();
-    const { pendingIds, requestDelete } = useUndoableDelete();
+    const { pendingIds, requestDelete, confirmation } = useUndoableDelete();
+
+    const fail = (key: string) => (error: unknown) => toast.error(getErrorMessage(error, t(key)));
 
     const handleAddTodo = (e: React.FormEvent) => {
         e.preventDefault();
         // Same quick-add words as the full page: "@demain @14h30 !urgente".
         const quick = parseQuickAdd(newTitle);
         if (!quick.title) return;
-        const dueDate = quick.dueDate ?? (newDueDate || undefined);
+        // A time without a date means today, as on the full page.
+        const dueDate = quick.dueDate ?? (newDueDate || (quick.dueTime ? todayInput() : undefined));
 
         createTodo.mutate(
             {
                 title: quick.title,
                 scope: 'PRIVATE',
                 dueDate,
-                dueTime: dueDate ? quick.dueTime : undefined,
+                dueTime: quick.dueTime,
                 priority: quick.priority,
             },
             {
@@ -66,8 +75,15 @@ export function TodoFab() {
                     setNewTitle('');
                     setNewDueDate('');
                 },
+                onError: fail('todos.errors.create'),
             },
         );
+    };
+
+    const toggle = (todo: Todo, checked: boolean) => {
+        const open = (todos ?? []).filter((t) => t.parentId === todo.id && !t.isCompleted);
+        if (checked && open.length > 0) setBlocked({ todo, open });
+        else updateTodo.mutate({ id: todo.id, dto: { isCompleted: checked } }, { onError: fail('todos.errors.update') });
     };
 
     // "My tasks": my own private todos and those assigned to me in person: not everything
@@ -190,27 +206,17 @@ export function TodoFab() {
                                                     key={todo.id}
                                                     className="group relative flex items-start gap-3 overflow-hidden rounded-lg border bg-card py-2.5 pl-3.5 pr-2 shadow-xs transition-all hover:border-primary/25 hover:shadow-sm"
                                                 >
-                                                    {PRIORITY_DOT[todo.priority] && (
-                                                        <span
-                                                            role="img"
-                                                            aria-label={t('todos.priorityAria', {
-                                                                priority: t(`todos.priorities.${todo.priority}`).toLowerCase(),
-                                                            })}
-                                                            className={cn('absolute inset-y-0 left-0 w-1', PRIORITY_DOT[todo.priority])}
-                                                        />
-                                                    )}
                                                     <Checkbox
-                                                        className="mt-0.5 h-[18px] w-[18px] rounded-full"
+                                                        className={cn('mt-0.5 h-[18px] w-[18px] rounded-full border-2', PRIORITY_CIRCLE[todo.priority])}
                                                         checked={todo.isCompleted}
                                                         aria-label={t('todos.item.complete', { title: todo.title })}
-                                                        onCheckedChange={(checked) =>
-                                                            updateTodo.mutate({ id: todo.id, dto: { isCompleted: checked === true } })
-                                                        }
+                                                        onCheckedChange={(checked) => toggle(todo, checked === true)}
                                                     />
                                                     <div className="min-w-0 flex-1">
                                                         <p className="break-words text-sm font-medium leading-snug">{todo.title}</p>
-                                                        {(due || todo.scope === 'COLLECTIVE') && (
+                                                        {(due || todo.scope === 'COLLECTIVE' || todo.priority !== 'NORMAL') && (
                                                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                                                                <PriorityFlag priority={todo.priority} />
                                                                 {due && (
                                                                     <span
                                                                         className={cn(
@@ -256,7 +262,7 @@ export function TodoFab() {
                                                             size="icon"
                                                             aria-label={t('todos.item.delete')}
                                                             className="h-7 w-7 shrink-0 text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-                                                            onClick={() => requestDelete(todo)}
+                                                            onClick={() => requestDelete(todo, (todos ?? []).filter((t) => t.parentId === todo.id).length)}
                                                         >
                                                             <Trash2 className="h-3.5 w-3.5" />
                                                         </Button>
@@ -270,6 +276,17 @@ export function TodoFab() {
                         </div>
                     )}
                 </div>
+                <DeleteTodoDialog {...confirmation} />
+                <CompleteTodoDialog
+                    blocked={blocked}
+                    onCompleteAll={({ id }) =>
+                        updateTodo.mutate(
+                            { id, dto: { isCompleted: true, completeSubtasks: true } },
+                            { onError: fail('todos.errors.update') },
+                        )
+                    }
+                    onClose={() => setBlocked(null)}
+                />
             </SheetContent>
         </Sheet>
     );

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { todosApi, inboxApi, type CreateTodoDto, type DispatchTeam, type Todo, type TodoScope, type UpdateTodoDto } from '../api/todos';
+import { todosApi, inboxApi, type CreateTodoDto, type CreateTodoTemplateDto, type DispatchTeam, type Todo, type TodoScope, type UpdateTodoDto } from '../api/todos';
 
 /** Lists refresh by themselves, so a colleague ticking a collective todo shows up. */
 const LIST_REFRESH_MS = 30_000;
@@ -19,6 +19,8 @@ export const todoKeys = {
     personalSummary: ['todos', 'summary', 'personal'] as const,
     mentionTargets: (id: number) => ['todos', 'detail', id, 'mention-targets'] as const,
     history: (scope: TodoScope | undefined, search: string) => ['todos', 'history', scope, search] as const,
+    trash: ['todos', 'trash'] as const,
+    templates: ['todos', 'templates'] as const,
     preferences: ['todos', 'preferences'] as const,
     dispatchTargets: ['todos', 'dispatch-targets'] as const,
     comments: (id: number) => ['todos', 'detail', id, 'comments'] as const,
@@ -97,7 +99,9 @@ export function useUpdateTodo() {
                               ...(dto.priority !== undefined && { priority: dto.priority }),
                               ...(dto.isCompleted !== undefined && { isCompleted: dto.isCompleted }),
                           }
-                        : t,
+                        : dto.completeSubtasks && t.parentId === id
+                          ? { ...t, isCompleted: true }
+                          : t,
                 ),
             );
             return { previous };
@@ -111,6 +115,19 @@ export function useUpdateTodo() {
     });
 }
 
+/** The same list with `ids` in their new order, in the places those todos already held. */
+export function reordered(todos: Todo[], ids: number[]): Todo[] {
+    const byId = new Map(todos.map((t) => [t.id, t]));
+    const next = ids.filter((id) => byId.has(id));
+    let index = 0;
+    return todos.map((t) => {
+        if (!ids.includes(t.id)) return t;
+        const moved = byId.get(next[index])!;
+        index += 1;
+        return { ...moved, position: index };
+    });
+}
+
 /** Saves the manual order of one priority group (ids top to bottom). */
 export function useReorderTodos() {
     const queryClient = useQueryClient();
@@ -121,7 +138,7 @@ export function useReorderTodos() {
             await queryClient.cancelQueries({ queryKey: todoKeys.lists });
             const previous = queryClient.getQueriesData<Todo[]>({ queryKey: todoKeys.lists });
             queryClient.setQueriesData<Todo[]>({ queryKey: todoKeys.lists }, (todos) =>
-                todos?.map((t) => (ids.includes(t.id) ? { ...t, position: ids.indexOf(t.id) + 1 } : t)),
+                todos && reordered(todos, ids),
             );
             return { previous };
         },
@@ -138,7 +155,7 @@ export function useClearCompletedTodos() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (scope: TodoScope) => todosApi.clearCompleted(scope),
+        mutationFn: ({ scope, ids }: { scope: TodoScope; ids: number[] }) => todosApi.clearCompleted(scope, ids),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: todoKeys.all });
         },
@@ -152,6 +169,51 @@ export function useDeleteTodo() {
         mutationFn: (id: number) => todosApi.remove(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: todoKeys.all });
+        },
+    });
+}
+
+/** Deleted todos that can still be restored. */
+export function useTodoTrash(enabled: boolean) {
+    return useQuery({ queryKey: todoKeys.trash, queryFn: () => todosApi.trash(), enabled });
+}
+
+/** Restores a todo of the trash, or deletes it for good. */
+export function useTrashAction(action: 'restore' | 'purge') {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: number) => todosApi[action](id),
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: todoKeys.all });
+        },
+    });
+}
+
+export function useTodoTemplates(enabled: boolean) {
+    return useQuery({ queryKey: todoKeys.templates, queryFn: () => todosApi.templates(), enabled });
+}
+
+/** Creates a template, or changes the one whose id is given. */
+export function useSaveTodoTemplate() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ id, dto }: { id: number | null; dto: CreateTodoTemplateDto }) =>
+            id === null ? todosApi.createTemplate(dto) : todosApi.updateTemplate(id, dto),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: todoKeys.templates });
+        },
+    });
+}
+
+export function useDeleteTodoTemplate() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: number) => todosApi.removeTemplate(id),
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: todoKeys.templates });
         },
     });
 }
@@ -219,6 +281,18 @@ export function useAddTodoComment(id: number) {
         mutationFn: (dto: { body: string; parentId?: number; mentions?: string[] }) => todosApi.addComment(id, dto),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: todoKeys.all });
+        },
+    });
+}
+
+export function useUpdateTodoComment(id: number) {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ commentId, ...dto }: { commentId: number; body: string; mentions?: string[] }) =>
+            todosApi.updateComment(id, commentId, dto),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: todoKeys.comments(id) });
         },
     });
 }

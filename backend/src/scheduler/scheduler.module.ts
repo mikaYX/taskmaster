@@ -23,6 +23,7 @@ import { AuditScheduler } from './audit.scheduler';
 import { TasksModule } from '../tasks/tasks.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EmailModule } from '../email/email.module';
+import { TodosModule } from '../todos/todos.module';
 import { DelegationsModule } from '../modules/delegations/delegations.module';
 
 /**
@@ -40,6 +41,7 @@ import { DelegationsModule } from '../modules/delegations/delegations.module';
     NotificationsModule,
     EmailModule,
     DelegationsModule,
+    TodosModule,
   ],
   controllers: [JobsController],
   providers: [

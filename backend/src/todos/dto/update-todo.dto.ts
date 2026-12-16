@@ -11,7 +11,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { TodoPriority } from '@prisma/client';
+import { TodoPriority, TodoScope } from '@prisma/client';
 import { MAX_REMIND_BEFORE_MINUTES } from '../todo-reminder-time';
 import { DUE_TIME_PATTERN } from './create-todo.dto';
 
@@ -47,6 +47,11 @@ export class UpdateTodoDto {
   @IsBoolean()
   isCompleted?: boolean;
 
+  /** With `isCompleted: true`: ticks the open subtasks too. Without it they block the parent. */
+  @IsOptional()
+  @IsBoolean()
+  completeSubtasks?: boolean;
+
   @IsOptional()
   @IsEnum(TodoPriority)
   priority?: TodoPriority;
@@ -60,4 +65,14 @@ export class UpdateTodoDto {
   @IsOptional()
   @IsInt()
   assigneeId?: number | null;
+
+  /** COLLECTIVE shares a private todo; a shared one never becomes private again. */
+  @IsOptional()
+  @IsEnum(TodoScope)
+  scope?: TodoScope;
+
+  /** Moves the todo to another site of the person, with its subtasks. */
+  @IsOptional()
+  @IsInt()
+  siteId?: number;
 }

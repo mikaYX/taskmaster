@@ -134,6 +134,17 @@ Examples of schedules are in [Use cases](use-cases.md).
 - reminders by email or push notification, set under **Reminders**;
 - **History** lists everything ticked in the private or collective list;
 - the **time** of a todo is its **due time**, not a start time. Without a time, reminders use 09:00 (application time zone).
+- if you work on **several sites**, the page gathers the todos of all of them, whatever the site picked in the header. Each todo shows its site, and you can filter by site and choose the site of a todo when adding or editing it. Moving a todo to another site removes its team and the person in charge;
+- a manager can turn a private todo into a collective one when editing it. It cannot become private again;
+- a collective todo given to a team is visible to that team and to the person who created it;
+- deleting a todo asks for confirmation first;
+- **Trash** keeps deleted todos for 30 days, with their subtasks, comments and files. **Restore** puts one back in its list;
+- on a phone, the **…** menu of a todo edits, moves or deletes it;
+- a todo with **subtasks** can only be completed once they all are. Ticking it shows what is left, and **Complete all** ticks everything at once. Unticking or adding a subtask reopens the todo.
+
+### Checklist templates
+
+**Templates** saves a list of subtasks you use often, for example the arrival of a new colleague. **Use** fills in a new todo, which you can adjust before adding it. A template is private or shared with a site; shared templates are managed by the managers of the site, who get a **collective** todo from them, ready to assign.
 
 ### Comments and discussions
 

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Todo } from '@/api/todos';
@@ -112,13 +112,31 @@ describe('TodoItem collective', () => {
             onDragOver: vi.fn(),
             onDrop: vi.fn(),
             onMove,
+            isFirst: true,
+            isLast: false,
         };
         const { user } = setup({ drag });
 
         screen.getByRole('button', { name: /Déplacer/ }).focus();
         await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
 
-        expect(onMove).toHaveBeenCalledWith(1);
+        expect(onMove).toHaveBeenCalledWith('down');
+
+        // On a phone nothing can be dragged: the same moves are in a menu.
+        await user.click(screen.getByRole('button', { name: /Autres actions/ }));
+        expect(screen.getByRole('menuitem', { name: 'Monter' }).getAttribute('aria-disabled')).toBe('true');
+        await user.click(screen.getByRole('menuitem', { name: 'Mettre en dernier' }));
+        expect(onMove).toHaveBeenLastCalledWith('bottom');
+    });
+
+    it('names the site only for someone who works on several', () => {
+        const onSite = { ...todo, site: { id: 2, name: 'Lyon' } };
+        setup({ todo: onSite });
+        expect(screen.queryByText('Lyon')).toBeNull();
+        cleanup();
+
+        setup({ todo: onSite, showSite: true });
+        expect(screen.getByText('Lyon')).toBeTruthy();
     });
 });
 
@@ -129,7 +147,7 @@ describe('TodoItem', () => {
         expect(screen.getByText('1/2')).toBeTruthy();
         expect(screen.queryByText('Étape 2')).toBeNull();
 
-        await user.click(screen.getByRole('button', { name: 'Afficher les sous-tâches' }));
+        await user.click(screen.getByRole('button', { name: /Afficher les sous-tâches/ }));
 
         expect(screen.getByText('Étape 2')).toBeTruthy();
         expect(screen.getByText('Étape 3')).toBeTruthy();
@@ -138,7 +156,7 @@ describe('TodoItem', () => {
     it('adds a subtask from the expanded list', async () => {
         const { user, onAddSubtask } = setup();
 
-        await user.click(screen.getByRole('button', { name: 'Afficher les sous-tâches' }));
+        await user.click(screen.getByRole('button', { name: 'Ajouter une sous-tâche' }));
         await user.type(screen.getByLabelText('Nouvelle sous-tâche'), 'Réserver la salle');
         await user.click(screen.getByRole('button', { name: 'Ajouter' }));
 
@@ -201,20 +219,43 @@ describe('TodoItem', () => {
     });
 });
 
-describe('TodoItem scope marker', () => {
-    it('marks a private todo with P', () => {
+describe('TodoItem markers', () => {
+    it('tells private from collective todos, but not on subtasks', () => {
         setup();
-        expect(screen.getByRole('img', { name: 'Tâche privée' }).textContent).toBe('P');
-    });
-
-    it('marks a collective todo with C', () => {
+        expect(screen.getByRole('img', { name: 'Tâche privée' })).toBeTruthy();
+        cleanup();
         setup({ todo: collective });
-        expect(screen.getByRole('img', { name: 'Tâche collective' }).textContent).toBe('C');
+        expect(screen.getByRole('img', { name: 'Tâche collective' })).toBeTruthy();
+        cleanup();
+        setup({ todo: subtask(2, false) });
+        expect(screen.queryByRole('img')).toBeNull();
     });
 
-    it('does not mark subtasks', () => {
+    it('names an unusual priority in words, not only with a color', () => {
+        setup({ todo: { ...todo, priority: 'URGENT' } });
+        expect(screen.getByText('Urgente')).toBeTruthy();
+    });
+
+    it('says "Normale" too on a todo, but not on its subtasks', () => {
+        setup();
+        expect(screen.getByText('Normale')).toBeTruthy();
+        cleanup();
         setup({ todo: subtask(2, false) });
-        expect(screen.queryByRole('img', { name: 'Tâche privée' })).toBeNull();
+        expect(screen.queryByText('Normale')).toBeNull();
+    });
+
+    it('puts the subtask counter after the markers, so the lines of the list line up', () => {
+        setup({ todo: { ...todo, priority: 'HIGH' }, subtasks: [subtask(2, true), subtask(3, false)] });
+        const flag = screen.getByText('Haute');
+        const marker = screen.getByRole('img', { name: 'Tâche privée' });
+        const counter = screen.getByText('1/2');
+        expect(flag.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(marker.compareDocumentPosition(counter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('opens the web address of a title', () => {
+        setup({ todo: { ...todo, title: 'Voir https://example.com' } });
+        expect(screen.getByRole('link', { name: 'https://example.com' }).getAttribute('rel')).toContain('noopener');
     });
 });
 

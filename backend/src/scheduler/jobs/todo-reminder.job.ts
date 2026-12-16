@@ -96,6 +96,7 @@ export class TodoReminderJob implements SchedulerJob {
     const todos = await this.prisma.client.todo.findMany({
       where: {
         isCompleted: false,
+        deletedAt: null,
         reminderSentAt: null,
         dueDate: {
           gte: new Date(now.getTime() - LOOK_BACK_DAYS * DAY_MS),
@@ -112,6 +113,8 @@ export class TodoReminderJob implements SchedulerJob {
         groupId: true,
         user: { select: RECIPIENT_SELECT },
         assignee: { select: RECIPIENT_SELECT },
+        // A subtask cannot be assigned: it belongs to whoever has its parent.
+        parent: { select: { assignee: { select: RECIPIENT_SELECT } } },
         group: {
           select: {
             members: { select: { user: { select: RECIPIENT_SELECT } } },
@@ -131,11 +134,12 @@ export class TodoReminderJob implements SchedulerJob {
       if (!isReminderDue(now, due, todo.remindBeforeMinutes)) continue;
       handled.push(todo.id);
 
+      const assignee = todo.assignee ?? todo.parent?.assignee;
       let people: Recipient[];
       if (todo.scope === 'PRIVATE') {
         people = [todo.user];
-      } else if (todo.assignee) {
-        people = [todo.assignee];
+      } else if (assignee) {
+        people = [assignee];
       } else if (todo.group) {
         people = todo.group.members
           .map((m) => m.user)

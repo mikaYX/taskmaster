@@ -48,6 +48,7 @@ model User {
   groupMemberships          UserGroupMembership[]
   sites                     UserSiteAssignment[]
   todos                     Todo[]                     @relation("TodoOwner")
+  todoTemplates             TodoTemplate[]             @relation("TodoTemplateOwner")
   completedTodos            Todo[]                     @relation("TodoCompletedBy")
   assignedTodos             Todo[]                     @relation("TodoAssignee")
   todoComments              TodoComment[]
@@ -62,8 +63,8 @@ model User {
   todoReminderCollective    Boolean                    @default(true) @map("todo_reminder_collective")
   taskEvidence              TaskEvidence[]
   correctiveAssignments     CorrectiveAction[]         @relation("CorrectiveAssignee")
-  validatedActions CorrectiveAction[] @relation("CorrectiveValidator")
-  actionValidations TaskActionValidation[] @relation("ActionValidationUser")
+  validatedActions          CorrectiveAction[]         @relation("CorrectiveValidator")
+  actionValidations         TaskActionValidation[]     @relation("ActionValidationUser")
   correctiveReports         CorrectiveAction[]         @relation("CorrectiveCreator")
 
   @@index([email])
@@ -94,6 +95,7 @@ model Site {
   tasks                Task[]
   users                UserSiteAssignment[]
   todos                Todo[]
+  todoTemplates        TodoTemplate[]
 
   @@index([parentId])
   @@map("sites")
@@ -224,7 +226,7 @@ model Task {
   delegations             TaskDelegation[]
   groupAssignments        TaskGroupAssignment[]
   taskNotifications       TaskNotification[]
-  escalation        TaskEscalation?
+  escalation              TaskEscalation?
   overrides               TaskOccurrenceOverride[]
   evidence                TaskEvidence[]
   correctiveActions       CorrectiveAction[]
@@ -435,15 +437,15 @@ model NotificationChannel {
 
 /// Alerts someone else when a missed or failed occurrence is left unresolved.
 model TaskEscalation {
-  taskId       Int      @id @map("task_id")
-  delayHours   Int      @map("delay_hours")
+  taskId        Int      @id @map("task_id")
+  delayHours    Int      @map("delay_hours")
   /// Occurrences that were due before this moment are never escalated.
-  enabledAt    DateTime @default(now()) @map("enabled_at") @db.Timestamptz(3)
-  emailUserIds Json?    @map("email_user_ids")
-  emailGroupIds Json?   @map("email_group_ids")
-  emailCustom  Json?    @map("email_custom")
-  channelIds   Json?    @map("channel_ids")
-  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  enabledAt     DateTime @default(now()) @map("enabled_at") @db.Timestamptz(3)
+  emailUserIds  Json?    @map("email_user_ids")
+  emailGroupIds Json?    @map("email_group_ids")
+  emailCustom   Json?    @map("email_custom")
+  channelIds    Json?    @map("channel_ids")
+  task          Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@map("task_escalations")
 }
@@ -543,6 +545,8 @@ model Todo {
   userId              Int               @map("user_id")
   groupId             Int?              @map("group_id")
   siteId              Int               @default(1) @map("site_id")
+  /// In the trash since then; a subtask deleted with its parent carries the same instant.
+  deletedAt           DateTime?         @map("deleted_at")
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
   user                User              @relation("TodoOwner", fields: [userId], references: [id], onDelete: Cascade)
@@ -562,7 +566,29 @@ model Todo {
   @@index([siteId, scope, isCompleted])
   @@index([parentId])
   @@index([assigneeId])
+  @@index([deletedAt])
   @@map("todos")
+}
+
+/// A ready-made checklist: filling the todo form from it gives the title, notes and subtasks.
+/// PRIVATE = its owner only; COLLECTIVE = everyone on the site, changed by managers.
+model TodoTemplate {
+  id          Int          @id @default(autoincrement())
+  title       String       @db.VarChar(255)
+  description String?      @db.Text
+  priority    TodoPriority @default(NORMAL)
+  scope       TodoScope    @default(PRIVATE)
+  subtasks    String[]
+  userId      Int          @map("user_id")
+  siteId      Int          @map("site_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  user        User         @relation("TodoTemplateOwner", fields: [userId], references: [id], onDelete: Cascade)
+  site        Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([siteId])
+  @@map("todo_templates")
 }
 
 model TodoComment {
@@ -574,6 +600,8 @@ model TodoComment {
   body       String               @db.Text
   /// Set when a root comment with replies was deleted: the slot stays, its text is gone.
   deletedAt  DateTime?            @map("deleted_at")
+  /// Set when its author changed the text afterwards.
+  editedAt   DateTime?            @map("edited_at")
   /// True for comments that existed before discussions shipped: they count as read for everyone.
   legacyRead Boolean              @default(false) @map("legacy_read")
   createdAt  DateTime             @default(now()) @map("created_at")
@@ -697,33 +725,33 @@ model TaskEvidence {
 }
 
 model CorrectiveAction {
-  id              Int       @id @default(autoincrement())
-  taskId          Int       @map("task_id")
-  instanceDate    DateTime  @map("instance_date") @db.Date
-  title           String    @db.VarChar(255)
+  id               Int       @id @default(autoincrement())
+  taskId           Int       @map("task_id")
+  instanceDate     DateTime  @map("instance_date") @db.Date
+  title            String    @db.VarChar(255)
   // One person or one team, never both: a team handles the action together.
-  assigneeId      Int?      @map("assignee_id")
-  assigneeGroupId Int?      @map("assignee_group_id")
-  createdById     Int       @map("created_by_id")
-  dueDate         DateTime? @map("due_date") @db.Date
-  state           String    @default("OPEN") @db.VarChar(20)
-  resolution      String?
-  closedAt        DateTime? @map("closed_at")
+  assigneeId       Int?      @map("assignee_id")
+  assigneeGroupId  Int?      @map("assignee_group_id")
+  createdById      Int       @map("created_by_id")
+  dueDate          DateTime? @map("due_date") @db.Date
+  state            String    @default("OPEN") @db.VarChar(20)
+  resolution       String?
+  closedAt         DateTime? @map("closed_at")
   /// Closing needs the approval of the validator (a person or a team).
-  needsValidation  Boolean @default(false) @map("needs_validation")
-  validatorId      Int?    @map("validator_id")
-  validatorGroupId Int?    @map("validator_group_id")
+  needsValidation  Boolean   @default(false) @map("needs_validation")
+  validatorId      Int?      @map("validator_id")
+  validatorGroupId Int?      @map("validator_group_id")
   /// Who asked for the approval: that person cannot give it.
-  submittedById    Int?    @map("submitted_by_id")
-  history          Json    @default("[]")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  task            Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  assignee        User?     @relation("CorrectiveAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
-  assigneeGroup   Group?    @relation("CorrectiveGroup", fields: [assigneeGroupId], references: [id], onDelete: Restrict)
-  createdBy       User      @relation("CorrectiveCreator", fields: [createdById], references: [id])
-  validator       User?     @relation("CorrectiveValidator", fields: [validatorId], references: [id])
-  validatorGroup  Group?    @relation("CorrectiveValidatorGroup", fields: [validatorGroupId], references: [id])
+  submittedById    Int?      @map("submitted_by_id")
+  history          Json      @default("[]")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  task             Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assignee         User?     @relation("CorrectiveAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  assigneeGroup    Group?    @relation("CorrectiveGroup", fields: [assigneeGroupId], references: [id], onDelete: Restrict)
+  createdBy        User      @relation("CorrectiveCreator", fields: [createdById], references: [id])
+  validator        User?     @relation("CorrectiveValidator", fields: [validatorId], references: [id])
+  validatorGroup   Group?    @relation("CorrectiveValidatorGroup", fields: [validatorGroupId], references: [id])
 
   @@unique([taskId, instanceDate])
   @@index([assigneeId, state])

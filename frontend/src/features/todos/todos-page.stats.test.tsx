@@ -117,11 +117,11 @@ describe('TodosPage priority filter and legend', () => {
         expect(screen.queryByText('Private chore')).toBeNull();
     });
 
-    it('explains the priority colors and the P / C markers in a legend', async () => {
+    it('explains the priority colors and the two lists in a legend', async () => {
         const user = setup();
         await user.click(screen.getByRole('button', { name: 'Legend' }));
 
-        expect(await screen.findByText(/Priority \(bar on the left/)).toBeTruthy();
+        expect(await screen.findByText(/Priority \(color of the circle/)).toBeTruthy();
         expect(screen.getByText('Private todo')).toBeTruthy();
         expect(screen.getByText('Collective todo')).toBeTruthy();
     });

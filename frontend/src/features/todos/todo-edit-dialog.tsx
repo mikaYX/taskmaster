@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { Todo, TodoPriority, UpdateTodoDto } from '@/api/todos';
+import type { Todo, TodoPriority, TodoScope, UpdateTodoDto } from '@/api/todos';
+import type { UserSite } from '@/api/types';
 import { buildTodoUpdate, formFromTodo } from './todo-update';
 import { PRIORITY_VALUES } from './todo-priority';
 import { REMIND_OPTIONS, remindToSelect } from './todo-schedule';
@@ -23,10 +24,14 @@ import { applyAssignment, assignmentSections, assignmentValue } from './todo-ass
 
 interface TodoEditDialogProps {
     todo: Todo | null;
-    /** Groups offered for a collective todo; omit for a private one. */
-    groups?: { id: number; name: string; memberCount?: number }[];
-    /** People a collective todo can be assigned to; omit when assignment is not offered. */
-    assignees?: { id: number; username: string; fullname: string | null }[];
+    /** Teams of a site, for a collective todo; omit when assignment is not offered. */
+    groupsOf?: (siteId?: number) => { id: number; name: string; memberCount?: number }[] | undefined;
+    /** People of a site a collective todo can be assigned to; omit when assignment is not offered. */
+    assigneesOf?: (siteId?: number) => { id: number; username: string; fullname: string | null }[] | undefined;
+    /** The sites the todo can move to; nothing is offered with a single one. */
+    sites?: UserSite[];
+    /** Managers may turn a private todo into a collective one. */
+    canShare?: boolean;
     saving?: boolean;
     onSave: (id: number, dto: UpdateTodoDto) => void;
     onClose: () => void;
@@ -40,8 +45,10 @@ export function TodoEditDialog({ todo, ...props }: TodoEditDialogProps) {
 
 function TodoEditForm({
     todo,
-    groups,
-    assignees,
+    groupsOf,
+    assigneesOf,
+    sites = [],
+    canShare = false,
     saving = false,
     onSave,
     onClose,
@@ -49,6 +56,13 @@ function TodoEditForm({
     const { t } = useTranslation();
     const [form, setForm] = useState(() => formFromTodo(todo));
     const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
+
+    const collective = form.scope === 'COLLECTIVE';
+    const groups = collective ? groupsOf?.(form.siteId) : undefined;
+    const assignees = collective ? assigneesOf?.(form.siteId) : undefined;
+    const isSubtask = todo.parentId !== null;
+    const offersScope = canShare && todo.scope === 'PRIVATE' && !isSubtask;
+    const offersSite = sites.length > 1 && !isSubtask;
 
     const canSave = form.title.trim().length > 0 && !saving;
 
@@ -167,7 +181,51 @@ function TodoEditForm({
                         </Select>
                     </div>
 
-                    {(groups || assignees) && todo.parentId === null && (
+                    {(offersScope || offersSite) && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            {offersScope && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="todo-edit-scope">{t('todos.dialog.scope')}</Label>
+                                    <Select
+                                        value={form.scope}
+                                        onValueChange={(value) => set({ scope: value as TodoScope, groupId: '', assigneeId: '' })}
+                                    >
+                                        <SelectTrigger id="todo-edit-scope" className="w-full">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="PRIVATE">{t('todos.item.scopePrivate')}</SelectItem>
+                                            <SelectItem value="COLLECTIVE">{t('todos.item.scopeCollective')}</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+                            {offersSite && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="todo-edit-site">{t('todos.dialog.site')}</Label>
+                                    <Select
+                                        value={form.siteId?.toString() ?? ''}
+                                        // The team or person picked belongs to the other site.
+                                        onValueChange={(value) => set({ siteId: Number(value), groupId: '', assigneeId: '' })}
+                                    >
+                                        <SelectTrigger id="todo-edit-site" className="w-full">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {sites.map((site) => (
+                                                <SelectItem key={site.siteId} value={String(site.siteId)}>{site.siteName}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+                            {offersScope && collective && (
+                                <p className="text-xs text-muted-foreground sm:col-span-2">{t('todos.dialog.scopeHint')}</p>
+                            )}
+                        </div>
+                    )}
+
+                    {(groups || assignees) && !isSubtask && (
                         <div className="space-y-2">
                             <Label htmlFor="todo-edit-target">{t('todos.dialog.assignTo')}</Label>
                             <TargetPicker

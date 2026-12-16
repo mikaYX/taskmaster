@@ -107,6 +107,24 @@ describe('TodoReminderJob', () => {
     expect(email.send.mock.calls[0][0].text).not.toContain('todoId');
   });
 
+  it('reminds the person in charge of the parent about a subtask, not the whole team', async () => {
+    todoModel.findMany.mockResolvedValue([
+      {
+        ...base,
+        scope: 'COLLECTIVE',
+        groupId: 4,
+        assignee: null,
+        parent: { assignee: person(5) },
+        group: { members: [{ user: person(6) }, { user: person(7) }] },
+      },
+    ]);
+
+    await job.execute(dayBefore);
+
+    expect(inbox.notify.mock.calls.map(([id]) => id)).toEqual([5]);
+    expect(todoModel.findMany.mock.calls[0][0].where.deletedAt).toBeNull();
+  });
+
   it('waits for the lead time the todo asked for', async () => {
     todoModel.findMany.mockResolvedValue([
       { ...base, dueTime: '14:30', remindBeforeMinutes: 60 },
@@ -251,10 +269,12 @@ describe('TodoReminderJob', () => {
 });
 
 describe('TodoMaintenanceJob', () => {
-  it('clears old notifications', async () => {
+  it('clears old notifications and the expired trash', async () => {
     const inbox = { purgeOld: jest.fn().mockResolvedValue(5) };
+    const todos = { purgeTrash: jest.fn().mockResolvedValue(1) };
     const job = new TodoMaintenanceJob(
       inbox as never,
+      todos as never,
       { register: jest.fn() } as never,
     );
     const now = new Date('2026-10-20T00:10:00Z');
@@ -262,5 +282,6 @@ describe('TodoMaintenanceJob', () => {
     await job.execute(now);
 
     expect(inbox.purgeOld).toHaveBeenCalledWith(now);
+    expect(todos.purgeTrash).toHaveBeenCalledWith(now);
   });
 });

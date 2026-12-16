@@ -84,3 +84,12 @@ export function splitMentions(body: string, mentions: TodoComment['mentions']): 
 export function mentionsStillInText(text: string, picked: Array<{ ref: string; label: string }>): string[] {
     return [...new Set(picked.filter((m) => text.includes(`@${m.label}`)).map((m) => m.ref))];
 }
+
+/** The mentions a stored comment already has, as if they had just been picked: for editing it. */
+export const pickedFromComment = (comment: Pick<TodoComment, 'mentions'>): Array<{ ref: string; label: string }> =>
+    (comment.mentions ?? []).flatMap((mention) =>
+        mentionTexts(mention).map((text) => ({
+            ref: mention.userId !== null ? `user:${mention.userId}` : `group:${mention.groupId}`,
+            label: text.slice(1),
+        })),
+    );

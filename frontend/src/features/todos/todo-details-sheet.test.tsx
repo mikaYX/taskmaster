@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({
     addMutate: vi.fn(),
     markMutate: vi.fn(),
     deleteMutate: vi.fn(),
+    editMutate: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-todos', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/hooks/use-todos', () => ({
     useTodoAttachments: () => ({ data: [], isLoading: false }),
     useAddTodoComment: () => ({ mutate: hooks.addMutate, isPending: false }),
     useDeleteTodoComment: () => ({ mutate: hooks.deleteMutate, isPending: false }),
+    useUpdateTodoComment: () => ({ mutate: hooks.editMutate, isPending: false }),
     useMarkCommentsRead: () => ({ mutate: hooks.markMutate, isPending: false }),
     useAddTodoAttachment: () => ({ mutate: vi.fn(), isPending: false }),
     useDeleteTodoAttachment: () => ({ mutate: vi.fn(), isPending: false }),
@@ -165,6 +167,31 @@ describe('TodoDetailsSheet discussions', () => {
         rerender(<TodoDetailsSheet todo={todo(2)} currentUserId={1} isManager={false} onClose={vi.fn()} />);
 
         expect((screen.getByLabelText('New comment') as HTMLTextAreaElement).value).toBe('');
+    });
+
+    it('lets authors edit their own comments, keeping the mentions still in the text', async () => {
+        const user = userEvent.setup();
+        hooks.comments.data = [
+            comment(1, { body: 'Not mine' }),
+            comment(2, {
+                userId: 1,
+                body: 'Ask @Marie',
+                editedAt: '2026-10-19T11:00:00.000Z',
+                mentions: [{ id: 1, userId: 2, groupId: null, user: author(2, 'Marie') }],
+            }),
+        ];
+        show();
+        expect(screen.getByText(/\(edited\)/)).toBeTruthy();
+
+        // One button only: nobody edits the comment of someone else.
+        await user.click(screen.getByRole('button', { name: 'Edit comment' }));
+        await user.type(screen.getByLabelText('Edit comment', { selector: 'textarea' }), ' today');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(hooks.editMutate).toHaveBeenCalledWith(
+            { commentId: 2, body: 'Ask @Marie today', mentions: ['user:2'] },
+            expect.anything(),
+        );
     });
 
     it('sends the mentions picked in the list with a new comment', async () => {

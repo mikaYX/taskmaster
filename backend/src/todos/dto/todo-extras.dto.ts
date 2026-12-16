@@ -1,3 +1,4 @@
+import { PickType } from '@nestjs/mapped-types';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -40,6 +41,11 @@ export class CreateTodoCommentDto {
   @Matches(/^(user|group):[1-9]\d{0,9}$/, { each: true })
   mentions?: string[];
 }
+
+export class UpdateTodoCommentDto extends PickType(CreateTodoCommentDto, [
+  'body',
+  'mentions',
+] as const) {}
 
 export class MarkCommentsReadDto {
   /** The highest comment id the person has actually been shown. */

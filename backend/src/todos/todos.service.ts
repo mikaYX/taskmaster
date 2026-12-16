@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import {
 import { createReadStream, promises as fs } from 'fs';
 import { basename, join } from 'path';
 import { randomUUID } from 'crypto';
+import { formatInTimeZone } from 'date-fns-tz';
 import { PrismaService } from '../prisma/prisma.service';
 import { getTodoAttachmentsDir } from '../config/app-paths';
 import { UserNotificationsService } from '../notifications/user-notifications.service';
@@ -25,7 +27,11 @@ import {
   TodoEmailReason,
 } from './todo-email.template';
 import { todoLink } from './todo-link';
-import { CreateTodoCommentDto } from './dto/todo-extras.dto';
+import { TodoActor } from './todo-actor.service';
+import {
+  CreateTodoCommentDto,
+  UpdateTodoCommentDto,
+} from './dto/todo-extras.dto';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { UpdateTodoDto } from './dto/update-todo.dto';
 import { Prisma, Todo, TodoScope } from '@prisma/client';
@@ -34,12 +40,23 @@ const USER_BRIEF = {
   select: { id: true, username: true, fullname: true, avatarUrl: true },
 };
 
-/** Who ticked the todo, who is in charge, and how much is attached. */
+/** Who ticked the todo, who is in charge, its site, and how much is attached. */
 const TODO_INCLUDE = {
   completedBy: USER_BRIEF,
   assignee: USER_BRIEF,
+  site: { select: { id: true, name: true } },
   _count: { select: { comments: true, attachments: true } },
 } satisfies Prisma.TodoInclude;
+
+const COMMENT_INCLUDE = {
+  user: USER_BRIEF,
+  mentions: {
+    include: {
+      user: { select: { id: true, username: true, fullname: true } },
+      group: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.TodoCommentInclude;
 
 // Postgres sorts enums in declaration order, so 'desc' puts URGENT first.
 // Inside a priority, the manual order (drag and drop) comes before the due date.
@@ -55,17 +72,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 const ATTACHMENTS_PER_TODO = 10;
 const HISTORY_PAGE = 30;
+const TRASH_PAGE = 200;
 
-const startOfUtcDay = (d: Date) =>
-  new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+/** How long a deleted todo can still be restored. */
+export const TRASH_RETENTION_DAYS = 30;
 
-/** The person acting, as the controller knows them. */
-export interface TodoActor {
-  userId: number;
-  role: string;
-  siteId: number;
-  groupIds: number[];
-}
+const isManager = (role: string) =>
+  role === 'MANAGER' || role === 'ADMIN' || role === 'SUPER_ADMIN';
 
 /** PNG, JPEG, WebP and PDF are recognised by their first bytes, never by the file name. */
 export function detectAttachmentType(buffer: Buffer): string | undefined {
@@ -118,74 +131,103 @@ export class TodosService {
     return { scope: TodoScope.PRIVATE, userId };
   }
 
-  private collectiveCondition(userGroupIds: number[]): Prisma.TodoWhereInput {
+  /**
+   * Collective todos of every site of the person: those for the whole site, those of
+   * their teams, and those they created (handing one to a team keeps it in reach).
+   */
+  private collectiveCondition(actor: TodoActor): Prisma.TodoWhereInput {
     return {
       scope: TodoScope.COLLECTIVE,
-      OR: [{ groupId: { in: userGroupIds } }, { groupId: null }],
-    };
-  }
-
-  private visibleTo(
-    userId: number,
-    userGroupIds: number[],
-    scope?: 'PRIVATE' | 'COLLECTIVE',
-  ): Prisma.TodoWhereInput {
-    if (scope === 'PRIVATE') return this.privateCondition(userId);
-    if (scope === 'COLLECTIVE') return this.collectiveCondition(userGroupIds);
-    return {
+      ...(actor.siteIds === null ? {} : { siteId: { in: actor.siteIds } }),
       OR: [
-        this.privateCondition(userId),
-        this.collectiveCondition(userGroupIds),
+        { groupId: { in: actor.groupIds } },
+        { groupId: null },
+        { userId: actor.userId },
       ],
     };
   }
 
-  async findAll(
-    userId: number,
-    userGroupIds: number[],
-    siteId: number,
+  private visibleTo(
+    actor: TodoActor,
     scope?: 'PRIVATE' | 'COLLECTIVE',
-  ) {
-    const twentyFourHoursAgo = new Date(Date.now() - DAY_MS);
+  ): Prisma.TodoWhereInput {
+    if (scope === 'PRIVATE') return this.privateCondition(actor.userId);
+    if (scope === 'COLLECTIVE') return this.collectiveCondition(actor);
+    return {
+      OR: [
+        this.privateCondition(actor.userId),
+        this.collectiveCondition(actor),
+      ],
+    };
+  }
 
+  /** The same rule as `visibleTo`, for a todo already loaded. */
+  private canSee(
+    todo: Pick<Todo, 'scope' | 'userId' | 'siteId' | 'groupId'>,
+    actor: TodoActor,
+  ) {
+    if (todo.scope === TodoScope.PRIVATE) return todo.userId === actor.userId;
+    if (actor.siteIds !== null && !actor.siteIds.includes(todo.siteId)) {
+      return false;
+    }
+    return (
+      todo.groupId == null ||
+      actor.groupIds.includes(todo.groupId) ||
+      todo.userId === actor.userId
+    );
+  }
+
+  async findAll(actor: TodoActor, scope?: 'PRIVATE' | 'COLLECTIVE') {
+    const current: Prisma.TodoWhereInput = {
+      OR: [
+        { isCompleted: false },
+        { completedAt: { gte: new Date(Date.now() - DAY_MS) } },
+      ],
+    };
     const todos = await this.prisma.client.todo.findMany({
       where: {
         AND: [
-          {
-            siteId,
-            OR: [
-              { isCompleted: false },
-              { completedAt: { gte: twentyFourHoursAgo } },
-            ],
-          },
-          this.visibleTo(userId, userGroupIds, scope),
+          { deletedAt: null },
+          // A subtask stays as long as its parent is listed, however long ago it was
+          // ticked: the progress of the parent counts it.
+          { OR: [{ parentId: null, ...current }, { parent: current }] },
+          this.visibleTo(actor, scope),
         ],
       },
       orderBy: TODO_ORDER,
       include: TODO_INCLUDE,
     });
-    return this.withUnread(todos, userId);
+    return this.withUnread(todos, actor.userId);
+  }
+
+  /** Due dates are stored as UTC midnight of a calendar day: today's, in the app timezone. */
+  private async today(now: Date): Promise<Date> {
+    const zone =
+      (await this.settings?.getRawValue('scheduler.timezone')) ||
+      'Europe/Paris';
+    return new Date(`${formatInTimeZone(now, zone, 'yyyy-MM-dd')}T00:00:00Z`);
   }
 
   /** Counters for the badges and the opening reminder: what needs attention now. */
   async summary(
-    userId: number,
-    userGroupIds: number[],
-    siteId: number,
+    actor: TodoActor,
     now: Date = new Date(),
     options: { personal?: boolean } = {},
   ) {
-    const start = startOfUtcDay(now);
+    const start = await this.today(now);
     const end = new Date(start.getTime() + DAY_MS);
     const open: Prisma.TodoWhereInput = {
       AND: [
-        { siteId, isCompleted: false, parentId: null },
-        this.visibleTo(userId, userGroupIds),
+        { deletedAt: null, isCompleted: false, parentId: null },
+        this.visibleTo(actor),
         // "My tasks": my own private todos and those assigned to me in person.
         ...(options.personal
           ? [
               {
-                OR: [this.privateCondition(userId), { assigneeId: userId }],
+                OR: [
+                  this.privateCondition(actor.userId),
+                  { assigneeId: actor.userId },
+                ],
               },
             ]
           : []),
@@ -200,7 +242,7 @@ export class TodosService {
       }),
       this.prisma.client.todo.count({ where: open }),
       this.prisma.client.todo.count({
-        where: { AND: [open, { assigneeId: userId }] },
+        where: { AND: [open, { assigneeId: actor.userId }] },
       }),
     ]);
     return { overdue, dueToday, open: total, mine };
@@ -208,21 +250,20 @@ export class TodosService {
 
   /** Every ticked todo, newest first, searchable: the 24-hour list forgets them. */
   async history(
-    userId: number,
-    userGroupIds: number[],
-    siteId: number,
+    actor: TodoActor,
     scope: 'PRIVATE' | 'COLLECTIVE' | undefined,
     options: { search?: string; cursor?: number; take?: number } = {},
   ) {
     const take = Math.min(Math.max(options.take ?? HISTORY_PAGE, 1), 100);
     const search = options.search?.trim();
+    const matches = { contains: search, mode: 'insensitive' as const };
     const rows = await this.prisma.client.todo.findMany({
       where: {
         AND: [
-          { siteId, isCompleted: true, parentId: null },
-          this.visibleTo(userId, userGroupIds, scope),
+          { deletedAt: null, isCompleted: true, parentId: null },
+          this.visibleTo(actor, scope),
           ...(search
-            ? [{ title: { contains: search, mode: 'insensitive' as const } }]
+            ? [{ OR: [{ title: matches }, { description: matches }] }]
             : []),
         ],
       },
@@ -234,7 +275,7 @@ export class TodosService {
     const hasMore = rows.length > take;
     const items = await this.withUnread(
       hasMore ? rows.slice(0, take) : rows,
-      userId,
+      actor.userId,
     );
     return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
   }
@@ -271,10 +312,6 @@ export class TodosService {
     }
   }
 
-  private isManager(role: string) {
-    return role === 'MANAGER' || role === 'ADMIN' || role === 'SUPER_ADMIN';
-  }
-
   private async isGroupMember(userId: number, groupId: number | null) {
     if (groupId === null) return true;
     const membership = await this.prisma.client.userGroupMembership.findFirst({
@@ -294,7 +331,8 @@ export class TodosService {
     userId: number,
   ) {
     const keys = Object.keys(dto).filter(
-      (k) => dto[k as keyof UpdateTodoDto] !== undefined,
+      (k) =>
+        k !== 'completeSubtasks' && dto[k as keyof UpdateTodoDto] !== undefined,
     );
     if (keys.length !== 1) return false;
     if (keys[0] === 'assigneeId') {
@@ -369,6 +407,7 @@ export class TodosService {
           select: {
             id: true,
             name: true,
+            siteId: true,
             members: {
               where: { user: { deletedAt: null } },
               select: {
@@ -382,43 +421,35 @@ export class TodosService {
     return rows.map(({ group }) => ({
       id: group.id,
       name: group.name,
+      siteId: group.siteId,
       memberCount: group.members.length,
       members: group.members.map((m) => m.user),
     }));
   }
 
-  private async findInSite(id: number, siteId: number) {
+  /**
+   * The todo, if this person is allowed to see it (same rule as the lists) and it is not
+   * in the trash. Same error in every case: don't leak IDs.
+   */
+  private async findVisible(id: number, actor: TodoActor) {
     const todo = await this.prisma.client.todo.findUnique({ where: { id } });
-    // Same error for a missing todo and one from another site: don't leak IDs.
-    if (!todo || todo.siteId !== siteId) {
+    if (!todo || todo.deletedAt || !this.canSee(todo, actor)) {
       throw new NotFoundException(`Todo with ID ${id} not found`);
     }
-    return todo;
-  }
-
-  /** The todo, if this person is allowed to see it (same rule as the lists). */
-  private async findVisible(id: number, actor: TodoActor) {
-    const todo = await this.findInSite(id, actor.siteId);
-    const visible =
-      todo.scope === TodoScope.PRIVATE
-        ? todo.userId === actor.userId
-        : todo.groupId === null || actor.groupIds.includes(todo.groupId);
-    if (!visible) throw new NotFoundException(`Todo with ID ${id} not found`);
     return todo;
   }
 
   /** Private todos belong to their owner; collective ones to managers. */
   private assertCanManage(
     todo: { scope: TodoScope; userId: number },
-    userId: number,
-    userRole: string,
+    actor: TodoActor,
   ) {
-    if (todo.scope === TodoScope.PRIVATE && todo.userId !== userId) {
+    if (todo.scope === TodoScope.PRIVATE && todo.userId !== actor.userId) {
       throw new ForbiddenException(
         'You can only change your own private todos',
       );
     }
-    if (todo.scope === TodoScope.COLLECTIVE && !this.isManager(userRole)) {
+    if (todo.scope === TodoScope.COLLECTIVE && !isManager(actor.role)) {
       throw new ForbiddenException(
         'You need MANAGER or above role to change collective todos',
       );
@@ -489,15 +520,12 @@ export class TodosService {
   // Create / update / delete
   // ------------------------------------------------------------------
 
-  async create(
-    dto: CreateTodoDto,
-    userId: number,
-    siteId: number,
-    userRole = 'USER',
-  ) {
+  async create(dto: CreateTodoDto, actor: TodoActor) {
     if (dto.parentId != null) {
-      return this.createSubtask(dto, dto.parentId, userId, siteId, userRole);
+      return this.createSubtask(dto, dto.parentId, actor);
     }
+    const { userId } = actor;
+    const siteId = this.creationSite(dto.siteId, actor);
     if (dto.groupId != null) {
       await this.assertGroupInSite(dto.groupId, siteId);
     }
@@ -520,6 +548,20 @@ export class TodosService {
         assigneeId: dto.assigneeId ?? null,
         userId,
         siteId,
+        ...(dto.subtasks?.length
+          ? {
+              subtasks: {
+                create: dto.subtasks.map((title, index) => ({
+                  title,
+                  position: index + 1,
+                  scope: dto.scope,
+                  groupId: dto.groupId,
+                  userId,
+                  siteId,
+                })),
+              },
+            }
+          : {}),
       },
       include: TODO_INCLUDE,
     });
@@ -527,6 +569,22 @@ export class TodosService {
       await this.announceCreated(todo, userId);
     }
     return todo;
+  }
+
+  /** The site asked for, when the person may use it, else the one they work on. */
+  private creationSite(asked: number | undefined, actor: TodoActor): number {
+    if (
+      asked !== undefined &&
+      actor.siteIds !== null &&
+      !actor.siteIds.includes(asked)
+    ) {
+      throw new NotFoundException(`Site with ID ${asked} not found`);
+    }
+    const siteId = asked ?? actor.siteId;
+    if (siteId === undefined) {
+      throw new BadRequestException('Choose a site for this todo');
+    }
+    return siteId;
   }
 
   /**
@@ -707,16 +765,19 @@ export class TodosService {
   private async createSubtask(
     dto: CreateTodoDto,
     parentId: number,
-    userId: number,
-    siteId: number,
-    userRole: string,
+    actor: TodoActor,
   ) {
-    const parent = await this.findInSite(parentId, siteId);
+    const parent = await this.findVisible(parentId, actor);
     if (parent.parentId !== null) {
       throw new BadRequestException('A subtask cannot have subtasks');
     }
-    this.assertCanManage(parent, userId, userRole);
+    this.assertCanManage(parent, actor);
+    const last = await this.prisma.client.todo.aggregate({
+      where: { parentId },
+      _max: { position: true },
+    });
 
+    await this.reopenParent(parent.isCompleted ? parent.id : null);
     return this.prisma.client.todo.create({
       data: {
         title: dto.title,
@@ -729,34 +790,30 @@ export class TodosService {
         groupId: parent.groupId,
         parentId: parent.id,
         userId: parent.userId,
-        siteId,
+        siteId: parent.siteId,
+        // New ones go last, in the order they are typed.
+        position: (last._max.position ?? 0) + 1,
       },
       include: TODO_INCLUDE,
     });
   }
 
-  async update(
-    id: number,
-    dto: UpdateTodoDto,
-    userId: number,
-    userRole: string,
-    siteId: number,
-  ) {
-    const todo = await this.findInSite(id, siteId);
+  async update(id: number, dto: UpdateTodoDto, actor: TodoActor) {
+    const { userId } = actor;
+    const todo = await this.findVisible(id, actor);
+    const { scope, siteId } = this.destination(todo, dto, actor);
+    const moves = siteId !== todo.siteId;
+    // The team and the person in charge belong to the site the todo leaves.
+    const groupId = moves ? (dto.groupId ?? null) : dto.groupId;
+    const assigneeId = moves ? (dto.assigneeId ?? null) : dto.assigneeId;
 
-    if (dto.groupId != null) {
-      await this.assertGroupInSite(dto.groupId, siteId);
-    }
-
-    if (todo.scope === TodoScope.PRIVATE && todo.userId !== userId) {
-      throw new ForbiddenException(
-        'You can only update your own private todos',
-      );
+    if (groupId != null) {
+      await this.assertGroupInSite(groupId, siteId);
     }
 
     if (
       todo.scope === TodoScope.COLLECTIVE &&
-      !this.isManager(userRole) &&
+      !isManager(actor.role) &&
       !(await this.canMemberEditCollective(todo, dto, userId)) &&
       !(await this.canLeadDispatch(todo, dto, userId))
     ) {
@@ -771,7 +828,7 @@ export class TodosService {
       );
     }
     if (dto.assigneeId !== undefined) {
-      if (todo.scope !== TodoScope.COLLECTIVE || todo.parentId !== null) {
+      if (scope !== TodoScope.COLLECTIVE || todo.parentId !== null) {
         throw new BadRequestException('Only collective todos can be assigned');
       }
       if (dto.assigneeId !== null) {
@@ -784,9 +841,12 @@ export class TodosService {
       priority: dto.priority,
       description:
         dto.description !== undefined ? dto.description || null : undefined,
-      groupId: dto.groupId,
-      assigneeId: dto.assigneeId,
+      groupId,
+      assigneeId,
     };
+    const shares = scope !== todo.scope;
+    if (shares) updateData.scope = scope;
+    if (moves) updateData.siteId = siteId;
 
     if (dto.dueDate !== undefined) {
       updateData.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
@@ -805,6 +865,14 @@ export class TodosService {
     }
 
     const justCompleted = dto.isCompleted === true && !todo.isCompleted;
+    const open = { parentId: id, isCompleted: false, deletedAt: null };
+    const tickSubtasks = justCompleted && dto.completeSubtasks === true;
+    if (justCompleted && !tickSubtasks) {
+      // Done means all of it: the work left would disappear with the parent.
+      if ((await this.prisma.client.todo.count({ where: open })) > 0) {
+        throw new ConflictException('This todo still has open subtasks');
+      }
+    }
     if (dto.isCompleted !== undefined) {
       updateData.isCompleted = dto.isCompleted;
       if (justCompleted) {
@@ -817,7 +885,7 @@ export class TodosService {
     }
 
     const saved =
-      dto.groupId === undefined
+      groupId === undefined && !shares && !tickSubtasks
         ? await this.prisma.client.todo.update({
             where: { id },
             data: updateData,
@@ -829,18 +897,78 @@ export class TodosService {
               data: updateData,
               include: TODO_INCLUDE,
             });
-            if (dto.groupId !== undefined) {
-              // Subtasks stay with their parent's group.
+            // Subtasks stay with their parent.
+            await tx.todo.updateMany({
+              where: { parentId: id },
+              data: {
+                groupId,
+                ...(shares ? { scope } : {}),
+                ...(moves ? { siteId } : {}),
+              },
+            });
+            if (tickSubtasks) {
               await tx.todo.updateMany({
-                where: { parentId: id },
-                data: { groupId: dto.groupId },
+                where: open,
+                data: {
+                  isCompleted: true,
+                  completedAt: new Date(),
+                  completedById: userId,
+                },
               });
             }
             return updated;
           });
 
-    await this.notifyAfterUpdate(todo, saved, userId, justCompleted);
+    if (todo.isCompleted && dto.isCompleted === false) {
+      await this.reopenParent(todo.parentId);
+    }
+
+    if (shares) {
+      // For the others it is a new collective todo.
+      await this.announceCreated(saved, userId);
+    } else {
+      await this.notifyAfterUpdate(todo, saved, userId, justCompleted);
+    }
     return saved;
+  }
+
+  /** A subtask to do again means its parent is not done either. */
+  private async reopenParent(parentId: number | null) {
+    if (parentId === null) return;
+    await this.prisma.client.todo.updateMany({
+      where: { id: parentId, isCompleted: true },
+      data: { isCompleted: false, completedAt: null, completedById: null },
+    });
+  }
+
+  /** Where an update leaves the todo: its scope and its site, when both are allowed. */
+  private destination(
+    todo: Pick<Todo, 'scope' | 'siteId' | 'parentId'>,
+    dto: UpdateTodoDto,
+    actor: TodoActor,
+  ): { scope: TodoScope; siteId: number } {
+    const scope = dto.scope ?? todo.scope;
+    const siteId = dto.siteId ?? todo.siteId;
+    if (scope === todo.scope && siteId === todo.siteId) {
+      return { scope, siteId };
+    }
+    if (todo.parentId !== null) {
+      throw new BadRequestException('A subtask follows its parent');
+    }
+    if (scope !== todo.scope) {
+      if (scope === TodoScope.PRIVATE) {
+        throw new BadRequestException(
+          'A collective todo cannot become private',
+        );
+      }
+      if (!isManager(actor.role)) {
+        throw new ForbiddenException(
+          'You need MANAGER or above role to share a todo',
+        );
+      }
+    }
+    if (siteId !== todo.siteId) this.creationSite(siteId, actor);
+    return { scope, siteId };
   }
 
   /** Tells the people concerned that a collective todo moved; failures stay silent. */
@@ -906,75 +1034,158 @@ export class TodosService {
   }
 
   /**
-   * Deletes the ticked top-level todos of a tab with their subtasks. A ticked todo that
-   * still has an unticked subtask stays: its remaining work would vanish with it.
+   * Moves the ticked top-level todos of a tab to the trash with their subtasks. A ticked
+   * todo that still has an unticked subtask stays: its remaining work would vanish with it.
    */
-  async clearCompleted(
-    scope: TodoScope,
-    userId: number,
-    userRole: string,
-    siteId: number,
-    userGroupIds: number[],
-  ) {
-    if (scope === TodoScope.COLLECTIVE && !this.isManager(userRole)) {
+  async clearCompleted(scope: TodoScope, actor: TodoActor, only?: number[]) {
+    if (scope === TodoScope.COLLECTIVE && !isManager(actor.role)) {
       throw new ForbiddenException(
         'You need MANAGER or above role to delete collective todos',
       );
     }
-    const where: Prisma.TodoWhereInput = {
-      siteId,
-      scope,
-      isCompleted: true,
-      parentId: null,
-      subtasks: { none: { isCompleted: false } },
-      ...(scope === TodoScope.PRIVATE
-        ? { userId }
-        : { OR: [{ groupId: { in: userGroupIds } }, { groupId: null }] }),
-    };
     const doomed = await this.prisma.client.todo.findMany({
-      where,
+      where: {
+        AND: [
+          {
+            deletedAt: null,
+            isCompleted: true,
+            // Same window as the list: the older ones are only in the history.
+            completedAt: { gte: new Date(Date.now() - DAY_MS) },
+            parentId: null,
+            ...(only ? { id: { in: only } } : {}),
+            subtasks: { none: { isCompleted: false, deletedAt: null } },
+          },
+          this.visibleTo(actor, scope),
+        ],
+      },
       select: { id: true },
     });
     const ids = doomed.map((t) => t.id);
-    const files = await this.attachmentIdsOf(ids);
-    const result = await this.prisma.client.todo.deleteMany({
-      where: { id: { in: ids } },
-    });
-    await this.deleteAttachmentFiles(files);
-    return result;
+    if (ids.length > 0) await this.moveToTrash(ids);
+    return { count: ids.length };
   }
 
-  async remove(id: number, userId: number, userRole: string, siteId: number) {
-    const todo = await this.findInSite(id, siteId);
-    this.assertCanManage(todo, userId, userRole);
+  /** To the trash, with its subtasks; `purgeTrash` deletes it for good after a month. */
+  async remove(id: number, actor: TodoActor) {
+    const todo = await this.findVisible(id, actor);
+    this.assertCanManage(todo, actor);
+    await this.moveToTrash([id]);
+    return { success: true };
+  }
 
-    const files = await this.attachmentIdsOf([id]);
-    const removed = await this.prisma.client.todo.delete({ where: { id } });
-    await this.deleteAttachmentFiles(files);
-    return removed;
+  private async moveToTrash(ids: number[]) {
+    await this.prisma.client.todo.updateMany({
+      where: {
+        deletedAt: null,
+        OR: [{ id: { in: ids } }, { parentId: { in: ids } }],
+      },
+      data: { deletedAt: new Date() },
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Trash
+  // ------------------------------------------------------------------
+
+  /** What this person may restore; subtasks deleted with their parent are not repeated. */
+  async listTrash(actor: TodoActor) {
+    const items = await this.prisma.client.todo.findMany({
+      where: {
+        AND: [
+          { deletedAt: { not: null } },
+          { OR: [{ parentId: null }, { parent: { deletedAt: null } }] },
+          this.visibleTo(
+            actor,
+            isManager(actor.role) ? undefined : TodoScope.PRIVATE,
+          ),
+        ],
+      },
+      orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+      take: TRASH_PAGE,
+      include: { ...TODO_INCLUDE, parent: { select: { title: true } } },
+    });
+    return { retentionDays: TRASH_RETENTION_DAYS, items };
+  }
+
+  private async findInTrash(id: number, actor: TodoActor) {
+    const todo = await this.prisma.client.todo.findUnique({ where: { id } });
+    if (!todo?.deletedAt || !this.canSee(todo, actor)) {
+      throw new NotFoundException(`Todo with ID ${id} not found`);
+    }
+    this.assertCanManage(todo, actor);
+    return { ...todo, deletedAt: todo.deletedAt };
+  }
+
+  /** Back where it was, with the subtasks that were deleted along with it. */
+  async restore(id: number, actor: TodoActor) {
+    const todo = await this.findInTrash(id, actor);
+    if (todo.parentId !== null) {
+      const parent = await this.prisma.client.todo.findUnique({
+        where: { id: todo.parentId },
+        select: { deletedAt: true },
+      });
+      if (parent?.deletedAt) {
+        throw new BadRequestException('Restore the parent todo first');
+      }
+    }
+    await this.prisma.client.todo.updateMany({
+      where: { OR: [{ id }, { parentId: id, deletedAt: todo.deletedAt }] },
+      data: { deletedAt: null },
+    });
+    return { success: true };
+  }
+
+  /** Deletes one todo of the trash for good. */
+  async purge(id: number, actor: TodoActor) {
+    await this.findInTrash(id, actor);
+    await this.deleteForGood([id]);
+    return { success: true };
+  }
+
+  /** Daily upkeep: whatever stayed in the trash longer than the retention goes for good. */
+  async purgeTrash(now: Date = new Date()): Promise<number> {
+    const limit = new Date(now.getTime() - TRASH_RETENTION_DAYS * DAY_MS);
+    const old = await this.prisma.client.todo.findMany({
+      where: { deletedAt: { lt: limit } },
+      select: { id: true },
+    });
+    if (old.length > 0) await this.deleteForGood(old.map((t) => t.id));
+    return old.length;
+  }
+
+  /** The rows cascade to the subtasks; their files have to be listed before. */
+  private async deleteForGood(ids: number[]) {
+    const files = await this.prisma.client.todoAttachment.findMany({
+      where: {
+        todo: { OR: [{ id: { in: ids } }, { parentId: { in: ids } }] },
+      },
+      select: { id: true },
+    });
+    await this.prisma.client.todo.deleteMany({ where: { id: { in: ids } } });
+    await this.deleteAttachmentFiles(files.map((f) => f.id));
   }
 
   /**
    * Sets the manual order of one priority group. Private todos: their owner;
    * collective ones: managers.
    */
-  async reorder(
-    ids: number[],
-    userId: number,
-    userRole: string,
-    siteId: number,
-  ) {
+  async reorder(ids: number[], actor: TodoActor) {
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException('Duplicate ids');
     }
     const todos = await this.prisma.client.todo.findMany({
-      where: { id: { in: ids }, siteId, parentId: null },
+      where: {
+        AND: [
+          { id: { in: ids }, deletedAt: null, parentId: null },
+          this.visibleTo(actor),
+        ],
+      },
       select: { id: true, scope: true, userId: true, priority: true },
     });
     if (todos.length !== ids.length) {
       throw new NotFoundException('Some todos were not found');
     }
-    for (const todo of todos) this.assertCanManage(todo, userId, userRole);
+    for (const todo of todos) this.assertCanManage(todo, actor);
     if (new Set(todos.map((t) => t.priority)).size > 1) {
       throw new BadRequestException(
         'Only todos of the same priority can be ordered together',
@@ -1055,7 +1266,10 @@ export class TodosService {
         ? { in: candidateIds.filter((id) => id === todo.userId) }
         : todo.userId;
     } else if (todo.groupId !== null) {
-      where.groupMemberships = { some: { groupId: todo.groupId } };
+      where.OR = [
+        { groupMemberships: { some: { groupId: todo.groupId } } },
+        { id: todo.userId },
+      ];
     }
     return this.prisma.client.user.findMany({
       where,
@@ -1114,15 +1328,7 @@ export class TodosService {
     const rows = await this.prisma.client.todoComment.findMany({
       where: { todoId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      include: {
-        user: USER_BRIEF,
-        mentions: {
-          include: {
-            user: { select: { id: true, username: true, fullname: true } },
-            group: { select: { id: true, name: true } },
-          },
-        },
-      },
+      include: COMMENT_INCLUDE,
     });
     return rows.map((row) => this.presentComment(row));
   }
@@ -1209,15 +1415,7 @@ export class TodosService {
           ],
         },
       },
-      include: {
-        user: USER_BRIEF,
-        mentions: {
-          include: {
-            user: { select: { id: true, username: true, fullname: true } },
-            group: { select: { id: true, name: true } },
-          },
-        },
-      },
+      include: COMMENT_INCLUDE,
     });
 
     // The comment is saved: whatever happens to the notifications must not undo it.
@@ -1227,6 +1425,70 @@ export class TodosService {
       this.logger.error(
         `Could not notify about comment ${comment.id} on todo ${todoId}: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+    return this.presentComment(comment);
+  }
+
+  /** Its author may correct a comment; only people newly mentioned are told. */
+  async updateComment(
+    todoId: number,
+    commentId: number,
+    dto: UpdateTodoCommentDto,
+    actor: TodoActor,
+  ) {
+    const todo = await this.findVisible(todoId, actor);
+    const before = await this.prisma.client.todoComment.findFirst({
+      where: { id: commentId, todoId, deletedAt: null },
+      include: { mentions: true },
+    });
+    if (!before) throw new NotFoundException('Comment not found');
+    if (before.userId !== actor.userId) {
+      throw new ForbiddenException('You can only edit your own comments');
+    }
+    const text = dto.body.trim();
+    if (!text) throw new BadRequestException('A comment cannot be empty');
+
+    // Mentions that were already there stay as they are, even if the person has since
+    // lost access: only the new ones are checked.
+    const wanted = new Set(dto.mentions ?? []);
+    const refOf = (m: { userId: number | null; groupId: number | null }) =>
+      m.userId !== null ? `user:${m.userId}` : `group:${m.groupId}`;
+    const known = new Set(before.mentions.map(refOf));
+    const added = await this.resolveMentions(
+      todo,
+      [...wanted].filter((ref) => !known.has(ref)),
+      actor.userId,
+    );
+    const comment = await this.prisma.client.todoComment.update({
+      where: { id: commentId },
+      data: {
+        body: text,
+        ...(text !== before.body ? { editedAt: new Date() } : {}),
+        mentions: {
+          deleteMany: {
+            id: {
+              in: before.mentions
+                .filter((m) => !wanted.has(refOf(m)))
+                .map((m) => m.id),
+            },
+          },
+          create: [
+            ...added.userIds.map((userId) => ({ userId })),
+            ...added.groupIds.map((groupId) => ({ groupId })),
+          ],
+        },
+      },
+      include: COMMENT_INCLUDE,
+    });
+
+    if (added.userIds.length + added.groupIds.length > 0) {
+      try {
+        await this.notifyComment(todo, comment, added, { onlyMentioned: true });
+      } catch (error) {
+        this.logger.error(
+          `Could not notify about comment ${commentId} on todo ${todoId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
     return this.presentComment(comment);
   }
@@ -1245,6 +1507,7 @@ export class TodosService {
       user: { fullname: string | null; username: string };
     },
     mentioned: { userIds: number[]; groupIds: number[] },
+    options: { onlyMentioned?: boolean } = {},
   ) {
     const mentionedIds = new Set(mentioned.userIds);
     if (mentioned.groupIds.length > 0) {
@@ -1255,7 +1518,8 @@ export class TodosService {
       for (const member of members) mentionedIds.add(member.userId);
     }
     const wanted = new Set(mentionedIds);
-    if (todo.assigneeId !== null) wanted.add(todo.assigneeId);
+    if (todo.assigneeId !== null && !options.onlyMentioned)
+      wanted.add(todo.assigneeId);
     wanted.delete(comment.userId);
     if (wanted.size === 0) return;
 
@@ -1330,7 +1594,7 @@ export class TodosService {
       where: { id: commentId, todoId, deletedAt: null },
     });
     if (!comment) throw new NotFoundException('Comment not found');
-    if (comment.userId !== actor.userId && !this.isManager(actor.role)) {
+    if (comment.userId !== actor.userId && !isManager(actor.role)) {
       throw new ForbiddenException('You can only delete your own comments');
     }
     const replies = await this.prisma.client.todoComment.count({
@@ -1464,7 +1728,7 @@ export class TodosService {
     if (!attachment) throw new NotFoundException('Attachment not found');
     const mayDelete =
       attachment.uploaderId === actor.userId ||
-      this.isManager(actor.role) ||
+      isManager(actor.role) ||
       (todo.scope === TodoScope.PRIVATE && todo.userId === actor.userId);
     if (!mayDelete) {
       throw new ForbiddenException('You can only delete your own attachments');
@@ -1474,15 +1738,6 @@ export class TodosService {
     });
     await this.deleteAttachmentFiles([attachmentId]);
     return { success: true };
-  }
-
-  private async attachmentIdsOf(todoIds: number[]): Promise<string[]> {
-    if (todoIds.length === 0) return [];
-    const rows = await this.prisma.client.todoAttachment.findMany({
-      where: { todoId: { in: todoIds } },
-      select: { id: true },
-    });
-    return rows.map((r) => r.id);
   }
 
   /** Best effort: a file that cannot be removed must not undo a deletion that happened. */

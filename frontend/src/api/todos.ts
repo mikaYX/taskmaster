@@ -9,7 +9,11 @@ import type {
     TodoPriority,
     TodoScope,
     TodoSummary,
+    TodoTemplate,
+    TodoTrash,
+    TrashedTodo,
     CreateTodoDto,
+    CreateTodoTemplateDto,
     UpdateTodoDto,
     InboxList,
 } from './types';
@@ -24,7 +28,11 @@ export type {
     TodoPriority,
     TodoScope,
     TodoSummary,
+    TodoTemplate,
+    TodoTrash,
+    TrashedTodo,
     CreateTodoDto,
+    CreateTodoTemplateDto,
     UpdateTodoDto,
 };
 
@@ -32,6 +40,7 @@ export type {
 export interface DispatchTeam {
     id: number;
     name: string;
+    siteId?: number;
     memberCount: number;
     members: { id: number; username: string; fullname: string | null }[];
 }
@@ -68,11 +77,28 @@ export const todosApi = {
     },
 
     remove: async (id: number) => {
-        return await http.delete<Todo>(`/todos/${id}`);
+        return await http.delete<{ success: boolean }>(`/todos/${id}`);
     },
 
-    clearCompleted: async (scope: TodoScope) => {
-        return await http.delete<{ count: number }>(`/todos/completed?scope=${scope}`);
+    trash: async () => await http.get<TodoTrash>('/todos/trash'),
+
+    restore: async (id: number) => await http.post<{ success: boolean }>(`/todos/${id}/restore`),
+
+    /** Deletes a todo of the trash for good. */
+    purge: async (id: number) => await http.delete<{ success: boolean }>(`/todos/trash/${id}`),
+
+    templates: async () => await http.get<TodoTemplate[]>('/todos/templates'),
+
+    createTemplate: async (dto: CreateTodoTemplateDto) => await http.post<TodoTemplate>('/todos/templates', dto),
+
+    updateTemplate: async (id: number, dto: CreateTodoTemplateDto) =>
+        await http.patch<TodoTemplate>(`/todos/templates/${id}`, dto),
+
+    removeTemplate: async (id: number) => await http.delete<{ success: boolean }>(`/todos/templates/${id}`),
+
+    /** To the trash: the todos of `ids` ticked in the last 24 hours. */
+    clearCompleted: async (scope: TodoScope, ids: number[]) => {
+        return await http.delete<{ count: number }>(`/todos/completed?scope=${scope}&ids=${ids.join(',')}`);
     },
 
     /** Orders one priority group: ids from top to bottom. */
@@ -87,6 +113,9 @@ export const todosApi = {
 
     addComment: async (id: number, dto: { body: string; parentId?: number; mentions?: string[] }) =>
         await http.post<TodoComment>(`/todos/${id}/comments`, dto),
+
+    updateComment: async (id: number, commentId: number, dto: { body: string; mentions?: string[] }) =>
+        await http.patch<TodoComment>(`/todos/${id}/comments/${commentId}`, dto),
 
     mentionTargets: async (id: number) => await http.get<TodoMentionTargets>(`/todos/${id}/mention-targets`),
 

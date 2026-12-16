@@ -26,12 +26,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
     AlertTriangle,
+    Building2,
     CalendarClock,
     CheckCircle2,
     ChevronDown,
     CircleDot,
     History,
     Info,
+    LayoutTemplate,
     ListTodo,
     Loader2,
     Lock,
@@ -43,11 +45,14 @@ import {
     X,
     Users,
 } from 'lucide-react';
-import type { Todo, TodoPriority } from '@/api/todos';
+import type { Todo, TodoPriority, TodoTemplate } from '@/api/todos';
 import { todosApi } from '@/api/todos';
 import { getErrorMessage } from '@/api/http';
-import { PRIORITY_DOT, PRIORITY_VALUES } from './todo-priority';
-import { daysUntilDue } from './todo-due';
+import { PRIORITY_CIRCLE, PRIORITY_DOT, PRIORITY_VALUES } from './todo-priority';
+import { CompleteTodoDialog, type BlockedTodo } from './complete-todo-dialog';
+import { daysUntilDue, todayInput } from './todo-due';
+import { matchesSearch } from '@/features/directory/text';
+import { useSiteStore } from '@/stores/site-store';
 import { REMIND_OPTIONS, remindToSelect, selectToRemind } from './todo-schedule';
 import { parseQuickAdd } from './todo-quick-add';
 import { TodoQuickAddHelp } from './todo-quick-add-help';
@@ -55,11 +60,14 @@ import { usePublicBranding } from '@/hooks/use-public-branding';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { TodoEditDialog } from './todo-edit-dialog';
 import { TodoDispatchDialog } from './todo-dispatch-dialog';
-import { TodoItem, type TodoDragProps } from './todo-item';
+import { TodoItem, type TodoDragProps, type TodoMove } from './todo-item';
 import { TodoDetailsSheet } from './todo-details-sheet';
 import { TodoHistoryDialog } from './todo-history-dialog';
+import { TodoTrashDialog } from './todo-trash-dialog';
+import { TodoTemplatesDialog } from './todo-templates-dialog';
 import { TodoReminderSettings } from './todo-reminder-settings';
 import { useUndoableDelete } from './use-undoable-delete';
+import { DeleteTodoDialog } from './delete-todo-dialog';
 import { toast } from 'sonner';
 import { DateInput } from '@/components/ui/date-input';
 
@@ -74,12 +82,6 @@ function matchesDueFilter(dueDate: string | null, filter: DueFilter) {
     if (filter === 'today') return days === 0;
     return days >= 0 && days < 7;
 }
-
-/** Today as `<input type="date">` wants it (local calendar day). */
-const todayInput = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 /** The "n" shortcut must not fire while typing in a field. */
 const isTyping = (target: EventTarget | null) =>
@@ -98,7 +100,7 @@ function TodosPageContent() {
     const [newRemind, setNewRemind] = useState('default');
     // One choice: a team, a person, or nothing (the whole site, nobody in particular).
     const [newTarget, setNewTarget] = useState<string[]>([]);
-    // Subtasks typed in the composer, created right after their parent.
+    // Subtasks typed in the composer, created together with their parent.
     const [newSubtasks, setNewSubtasks] = useState<string[]>([]);
     const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
     // The composer stays one line until it is used, so the list keeps the room.
@@ -108,6 +110,10 @@ function TodosPageContent() {
     const [mineOnly, setMineOnly] = useState(false);
     const [priorityFilter, setPriorityFilter] = useState<'all' | TodoPriority>('all');
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [trashOpen, setTrashOpen] = useState(false);
+    const [templatesOpen, setTemplatesOpen] = useState(false);
+    const [siteFilter, setSiteFilter] = useState<string>('all');
+    const [pickedSiteId, setPickedSiteId] = useState<number | null>(null);
     const [detailsId, setDetailsId] = useState<number | null>(null);
     // A todo opened from a link (bell, email, push): fetched by id, so it opens even when the lists do not show it.
     const [linkedTodo, setLinkedTodo] = useState<Todo | null>(null);
@@ -129,19 +135,28 @@ function TodosPageContent() {
     const { data: collectiveTodos, isLoading: loadingCollective } = useTodos('COLLECTIVE');
     const todos = activeTab === 'PRIVATE' ? privateTodos : collectiveTodos;
     const isLoading = activeTab === 'PRIVATE' ? loadingPrivate : loadingCollective;
-    const { data: groups } = useGroups(isManager);
+    // The todolist gathers every site of the person; the header only says where a new todo goes.
+    const sites = useAuthStore((state) => state.sites) ?? [];
+    const headerSiteId = useSiteStore((state) => state.currentSiteId);
+    const multiSite = sites.length > 1;
+    const newSiteId = pickedSiteId ?? headerSiteId ?? (sites.find((s) => s.isDefault) ?? sites[0])?.siteId ?? null;
+    const { data: allGroups } = useGroups(isManager, true);
+    const groupsOf = (siteId?: number | null) => (multiSite && siteId ? allGroups?.filter((g) => g.siteId === siteId) : allGroups);
     // A team lead who is not a manager can still hand the todos of their team out.
     const { data: ledTeams = [] } = useDispatchTargets(activeTab === 'COLLECTIVE' && !isManager);
     const [todoToDispatch, setTodoToDispatch] = useState<Todo | null>(null);
-    const { data: users } = useUsers(false, false, isManager);
+    const { data: allUsers } = useUsers(false, false, isManager);
+    const usersOf = (siteId?: number | null) =>
+        multiSite && siteId ? allUsers?.filter((u) => u.sites?.some((s) => s.siteId === siteId)) : allUsers;
 
     const createTodo = useCreateTodo();
     const updateTodo = useUpdateTodo();
     const clearCompleted = useClearCompletedTodos();
     const reorderTodos = useReorderTodos();
     const { data: summary } = useTodoSummary();
-    const { pendingIds, requestDelete } = useUndoableDelete();
+    const { pendingIds, requestDelete, confirmation } = useUndoableDelete();
     const [todoToEdit, setTodoToEdit] = useState<Todo | null>(null);
+    const [blocked, setBlocked] = useState<BlockedTodo | null>(null);
 
     const fail = (fallbackKey: string) => (error: unknown) => toast.error(getErrorMessage(error, t(fallbackKey)));
 
@@ -167,6 +182,23 @@ function TodosPageContent() {
         setNewTarget([]);
         setNewSubtasks([]);
         setNewSubtaskTitle('');
+        setPickedSiteId(null);
+    };
+
+    /** A template only fills the form: everything can still be changed before adding. */
+    const applyTemplate = (template: TodoTemplate) => {
+        setTemplatesOpen(false);
+        // Shared with a site: a collective todo, which can be assigned. Only managers create those.
+        if (!isManager) setActiveTab('PRIVATE');
+        else if (template.scope === 'COLLECTIVE') setActiveTab('COLLECTIVE');
+        setNewTitle(template.title);
+        setNewNotes(template.description ?? '');
+        setNewPriority(template.priority);
+        setNewSubtasks(template.subtasks);
+        setNewSubtaskTitle('');
+        setNewTarget([]);
+        if (template.scope === 'COLLECTIVE') setPickedSiteId(template.siteId);
+        setShowOptions(true);
     };
 
     const addPendingSubtask = () => {
@@ -203,32 +235,17 @@ function TodosPageContent() {
                 remindBeforeMinutes: dueDate && remind !== null ? remind : undefined,
                 assigneeId: activeTab === 'COLLECTIVE' && assignment.assigneeId ? Number(assignment.assigneeId) : undefined,
                 groupId: activeTab === 'COLLECTIVE' && assignment.groupId ? Number(assignment.groupId) : undefined,
+                siteId: multiSite && newSiteId !== null ? newSiteId : undefined,
+                subtasks: pendingSubtasks.length > 0 ? pendingSubtasks : undefined,
             },
             {
-                onSuccess: async (created) => {
-                    resetForm();
-                    // Sequential, so the subtasks keep the order they were typed in.
-                    for (const title of pendingSubtasks) {
-                        try {
-                            await createTodo.mutateAsync({ title, parentId: created.id });
-                        } catch (error) {
-                            fail('todos.errors.create')(error);
-                            break;
-                        }
-                    }
-                },
+                onSuccess: resetForm,
                 onError: fail('todos.errors.create'),
             },
         );
     };
 
-    const handleClearCompleted = () => {
-        clearCompleted.mutate(activeTab, {
-            onSuccess: ({ count }) => toast.success(t('todos.toasts.cleared', { count })),
-        });
-    };
-
-    const filtersActive = search.trim() !== '' || dueFilter !== 'all' || priorityFilter !== 'all' || mineOnly || (activeTab === 'COLLECTIVE' && selectedGroupId !== 'all');
+    const filtersActive = search.trim() !== '' || dueFilter !== 'all' || priorityFilter !== 'all' || mineOnly || siteFilter !== 'all' || (activeTab === 'COLLECTIVE' && selectedGroupId !== 'all');
 
     const visible = useMemo(() => {
         const all = (todos ?? []).filter((t) => !pendingIds.includes(t.id));
@@ -236,20 +253,19 @@ function TodosPageContent() {
         for (const t of all) {
             if (t.parentId !== null) subtasksOf.set(t.parentId, [...(subtasksOf.get(t.parentId) ?? []), t]);
         }
-        const query = search.trim().toLowerCase();
         const topLevel = all.filter((t) => {
             if (t.parentId !== null) return false;
             if (activeTab === 'COLLECTIVE' && selectedGroupId !== 'all' && t.groupId !== Number(selectedGroupId)) {
                 return false;
             }
+            if (siteFilter !== 'all' && t.siteId !== Number(siteFilter)) return false;
             if (mineOnly && t.assigneeId !== userId) return false;
             if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
             if (!matchesDueFilter(t.dueDate, dueFilter)) return false;
             // A match on a subtask keeps its parent in the list.
             return (
-                !query ||
-                t.title.toLowerCase().includes(query) ||
-                (subtasksOf.get(t.id) ?? []).some((s) => s.title.toLowerCase().includes(query))
+                matchesSearch(search, t.title, t.description) ||
+                (subtasksOf.get(t.id) ?? []).some((s) => matchesSearch(search, s.title, s.description))
             );
         });
         return {
@@ -257,7 +273,15 @@ function TodosPageContent() {
             active: topLevel.filter((t) => !t.isCompleted),
             completed: topLevel.filter((t) => t.isCompleted),
         };
-    }, [todos, pendingIds, search, dueFilter, priorityFilter, mineOnly, userId, activeTab, selectedGroupId]);
+    }, [todos, pendingIds, search, dueFilter, priorityFilter, mineOnly, userId, activeTab, selectedGroupId, siteFilter]);
+
+    const handleClearCompleted = () => {
+        // Only what is on screen: the filters narrow it, like the list.
+        clearCompleted.mutate({ scope: activeTab, ids: visible.completed.map((todo) => todo.id) }, {
+            onSuccess: ({ count }) => toast.success(t('todos.toasts.cleared', { count })),
+            onError: fail('todos.errors.delete'),
+        });
+    };
 
     const openCount = (list?: Todo[]) => (list ?? []).filter((t) => t.parentId === null && !t.isCompleted).length;
 
@@ -335,15 +359,19 @@ function TodosPageContent() {
         reorderTodos.mutate(group, { onError: fail('todos.errors.reorder') });
     };
 
-    const moveByKeyboard = (todo: Todo, direction: -1 | 1) => {
-        const group = visible.active.filter((t) => t.priority === todo.priority);
-        const neighbour = group[group.findIndex((t) => t.id === todo.id) + direction];
-        if (neighbour) moveWithinPriority(todo, neighbour);
+    const samePriority = (todo: Todo) => visible.active.filter((t) => t.priority === todo.priority);
+
+    const moveBy = (todo: Todo, move: TodoMove) => {
+        const group = samePriority(todo);
+        const index = group.findIndex((t) => t.id === todo.id);
+        const target = { up: index - 1, down: index + 1, top: 0, bottom: group.length - 1 }[move];
+        if (group[target]) moveWithinPriority(todo, group[target]);
     };
 
     const dragPropsFor = (todo: Todo): TodoDragProps | undefined => {
         if (!canReorder || todo.isCompleted) return undefined;
         const dragged = visible.active.find((t) => t.id === dragId);
+        const group = samePriority(todo);
         const sameGroup = dragged !== undefined && dragged.priority === todo.priority;
         return {
             dragging: dragId === todo.id,
@@ -371,7 +399,9 @@ function TodosPageContent() {
                 setDragId(null);
                 setOverId(null);
             },
-            onMove: (direction) => moveByKeyboard(todo, direction),
+            onMove: (move) => moveBy(todo, move),
+            isFirst: group[0]?.id === todo.id,
+            isLast: group[group.length - 1]?.id === todo.id,
         };
     };
 
@@ -383,13 +413,16 @@ function TodosPageContent() {
             canManage={canManage}
             currentUserId={userId}
             drag={dragPropsFor(todo)}
-            onToggle={(t, checked) =>
-                updateTodo.mutate({ id: t.id, dto: { isCompleted: checked } }, { onError: fail('todos.errors.update') })
-            }
-            onRename={(t, title) => updateTodo.mutate({ id: t.id, dto: { title } })}
+            showSite={multiSite}
+            onToggle={(t, checked) => {
+                const open = (visible.subtasksOf.get(t.id) ?? []).filter((s) => !s.isCompleted);
+                if (checked && open.length > 0) setBlocked({ todo: t, open });
+                else updateTodo.mutate({ id: t.id, dto: { isCompleted: checked } }, { onError: fail('todos.errors.update') });
+            }}
+            onRename={(t, title) => updateTodo.mutate({ id: t.id, dto: { title } }, { onError: fail('todos.errors.update') })}
             onEdit={setTodoToEdit}
-            onDelete={requestDelete}
-            onAddSubtask={(parent, title) => createTodo.mutate({ title, parentId: parent.id })}
+            onDelete={(t) => requestDelete(t, visible.subtasksOf.get(t.id)?.length ?? 0)}
+            onAddSubtask={(parent, title) => createTodo.mutate({ title, parentId: parent.id }, { onError: fail('todos.errors.create') })}
             onOpenDetails={(t) => setDetailsId(t.id)}
             onTake={(t) =>
                 userId !== null &&
@@ -462,6 +495,37 @@ function TodosPageContent() {
                             ))}
                         </SelectContent>
                     </Select>
+                    {isManager && (
+                        <Select value={activeTab} onValueChange={(v) => setActiveTab(v as TodoScope)}>
+                            <SelectTrigger size="sm" aria-label={t('todos.newScope')} className="h-8 bg-background text-xs">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="PRIVATE">{t('todos.item.scopePrivate')}</SelectItem>
+                                <SelectItem value="COLLECTIVE">{t('todos.item.scopeCollective')}</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    )}
+                    {multiSite && newSiteId !== null && (
+                        <Select
+                            value={String(newSiteId)}
+                            onValueChange={(v) => {
+                                setPickedSiteId(Number(v));
+                                // The team or person picked belongs to the other site.
+                                setNewTarget([]);
+                            }}
+                        >
+                            <SelectTrigger size="sm" aria-label={t('todos.newSite')} className="h-8 max-w-[11rem] bg-background text-xs">
+                                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {sites.map((site) => (
+                                    <SelectItem key={site.siteId} value={String(site.siteId)}>{site.siteName}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
                     <Button
                         type="button"
                         variant="ghost"
@@ -518,7 +582,7 @@ function TodosPageContent() {
                             <Label htmlFor="todo-new-target" className="text-xs">{t('todos.dialog.assignTo')}</Label>
                             <TargetPicker
                                 id="todo-new-target"
-                                sections={assignmentSections(t, groups, users)}
+                                sections={assignmentSections(t, groupsOf(newSiteId), usersOf(newSiteId))}
                                 value={newTarget}
                                 onChange={setNewTarget}
                                 noneLabel={t('todos.dialog.wholeSiteNobody')}
@@ -587,8 +651,8 @@ function TodosPageContent() {
     );
 
     const renderFilters = () => (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative flex-1 sm:min-w-48">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                     type="search"
@@ -626,6 +690,25 @@ function TodosPageContent() {
                     ))}
                 </SelectContent>
             </Select>
+            {multiSite && (
+                <Select
+                    value={siteFilter}
+                    onValueChange={(v) => {
+                        setSiteFilter(v);
+                        setSelectedGroupId('all');
+                    }}
+                >
+                    <SelectTrigger aria-label={t('todos.siteFilterLabel')} className="w-full sm:w-44">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">{t('todos.filters.allSites')}</SelectItem>
+                        {sites.map((site) => (
+                            <SelectItem key={site.siteId} value={String(site.siteId)}>{site.siteName}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            )}
             {activeTab === 'COLLECTIVE' && isManager && (
                 <Select value={selectedGroupId} onValueChange={setSelectedGroupId}>
                     <SelectTrigger aria-label={t('todos.selectGroup')} className="w-full sm:w-44">
@@ -633,7 +716,7 @@ function TodosPageContent() {
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('todos.wholeSite')}</SelectItem>
-                        {groups?.map((g: { id: number; name: string }) => (
+                        {groupsOf(siteFilter === 'all' ? null : Number(siteFilter))?.map((g) => (
                             <SelectItem key={g.id} value={g.id.toString()}>
                                 {g.name}
                             </SelectItem>
@@ -769,6 +852,7 @@ function TodosPageContent() {
                 setMineOnly(false);
                 setSearch('');
                 setSelectedGroupId('all');
+                setSiteFilter('all');
             },
         },
         {
@@ -796,10 +880,18 @@ function TodosPageContent() {
                         <p className="text-sm text-muted-foreground">{t('todos.subtitle')}</p>
                     </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" className="gap-2" onClick={() => setTemplatesOpen(true)}>
+                        <LayoutTemplate className="h-4 w-4" />
+                        {t('todos.templates.button')}
+                    </Button>
                     <Button variant="outline" size="sm" className="gap-2" onClick={() => setHistoryOpen(true)}>
                         <History className="h-4 w-4" />
                         {t('todos.history.button')}
+                    </Button>
+                    <Button variant="outline" size="sm" className="gap-2" onClick={() => setTrashOpen(true)}>
+                        <Trash2 className="h-4 w-4" />
+                        {t('todos.trash.button')}
                     </Button>
                     <Popover>
                         <PopoverTrigger asChild>
@@ -813,9 +905,8 @@ function TodosPageContent() {
                                 <ul className="space-y-1.5">
                                     {[...PRIORITY_VALUES].reverse().map((value) => (
                                         <li key={value} className="flex items-center gap-2.5">
-                                            <span className={cn('h-4 w-1 rounded-full', PRIORITY_DOT[value] ?? 'bg-muted-foreground/30')} aria-hidden="true" />
+                                            <span className={cn('h-4 w-4 rounded-full border-2', PRIORITY_CIRCLE[value])} aria-hidden="true" />
                                             <span className="font-medium">{t(`todos.priorities.${value}`)}</span>
-                                            {value === 'NORMAL' && <span className="text-xs text-muted-foreground">{t('todos.legend.noBar')}</span>}
                                         </li>
                                     ))}
                                 </ul>
@@ -824,11 +915,11 @@ function TodosPageContent() {
                                 <p className="mb-2 font-semibold">{t('todos.legend.scopeTitle')}</p>
                                 <ul className="space-y-1.5">
                                     <li className="flex items-center gap-2.5">
-                                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/15 text-[10px] font-bold text-sky-600 dark:text-sky-300">P</span>
+                                        <Lock className="h-4 w-4 text-sky-600 dark:text-sky-300" aria-hidden="true" />
                                         {t('todos.item.scopePrivate')}
                                     </li>
                                     <li className="flex items-center gap-2.5">
-                                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-violet-500/15 text-[10px] font-bold text-violet-600 dark:text-violet-300">C</span>
+                                        <Users className="h-4 w-4 text-violet-600 dark:text-violet-300" aria-hidden="true" />
                                         {t('todos.item.scopeCollective')}
                                     </li>
                                 </ul>
@@ -868,7 +959,7 @@ function TodosPageContent() {
             <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as TodoScope)} className="gap-4">
                 <TabsList className="h-auto w-full gap-1 rounded-2xl border border-border/60 bg-muted/40 p-1.5 backdrop-blur">
                     {([
-                        // Same colors as the P / C marker on each todo.
+                        // Same icons as on each todo.
                         {
                             value: 'PRIVATE',
                             icon: Lock,
@@ -904,6 +995,19 @@ function TodosPageContent() {
                 <TabsContent value="COLLECTIVE">{renderTabContent()}</TabsContent>
             </Tabs>
 
+            <DeleteTodoDialog {...confirmation} />
+
+            <CompleteTodoDialog
+                blocked={blocked}
+                onCompleteAll={({ id }) =>
+                    updateTodo.mutate(
+                        { id, dto: { isCompleted: true, completeSubtasks: true } },
+                        { onError: fail('todos.errors.update') },
+                    )
+                }
+                onClose={() => setBlocked(null)}
+            />
+
             <TodoDispatchDialog
                 todo={todoToDispatch}
                 teams={ledTeams}
@@ -916,8 +1020,10 @@ function TodosPageContent() {
 
             <TodoEditDialog
                 todo={todoToEdit}
-                groups={activeTab === 'COLLECTIVE' ? groups : undefined}
-                assignees={activeTab === 'COLLECTIVE' && isManager ? users : undefined}
+                groupsOf={isManager ? groupsOf : undefined}
+                assigneesOf={isManager ? usersOf : undefined}
+                sites={sites}
+                canShare={isManager}
                 saving={updateTodo.isPending}
                 onSave={(id, dto) =>
                     updateTodo.mutate({ id, dto }, { onSuccess: () => setTodoToEdit(null), onError: fail('todos.errors.update') })
@@ -934,6 +1040,15 @@ function TodosPageContent() {
             />
 
             <TodoHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} scope={activeTab} />
+            <TodoTrashDialog open={trashOpen} onOpenChange={setTrashOpen} showSite={multiSite} />
+            <TodoTemplatesDialog
+                open={templatesOpen}
+                onOpenChange={setTemplatesOpen}
+                canShare={isManager}
+                sites={sites}
+                defaultSiteId={newSiteId}
+                onUse={applyTemplate}
+            />
         </div>
     );
 }

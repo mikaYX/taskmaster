@@ -659,7 +659,44 @@ export interface Todo {
   unreadComments?: number;
   groupId: number | null;
   userId: number;
+  siteId?: number;
+  site?: { id: number; name: string };
   createdAt: string;
+}
+
+/** A deleted todo that can still be restored. */
+export interface TrashedTodo extends Todo {
+  deletedAt: string;
+  /** Set when a subtask was deleted on its own. */
+  parent: { title: string } | null;
+}
+
+export interface TodoTrash {
+  retentionDays: number;
+  items: TrashedTodo[];
+}
+
+/** A ready-made checklist that fills the creation form. */
+export interface TodoTemplate {
+  id: number;
+  title: string;
+  description: string | null;
+  priority: TodoPriority;
+  /** PRIVATE = its owner only; COLLECTIVE = everyone on the site. */
+  scope: TodoScope;
+  subtasks: string[];
+  userId: number;
+  siteId: number;
+  site?: { id: number; name: string };
+}
+
+export interface CreateTodoTemplateDto {
+  title: string;
+  description?: string;
+  priority?: TodoPriority;
+  scope?: TodoScope;
+  subtasks: string[];
+  siteId?: number;
 }
 
 export interface TodoPerson {
@@ -690,6 +727,8 @@ export interface TodoComment {
   deleted?: boolean;
   mentions?: TodoMention[];
   createdAt: string;
+  /** Set when its author changed the text afterwards. */
+  editedAt?: string | null;
   user: TodoPerson;
 }
 
@@ -758,12 +797,18 @@ export interface CreateTodoDto {
   assigneeId?: number;
   /** Creates a subtask; scope and group come from the parent. */
   parentId?: number;
+  /** One of the person's sites; without it, the one picked in the header. */
+  siteId?: number;
+  /** Titles of the subtasks to create with it, in order. */
+  subtasks?: string[];
 }
 
 export interface UpdateTodoDto {
   title?: string;
   dueDate?: string | null;
   isCompleted?: boolean;
+  /** With `isCompleted: true`: ticks the open subtasks too. Without it they block the parent. */
+  completeSubtasks?: boolean;
   priority?: TodoPriority;
   /** null clears the notes. */
   description?: string | null;
@@ -775,6 +820,10 @@ export interface UpdateTodoDto {
   assigneeId?: number | null;
   /** null detaches the todo from its group. */
   groupId?: number | null;
+  /** COLLECTIVE shares a private todo; the other way is refused. */
+  scope?: TodoScope;
+  /** Moves the todo to another site; its team and person in charge are dropped unless sent too. */
+  siteId?: number;
 }
 
 // ============================================

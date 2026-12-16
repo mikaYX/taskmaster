@@ -9,10 +9,9 @@ const create = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const summaryHook = vi.hoisted(() => vi.fn(() => ({ data: undefined })));
 const fabTodos = vi.hoisted(() => ({ list: [] as unknown[] }));
 const day = (offset: number) => {
+    // Stored as UTC midnight of a day of the person's calendar.
     const d = new Date();
-    d.setUTCHours(0, 0, 0, 0);
-    d.setUTCDate(d.getUTCDate() + offset);
-    return d.toISOString();
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + offset)).toISOString();
 };
 const base: Todo = {
     id: 1, title: 'x', isCompleted: false, completedAt: null, dueDate: null, scope: 'PRIVATE', priority: 'NORMAL',  description: null, dueTime: null, remindBeforeMinutes: null, position: 0, parentId: null,
@@ -76,6 +75,20 @@ describe('TodoFab', () => {
             expect.objectContaining({ title: 'Appeler Paul', priority: 'URGENT', scope: 'PRIVATE' }),
             expect.anything(),
         );
+    });
+
+    it('keeps a time typed without a date: it means today', async () => {
+        const user = await open();
+        create.mutate.mockClear();
+
+        await user.type(screen.getByLabelText('New private task...'), 'Appeler Paul @14h30');
+        await user.click(screen.getByRole('button', { name: 'Add' }));
+
+        expect(create.mutate.mock.calls[0][0]).toMatchObject({
+            title: 'Appeler Paul',
+            dueDate: day(0).slice(0, 10),
+            dueTime: '14:30',
+        });
     });
 
     it('lists only my private todos and the ones assigned to me in person', async () => {

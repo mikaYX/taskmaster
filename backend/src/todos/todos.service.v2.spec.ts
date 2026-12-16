@@ -6,7 +6,8 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { detectAttachmentType, TodosService, TodoActor } from './todos.service';
+import { detectAttachmentType, TodosService } from './todos.service';
+import type { TodoActor } from './todo-actor.service';
 
 const JPEG = Buffer.from([255, 216, 255, 224, 0, 16]);
 const PDF = Buffer.from('%PDF-1.7 minimal');
@@ -130,6 +131,7 @@ const collective = {
 const actor = (patch: Partial<TodoActor> = {}): TodoActor => ({
   userId: 8,
   role: 'USER',
+  siteIds: [1],
   siteId: 1,
   groupIds: [4],
   ...patch,
@@ -145,9 +147,7 @@ describe('TodosService summary and history', () => {
       .mockResolvedValueOnce(1);
 
     const result = await service.summary(
-      8,
-      [4],
-      1,
+      actor({ userId: 8, role: 'USER', groupIds: [4] }),
       new Date('2026-10-20T15:00:00Z'),
     );
 
@@ -165,28 +165,50 @@ describe('TodosService summary and history', () => {
     const { service, todo } = fixture();
     todo.findMany.mockResolvedValue([{ id: 9 }, { id: 8 }, { id: 7 }]);
 
-    const page = await service.history(8, [4], 1, 'COLLECTIVE', { take: 2 });
+    const page = await service.history(
+      actor({ userId: 8, role: 'USER', groupIds: [4] }),
+      'COLLECTIVE',
+      { take: 2 },
+    );
 
     expect(page.items.map((t) => t.id)).toEqual([9, 8]);
     expect(page.nextCursor).toBe(8);
     expect(todo.findMany.mock.calls[0][0].take).toBe(3);
   });
 
-  it('reports the end of the history and searches by title', async () => {
+  it('counts the calendar day of the application timezone, not of UTC', async () => {
+    const { service, todo } = fixture();
+
+    // 00:30 on the 21st in Paris.
+    await service.summary(actor(), new Date('2026-10-20T22:30:00Z'));
+
+    expect(todo.count.mock.calls[1][0].where.AND[1].dueDate.gte).toEqual(
+      new Date('2026-10-21T00:00:00Z'),
+    );
+  });
+
+  it('reports the end of the history and searches titles and notes', async () => {
     const { service, todo } = fixture();
     todo.findMany.mockResolvedValue([{ id: 1 }]);
 
-    const page = await service.history(8, [4], 1, undefined, {
-      search: ' boiler ',
-      cursor: 5,
-    });
+    const page = await service.history(
+      actor({ userId: 8, role: 'USER', groupIds: [4] }),
+      undefined,
+      {
+        search: ' boiler ',
+        cursor: 5,
+      },
+    );
 
     expect(page.nextCursor).toBeNull();
     const call = todo.findMany.mock.calls[0][0];
     expect(call.cursor).toEqual({ id: 5 });
     expect(call.skip).toBe(1);
     expect(call.where.AND).toContainEqual({
-      title: { contains: 'boiler', mode: 'insensitive' },
+      OR: [
+        { title: { contains: 'boiler', mode: 'insensitive' } },
+        { description: { contains: 'boiler', mode: 'insensitive' } },
+      ],
     });
   });
 });
@@ -198,9 +220,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     expect(todo.create.mock.calls[0][0].data.assigneeId).toBe(3);
@@ -220,9 +240,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     expect(inbox.notify).toHaveBeenCalledWith(
@@ -250,9 +268,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     expect(email.send).toHaveBeenCalledWith(
@@ -281,9 +297,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     expect(email.send).toHaveBeenCalledTimes(1);
@@ -299,9 +313,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Inspect line', scope: 'COLLECTIVE', groupId: 4 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     const where = client.userGroupMembership.findMany.mock.calls[0][0].where;
@@ -316,9 +328,7 @@ describe('TodosService assignment', () => {
 
     await service.create(
       { title: 'Mine', scope: 'COLLECTIVE', assigneeId: 1 } as never,
-      1,
-      1,
-      'MANAGER',
+      actor({ userId: 1, role: 'MANAGER' }),
     );
 
     expect(inbox.notify).not.toHaveBeenCalled();
@@ -330,9 +340,7 @@ describe('TodosService assignment', () => {
     await expect(
       service.create(
         { title: 'x', scope: 'PRIVATE', assigneeId: 3 } as never,
-        1,
-        1,
-        'USER',
+        actor({ userId: 1, role: 'USER' }),
       ),
     ).rejects.toThrow(BadRequestException);
   });
@@ -344,9 +352,7 @@ describe('TodosService assignment', () => {
     await expect(
       service.create(
         { title: 'x', scope: 'COLLECTIVE', assigneeId: 99 } as never,
-        1,
-        1,
-        'MANAGER',
+        actor({ userId: 1, role: 'MANAGER' }),
       ),
     ).rejects.toThrow(BadRequestException);
   });
@@ -356,7 +362,11 @@ describe('TodosService assignment', () => {
     todo.findUnique.mockResolvedValue(collective);
     todo.update.mockResolvedValue({ ...collective, assigneeId: 8 });
 
-    await service.update(2, { assigneeId: 8 }, 8, 'USER', 1);
+    await service.update(
+      2,
+      { assigneeId: 8 },
+      actor({ userId: 8, role: 'USER' }),
+    );
 
     expect(todo.update.mock.calls[0][0].data.assigneeId).toBe(8);
   });
@@ -366,7 +376,11 @@ describe('TodosService assignment', () => {
     todo.findUnique.mockResolvedValue({ ...collective, assigneeId: 8 });
     todo.update.mockResolvedValue({ ...collective, assigneeId: null });
 
-    await service.update(2, { assigneeId: null }, 8, 'USER', 1);
+    await service.update(
+      2,
+      { assigneeId: null },
+      actor({ userId: 8, role: 'USER' }),
+    );
 
     expect(todo.update.mock.calls[0][0].data.assigneeId).toBeNull();
   });
@@ -376,12 +390,12 @@ describe('TodosService assignment', () => {
     todo.findUnique.mockResolvedValue({ ...collective, assigneeId: 5 });
 
     await expect(
-      service.update(2, { assigneeId: 8 }, 8, 'USER', 1),
+      service.update(2, { assigneeId: 8 }, actor({ userId: 8, role: 'USER' })),
     ).rejects.toThrow(ForbiddenException);
 
     todo.findUnique.mockResolvedValue(collective);
     await expect(
-      service.update(2, { assigneeId: 3 }, 8, 'USER', 1),
+      service.update(2, { assigneeId: 3 }, actor({ userId: 8, role: 'USER' })),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -402,7 +416,11 @@ describe('TodosService assignment', () => {
       { userId: 9 },
     ]);
 
-    await service.update(2, { groupId: 4, assigneeId: null }, 1, 'MANAGER', 1);
+    await service.update(
+      2,
+      { groupId: 4, assigneeId: null },
+      actor({ userId: 1, role: 'MANAGER' }),
+    );
 
     expect(inbox.notify.mock.calls.map(([id]) => id)).toEqual([8, 9]);
     expect(inbox.notify.mock.calls[0][1]).toEqual(
@@ -418,7 +436,11 @@ describe('TodosService assignment', () => {
     todo.findUnique.mockResolvedValue(collective);
     todo.update.mockResolvedValue({ ...collective, title: 'Renamed' });
 
-    await service.update(2, { title: 'Renamed' }, 1, 'MANAGER', 1);
+    await service.update(
+      2,
+      { title: 'Renamed' },
+      actor({ userId: 1, role: 'MANAGER' }),
+    );
 
     expect(inbox.notify).not.toHaveBeenCalled();
   });
@@ -441,7 +463,11 @@ describe('TodosService assignment', () => {
       todo.findUnique.mockResolvedValue(collective);
       todo.update.mockResolvedValue({ ...collective, assigneeId: 9 });
 
-      await service.update(2, { assigneeId: 9 }, 8, 'USER', 1);
+      await service.update(
+        2,
+        { assigneeId: 9 },
+        actor({ userId: 8, role: 'USER' }),
+      );
 
       expect(todo.update.mock.calls[0][0].data.assigneeId).toBe(9);
     });
@@ -460,7 +486,11 @@ describe('TodosService assignment', () => {
         assigneeId: 9,
       });
 
-      await service.update(2, { assigneeId: 9 }, 8, 'USER', 1);
+      await service.update(
+        2,
+        { assigneeId: 9 },
+        actor({ userId: 8, role: 'USER' }),
+      );
 
       const check = client.userGroupMembership.count.mock.calls[0][0].where;
       expect(check).toEqual({ userId: 9, groupId: { in: [4] } });
@@ -477,7 +507,11 @@ describe('TodosService assignment', () => {
       });
       todo.update.mockResolvedValue({ ...collective, assigneeId: null });
 
-      await service.update(2, { groupId: 4, assigneeId: null }, 8, 'USER', 1);
+      await service.update(
+        2,
+        { groupId: 4, assigneeId: null },
+        actor({ userId: 8, role: 'USER' }),
+      );
 
       expect(todo.update).toHaveBeenCalled();
     });
@@ -487,7 +521,11 @@ describe('TodosService assignment', () => {
       todo.findUnique.mockResolvedValue(collective);
 
       await expect(
-        service.update(2, { assigneeId: 9 }, 8, 'USER', 1),
+        service.update(
+          2,
+          { assigneeId: 9 },
+          actor({ userId: 8, role: 'USER' }),
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -501,8 +539,12 @@ describe('TodosService assignment', () => {
       });
 
       await expect(
-        service.update(2, { assigneeId: 9 }, 8, 'USER', 1),
-      ).rejects.toThrow(ForbiddenException);
+        service.update(
+          2,
+          { assigneeId: 9 },
+          actor({ userId: 8, role: 'USER' }),
+        ),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('refuses someone who is not in the team', async () => {
@@ -512,7 +554,11 @@ describe('TodosService assignment', () => {
       todo.findUnique.mockResolvedValue(collective);
 
       await expect(
-        service.update(2, { assigneeId: 99 }, 8, 'USER', 1),
+        service.update(
+          2,
+          { assigneeId: 99 },
+          actor({ userId: 8, role: 'USER' }),
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -522,10 +568,14 @@ describe('TodosService assignment', () => {
       todo.findUnique.mockResolvedValue(collective);
 
       await expect(
-        service.update(2, { title: 'Renamed' }, 8, 'USER', 1),
+        service.update(
+          2,
+          { title: 'Renamed' },
+          actor({ userId: 8, role: 'USER' }),
+        ),
       ).rejects.toThrow(ForbiddenException);
       await expect(
-        service.update(2, { groupId: 7 }, 8, 'USER', 1),
+        service.update(2, { groupId: 7 }, actor({ userId: 8, role: 'USER' })),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -570,7 +620,11 @@ describe('TodosService assignment', () => {
     todo.findUnique.mockResolvedValue({ ...collective, assigneeId: 5 });
     todo.update.mockResolvedValue({ ...collective, assigneeId: 3 });
 
-    await service.update(2, { assigneeId: 3 }, 1, 'MANAGER', 1);
+    await service.update(
+      2,
+      { assigneeId: 3 },
+      actor({ userId: 1, role: 'MANAGER' }),
+    );
 
     expect(inbox.notify).toHaveBeenCalledWith(
       3,
@@ -588,7 +642,11 @@ describe('TodosService assignment', () => {
       isCompleted: true,
     });
 
-    await service.update(2, { isCompleted: true }, 8, 'USER', 1);
+    await service.update(
+      2,
+      { isCompleted: true },
+      actor({ userId: 8, role: 'USER' }),
+    );
 
     const told = inbox.notify.mock.calls.map(([id]) => id).sort();
     expect(told).toEqual([3, 5]);
@@ -606,14 +664,94 @@ describe('TodosService schedule fields', () => {
     });
     todo.update.mockResolvedValue({ ...collective });
 
-    await service.update(2, { dueTime: '14:30' }, 7, 'USER', 1);
-    await service.update(2, { remindBeforeMinutes: 60 }, 7, 'USER', 1);
+    await service.update(
+      2,
+      { dueTime: '14:30' },
+      actor({ userId: 7, role: 'USER' }),
+    );
+    await service.update(
+      2,
+      { remindBeforeMinutes: 60 },
+      actor({ userId: 7, role: 'USER' }),
+    );
 
     for (const [call] of todo.update.mock.calls) {
       expect(call.data.reminderSentAt).toBeNull();
     }
     expect(todo.update.mock.calls[0][0].data.dueTime).toBe('14:30');
     expect(todo.update.mock.calls[1][0].data.remindBeforeMinutes).toBe(60);
+  });
+});
+
+describe('TodosService.update to another site or scope', () => {
+  const mine = { ...collective, scope: 'PRIVATE', userId: 1, groupId: null };
+  const boss = actor({ userId: 1, role: 'MANAGER', siteIds: [1, 2] });
+
+  it('shares a private todo with its subtasks and tells the person in charge', async () => {
+    const { service, todo, inbox } = fixture();
+    todo.findUnique.mockResolvedValue(mine);
+    todo.update.mockResolvedValue({ ...collective, assigneeId: 3, userId: 1 });
+
+    await service.update(
+      2,
+      { scope: 'COLLECTIVE', siteId: 2, assigneeId: 3 },
+      boss,
+    );
+
+    expect(todo.update.mock.calls[0][0].data).toMatchObject({
+      scope: 'COLLECTIVE',
+      siteId: 2,
+      assigneeId: 3,
+    });
+    expect(todo.updateMany).toHaveBeenCalledWith({
+      where: { parentId: 2 },
+      data: { groupId: null, scope: 'COLLECTIVE', siteId: 2 },
+    });
+    expect(inbox.notify).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ type: 'todo.assigned' }),
+      { push: true },
+    );
+  });
+
+  it('drops the team and the person in charge of the site it leaves', async () => {
+    const { service, todo } = fixture();
+    todo.findUnique.mockResolvedValue({
+      ...collective,
+      userId: 1,
+      assigneeId: 3,
+    });
+    todo.update.mockResolvedValue({ ...collective, groupId: null });
+
+    await service.update(2, { siteId: 2 }, boss);
+
+    expect(todo.update.mock.calls[0][0].data).toMatchObject({
+      siteId: 2,
+      groupId: null,
+      assigneeId: null,
+    });
+  });
+
+  it('refuses a foreign site, sharing by a user, going back to private, and subtasks', async () => {
+    const { service, todo } = fixture();
+    todo.findUnique.mockResolvedValue(mine);
+    await expect(service.update(2, { siteId: 9 }, boss)).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(
+      service.update(2, { scope: 'COLLECTIVE' }, { ...boss, role: 'USER' }),
+    ).rejects.toThrow(ForbiddenException);
+
+    todo.findUnique.mockResolvedValue({ ...mine, parentId: 5 });
+    await expect(service.update(2, { siteId: 2 }, boss)).rejects.toThrow(
+      BadRequestException,
+    );
+
+    todo.findUnique.mockResolvedValue({ ...collective, userId: 1 });
+    await expect(service.update(2, { scope: 'PRIVATE' }, boss)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(todo.update).not.toHaveBeenCalled();
   });
 });
 
@@ -628,7 +766,7 @@ describe('TodosService.reorder', () => {
     todo.findMany.mockResolvedValue(rows());
     todo.update.mockImplementation((args: unknown) => args);
 
-    await service.reorder([2, 1], 7, 'USER', 1);
+    await service.reorder([2, 1], actor({ userId: 7, role: 'USER' }));
 
     expect(
       todo.update.mock.calls.map(([a]) => [a.where.id, a.data.position]),
@@ -641,15 +779,17 @@ describe('TodosService.reorder', () => {
   it("refuses other people's private todos and collective ones for members", async () => {
     const { service, todo } = fixture();
     todo.findMany.mockResolvedValue(rows('NORMAL', 'PRIVATE', 99));
-    await expect(service.reorder([1, 2], 7, 'USER', 1)).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.reorder([1, 2], actor({ userId: 7, role: 'USER' })),
+    ).rejects.toThrow(ForbiddenException);
 
     todo.findMany.mockResolvedValue(rows('NORMAL', 'COLLECTIVE', 3));
-    await expect(service.reorder([1, 2], 7, 'USER', 1)).rejects.toThrow(
-      ForbiddenException,
-    );
-    await expect(service.reorder([1, 2], 3, 'MANAGER', 1)).resolves.toEqual({
+    await expect(
+      service.reorder([1, 2], actor({ userId: 7, role: 'USER' })),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.reorder([1, 2], actor({ userId: 3, role: 'MANAGER' })),
+    ).resolves.toEqual({
       success: true,
     });
   });
@@ -660,17 +800,17 @@ describe('TodosService.reorder', () => {
       { id: 1, scope: 'PRIVATE', userId: 7, priority: 'LOW' },
       { id: 2, scope: 'PRIVATE', userId: 7, priority: 'HIGH' },
     ]);
-    await expect(service.reorder([1, 2], 7, 'USER', 1)).rejects.toThrow(
-      BadRequestException,
-    );
-    await expect(service.reorder([1, 1], 7, 'USER', 1)).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(
+      service.reorder([1, 2], actor({ userId: 7, role: 'USER' })),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.reorder([1, 1], actor({ userId: 7, role: 'USER' })),
+    ).rejects.toThrow(BadRequestException);
 
     todo.findMany.mockResolvedValue([]);
-    await expect(service.reorder([5, 6], 7, 'USER', 1)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.reorder([5, 6], actor({ userId: 7, role: 'USER' })),
+    ).rejects.toThrow(NotFoundException);
   });
 });
 
@@ -825,9 +965,11 @@ describe('TodosService comments', () => {
 
     expect(result.users.map((u) => u.id)).toEqual([6]); // not oneself
     expect(result.groups).toEqual([{ id: 4, name: 'Maintenance' }]);
-    expect(user.findMany.mock.calls[0][0].where.groupMemberships).toEqual({
-      some: { groupId: 4 },
-    });
+    expect(user.findMany.mock.calls[0][0].where.OR).toEqual([
+      { groupMemberships: { some: { groupId: 4 } } },
+      // Whoever created it keeps it in reach, member of the team or not.
+      { id: collective.userId },
+    ]);
     expect(user.findMany.mock.calls[0][0].where.deletedAt).toBeNull();
   });
 
@@ -873,7 +1015,9 @@ describe('TodosService comments', () => {
     todo.findMany.mockResolvedValue([{ id: 2 }, { id: 3 }]);
     client.$queryRaw.mockResolvedValue([{ todo_id: 3, unread: 2 }]);
 
-    const rows = await service.findAll(8, [4], 1);
+    const rows = await service.findAll(
+      actor({ userId: 8, role: 'USER', groupIds: [4] }),
+    );
 
     expect(client.$queryRaw).toHaveBeenCalledTimes(1);
     expect(rows.map((r) => r.unreadComments)).toEqual([0, 2]);
@@ -881,12 +1025,73 @@ describe('TodosService comments', () => {
 
   it('narrows the summary to my own and assigned todos for the personal scope', async () => {
     const { service, todo } = fixture();
-    await service.summary(8, [4], 1, new Date('2026-10-20T15:00:00Z'), {
-      personal: true,
-    });
+    await service.summary(
+      actor({ userId: 8, role: 'USER', groupIds: [4] }),
+      new Date('2026-10-20T15:00:00Z'),
+      {
+        personal: true,
+      },
+    );
     const open = todo.count.mock.calls[2][0].where;
     expect(open.AND[2]).toEqual({
       OR: [{ scope: 'PRIVATE', userId: 8 }, { assigneeId: 8 }],
+    });
+  });
+
+  describe('editing a comment', () => {
+    const before = {
+      id: 30,
+      todoId: 2,
+      userId: 8,
+      body: 'Call @Marie',
+      mentions: [{ id: 1, userId: 3, groupId: null }],
+    };
+
+    it('saves the text, keeps known mentions and tells only the new ones', async () => {
+      const { service, todo, comment, user, inbox } = fixture();
+      todo.findUnique.mockResolvedValue({ ...collective, assigneeId: 5 });
+      comment.findFirst.mockResolvedValue(before);
+      user.findMany.mockResolvedValue([
+        { id: 6, username: 'paul', todoReminderEmail: false },
+      ]);
+      comment.update.mockResolvedValue({
+        ...before,
+        body: 'Call @Marie and @Paul',
+        user: { fullname: 'Léa', username: 'lea' },
+      });
+
+      await service.updateComment(
+        2,
+        30,
+        { body: ' Call @Marie and @Paul ', mentions: ['user:3', 'user:6'] },
+        actor(),
+      );
+
+      const { data } = comment.update.mock.calls[0][0];
+      expect(data.body).toBe('Call @Marie and @Paul');
+      expect(data.editedAt).toBeInstanceOf(Date);
+      expect(data.mentions).toEqual({
+        deleteMany: { id: { in: [] } },
+        create: [{ userId: 6 }],
+      });
+      // Neither the assignee nor the person already mentioned hears about it again.
+      expect(inbox.notify.mock.calls.map(([id]) => id)).toEqual([6]);
+    });
+
+    it('is for its author only, even against a manager', async () => {
+      const { service, todo, comment } = fixture();
+      todo.findUnique.mockResolvedValue(collective);
+      comment.findFirst.mockResolvedValue(before);
+
+      await expect(
+        service.updateComment(
+          2,
+          30,
+          { body: 'x' },
+          actor({ userId: 1, role: 'MANAGER' }),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(comment.update).not.toHaveBeenCalled();
     });
   });
 

@@ -7,6 +7,10 @@ import { buildTodoUpdate } from './todo-update';
 import i18n from '@/lib/i18n';
 
 beforeAll(async () => {
+    // jsdom lacks what the Radix Select calls when it opens.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
     await i18n.changeLanguage('fr');
 });
 
@@ -42,8 +46,8 @@ describe('TodoEditDialog', () => {
     it('offers the teams and hands the todo to one of them', async () => {
         const { onSave, user } = setup({
             todo: { ...todo, scope: 'COLLECTIVE', assigneeId: 1 },
-            groups: [{ id: 4, name: 'Maintenance', memberCount: 3 }],
-            assignees: [{ id: 1, username: 'admin', fullname: 'Admin Local' }],
+            groupsOf: () => [{ id: 4, name: 'Maintenance', memberCount: 3 }],
+            assigneesOf: () => [{ id: 1, username: 'admin', fullname: 'Admin Local' }],
         });
 
         await user.click(screen.getByRole('combobox', { name: 'Assignée à' }));
@@ -57,14 +61,39 @@ describe('TodoEditDialog', () => {
     it('still shows the Teams section, with a hint, when no team exists yet', async () => {
         const { user } = setup({
             todo: { ...todo, scope: 'COLLECTIVE' },
-            groups: [],
-            assignees: [{ id: 1, username: 'admin', fullname: 'Admin Local' }],
+            groupsOf: () => [],
+            assigneesOf: () => [{ id: 1, username: 'admin', fullname: 'Admin Local' }],
         });
 
         await user.click(screen.getByRole('combobox', { name: 'Assignée à' }));
 
         expect(screen.getByRole('group', { name: 'Équipes' })).toBeDefined();
         expect(screen.getByText(/Aucune équipe/)).toBeDefined();
+    });
+
+    it('shares a private todo and moves it to another site, with the teams of that site', async () => {
+        const { onSave, user } = setup({
+            todo: { ...todo, siteId: 1 },
+            groupsOf: (siteId) => (siteId === 2 ? [{ id: 8, name: 'Équipe Lyon' }] : [{ id: 4, name: 'Équipe Nantes' }]),
+            assigneesOf: () => [],
+            sites: [
+                { siteId: 1, siteName: 'Nantes', siteCode: 'NTE', isDefault: true },
+                { siteId: 2, siteName: 'Lyon', siteCode: 'LYO', isDefault: false },
+            ],
+            canShare: true,
+        });
+        expect(screen.queryByRole('combobox', { name: 'Assignée à' })).toBeNull();
+
+        await user.click(screen.getByRole('combobox', { name: 'Type' }));
+        await user.click(screen.getByRole('option', { name: 'Tâche collective' }));
+        await user.click(screen.getByRole('combobox', { name: 'Site' }));
+        await user.click(screen.getByRole('option', { name: 'Lyon' }));
+        await user.click(screen.getByRole('combobox', { name: 'Assignée à' }));
+        expect(screen.queryByRole('option', { name: /Nantes/ })).toBeNull();
+        await user.click(screen.getByRole('option', { name: /Équipe Lyon/ }));
+        await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+        expect(onSave).toHaveBeenCalledWith(4, { groupId: 8, scope: 'COLLECTIVE', siteId: 2 });
     });
 
     it('pre-fills the current title and due date', () => {
@@ -120,7 +149,7 @@ describe('TodoEditDialog', () => {
 });
 
 describe('buildTodoUpdate', () => {
-    const base = { title: todo.title, dueDate: '2026-11-02', priority: 'NORMAL' as const, description: '', groupId: '', dueTime: '', remind: 'default', assigneeId: '' };
+    const base = { title: todo.title, dueDate: '2026-11-02', priority: 'NORMAL' as const, description: '', groupId: '', dueTime: '', remind: 'default', assigneeId: '', scope: 'PRIVATE' as const };
 
     it('is empty when the form matches the todo', () => {
         expect(buildTodoUpdate(todo, base)).toEqual({});

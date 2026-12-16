@@ -3,12 +3,17 @@ import { getDateLocale } from '@/lib/date-locale';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Due dates are stored as UTC midnight of the chosen day, so compare calendar days in UTC. */
-const utcDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+/** Due dates are stored as UTC midnight of the chosen day... */
+const storedDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+/** ...but today is the day on the person's own clock, as in the date fields. */
+const localDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Today as `<input type="date">` wants it. */
+export const todayInput = (now: Date = new Date()) => new Date(localDay(now)).toISOString().slice(0, 10);
 
 /** Whole calendar days from today to the due date: negative when late. */
 export const daysUntilDue = (dueDate: string, now: Date = new Date()) =>
-    Math.round((utcDay(new Date(dueDate)) - utcDay(now)) / DAY_MS);
+    Math.round((storedDay(new Date(dueDate)) - localDay(now)) / DAY_MS);
 
 export interface DueInfo {
     label: string;

@@ -1906,12 +1906,12 @@
             "today": "Today",
             "allPriorities": "All priorities",
             "week": "This week",
-            "mine": "Assigned to me"
+            "mine": "Assigned to me",
+            "allSites": "All my sites"
         },
         "legend": {
             "button": "Legend",
-            "priorityTitle": "Priority (bar on the left of a todo)",
-            "noBar": "no bar",
+            "priorityTitle": "Priority (color of the circle)",
             "scopeTitle": "List"
         },
         "priorityFilterLabel": "Filter by priority",
@@ -1920,14 +1920,14 @@
         "emptyReadOnly": "Nothing to do right now.",
         "completedTitle": "Completed",
         "completedHint": "in the last 24 hours",
-        "clearCompleted": "Delete all",
+        "clearCompleted": "Move all to trash",
         "selectGroup": "Select a group...",
         "wholeSite": "Whole site",
         "toasts": {
-            "deleted": "Task deleted",
+            "deleted": "Task moved to the trash",
             "undo": "Undo",
-            "cleared_one": "{{count}} task deleted",
-            "cleared_other": "{{count}} tasks deleted"
+            "cleared_one": "{{count}} task moved to the trash",
+            "cleared_other": "{{count}} tasks moved to the trash"
         },
         "priorities": {
             "LOW": "Low",
@@ -1935,7 +1935,6 @@
             "HIGH": "High",
             "URGENT": "Urgent"
         },
-        "priorityAria": "{{priority}} priority",
         "due": {
             "today": "Today",
             "tomorrow": "Tomorrow",
@@ -1964,10 +1963,22 @@
             "detailsUnread_one": "Open details and comments: {{count}} new comment",
             "detailsUnread_other": "Open details and comments: {{count}} new comments",
             "unreadCount_one": "{{count}} new",
-            "unreadCount_other": "{{count}} new"
+            "unreadCount_other": "{{count}} new",
+            "site": "Site: {{site}}",
+            "more": "More actions for “{{title}}”",
+            "addSubtask": "Add a subtask",
+            "move": {
+                "top": "Move to top",
+                "up": "Move up",
+                "down": "Move down",
+                "bottom": "Move to bottom"
+            }
         },
         "dialog": {
             "title": "Edit task",
+            "scope": "Type",
+            "scopeHint": "Once shared, the task cannot become private again.",
+            "site": "Site",
             "description": "Change the title, notes, due date, priority, assignee or group.",
             "titleField": "Title",
             "notes": "Notes",
@@ -2010,7 +2021,8 @@
         "errors": {
             "create": "The task could not be created",
             "update": "The task could not be updated",
-            "reorder": "The order could not be saved"
+            "reorder": "The order could not be saved",
+            "delete": "The task could not be deleted"
         },
         "remind": {
             "default": "1 day before",
@@ -2064,7 +2076,10 @@
             "replyPlaceholder": "Write a reply… type @ to mention someone",
             "cancelReply": "Cancel",
             "thread": "Discussion",
-            "deletedComment": "This comment was deleted."
+            "deletedComment": "This comment was deleted.",
+            "editComment": "Edit comment",
+            "edited": "edited",
+            "editFailed": "The comment could not be changed"
         },
         "reminders": {
             "button": "Reminders",
@@ -2118,6 +2133,66 @@
             "error": "Could not load the suggestions.",
             "empty": "Nobody to mention with this name.",
             "team": "Team"
+        },
+        "confirmDelete": {
+            "title": "Delete this task?",
+            "description": "“{{title}}” will be moved to the trash. You can restore it for 30 days.",
+            "descriptionWithSubtasks_one": "“{{title}}” will be moved to the trash with its subtask. You can restore it for 30 days.",
+            "descriptionWithSubtasks_other": "“{{title}}” will be moved to the trash with its {{count}} subtasks. You can restore it for 30 days."
+        },
+        "complete": {
+            "title_one": "{{count}} subtask left",
+            "title_other": "{{count}} subtasks left",
+            "description": "“{{title}}” is done once all its subtasks are. You can also complete everything now.",
+            "more_one": "and {{count}} more",
+            "more_other": "and {{count}} more",
+            "all": "Complete all"
+        },
+        "newScope": "Type of the new task",
+        "newSite": "Site of the new task",
+        "siteFilterLabel": "Filter by site",
+        "trash": {
+            "button": "Trash",
+            "title": "Trash",
+            "description_one": "Deleted tasks stay here for {{count}} day, then are gone for good.",
+            "description_other": "Deleted tasks stay here for {{count}} days, then are gone for good.",
+            "empty": "The trash is empty.",
+            "loadFailed": "The trash could not be loaded.",
+            "subtaskOf": "Subtask of “{{title}}”",
+            "daysLeft_one": "{{count}} day left",
+            "daysLeft_other": "{{count}} days left",
+            "restore": "Restore",
+            "restoreNamed": "Restore “{{title}}”",
+            "restored": "Task restored",
+            "purge": "Delete for good",
+            "purgeNamed": "Delete “{{title}}” for good",
+            "confirmPurge": "Delete for good",
+            "failed": "The action could not be completed"
+        },
+        "templates": {
+            "button": "Templates",
+            "title": "Checklist templates",
+            "description": "Pick a template: the new task is filled with its subtasks, and you can adjust everything before adding it.",
+            "empty": "No template yet. Create one for the checklists you often repeat.",
+            "loadFailed": "The templates could not be loaded.",
+            "create": "New template",
+            "editTitle": "Edit template",
+            "formDescription": "Tasks already created from this template do not change.",
+            "titlePlaceholder": "New colleague arriving",
+            "linesHelp": "One subtask per line.",
+            "tooMany": "{{max}} subtasks at most.",
+            "lineTooLong": "A line is longer than {{max}} characters.",
+            "audience": "Who it is for",
+            "onlyMe": "Only me",
+            "forSite": "The whole {{site}} site",
+            "subtaskCount_one": "{{count}} subtask",
+            "subtaskCount_other": "{{count}} subtasks",
+            "use": "Use",
+            "useNamed": "Use “{{title}}”",
+            "editNamed": "Edit “{{title}}”",
+            "deleteNamed": "Delete “{{title}}”",
+            "deleteFailed": "The template could not be deleted",
+            "saveFailed": "The template could not be saved"
         }
     },
     "taskList": {

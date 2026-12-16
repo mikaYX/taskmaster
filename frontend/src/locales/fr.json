@@ -1906,12 +1906,12 @@
             "today": "Aujourd'hui",
             "allPriorities": "Toutes les priorités",
             "week": "Cette semaine",
-            "mine": "Qui me sont assignées"
+            "mine": "Qui me sont assignées",
+            "allSites": "Tous mes sites"
         },
         "legend": {
             "button": "Légende",
-            "priorityTitle": "Urgence (barre à gauche d'une tâche)",
-            "noBar": "pas de barre",
+            "priorityTitle": "Urgence (couleur du cercle)",
             "scopeTitle": "Liste"
         },
         "priorityFilterLabel": "Filtrer par priorité",
@@ -1920,14 +1920,14 @@
         "emptyReadOnly": "Rien à faire pour le moment.",
         "completedTitle": "Terminées",
         "completedHint": "ces dernières 24 heures",
-        "clearCompleted": "Tout supprimer",
+        "clearCompleted": "Tout mettre à la corbeille",
         "selectGroup": "Sélectionner un groupe...",
         "wholeSite": "Tout le site",
         "toasts": {
-            "deleted": "Tâche supprimée",
+            "deleted": "Tâche mise à la corbeille",
             "undo": "Annuler",
-            "cleared_one": "{{count}} tâche supprimée",
-            "cleared_other": "{{count}} tâches supprimées"
+            "cleared_one": "{{count}} tâche mise à la corbeille",
+            "cleared_other": "{{count}} tâches mises à la corbeille"
         },
         "priorities": {
             "LOW": "Basse",
@@ -1935,7 +1935,6 @@
             "HIGH": "Haute",
             "URGENT": "Urgente"
         },
-        "priorityAria": "Priorité {{priority}}",
         "due": {
             "today": "Aujourd'hui",
             "tomorrow": "Demain",
@@ -1964,10 +1963,22 @@
             "detailsUnread_one": "Ouvrir les détails et commentaires : {{count}} nouveau commentaire",
             "detailsUnread_other": "Ouvrir les détails et commentaires : {{count}} nouveaux commentaires",
             "unreadCount_one": "{{count}} nouveau",
-            "unreadCount_other": "{{count}} nouveaux"
+            "unreadCount_other": "{{count}} nouveaux",
+            "site": "Site : {{site}}",
+            "more": "Autres actions pour « {{title}} »",
+            "addSubtask": "Ajouter une sous-tâche",
+            "move": {
+                "top": "Mettre en premier",
+                "up": "Monter",
+                "down": "Descendre",
+                "bottom": "Mettre en dernier"
+            }
         },
         "dialog": {
             "title": "Modifier la tâche",
+            "scope": "Type",
+            "scopeHint": "Une fois partagée, la tâche ne peut plus redevenir privée.",
+            "site": "Site",
             "description": "Modifiez le titre, les notes, l'échéance, la priorité, la personne assignée ou le groupe.",
             "titleField": "Titre",
             "notes": "Notes",
@@ -2010,7 +2021,8 @@
         "errors": {
             "create": "La tâche n'a pas pu être créée",
             "update": "La tâche n'a pas pu être modifiée",
-            "reorder": "L'ordre n'a pas pu être enregistré"
+            "reorder": "L'ordre n'a pas pu être enregistré",
+            "delete": "La tâche n'a pas pu être supprimée"
         },
         "remind": {
             "default": "1 jour avant",
@@ -2064,7 +2076,10 @@
             "replyPlaceholder": "Écrivez une réponse… tapez @ pour mentionner quelqu’un",
             "cancelReply": "Annuler",
             "thread": "Discussion",
-            "deletedComment": "Ce commentaire a été supprimé."
+            "deletedComment": "Ce commentaire a été supprimé.",
+            "editComment": "Modifier le commentaire",
+            "edited": "modifié",
+            "editFailed": "Le commentaire n'a pas pu être modifié"
         },
         "reminders": {
             "button": "Rappels",
@@ -2118,6 +2133,66 @@
             "error": "Impossible de charger les suggestions.",
             "empty": "Personne à mentionner avec ce nom.",
             "team": "Équipe"
+        },
+        "confirmDelete": {
+            "title": "Supprimer cette tâche ?",
+            "description": "« {{title}} » sera mise à la corbeille. Vous pourrez la restaurer pendant 30 jours.",
+            "descriptionWithSubtasks_one": "« {{title}} » sera mise à la corbeille avec sa sous-tâche. Vous pourrez la restaurer pendant 30 jours.",
+            "descriptionWithSubtasks_other": "« {{title}} » sera mise à la corbeille avec ses {{count}} sous-tâches. Vous pourrez la restaurer pendant 30 jours."
+        },
+        "complete": {
+            "title_one": "Il reste {{count}} sous-tâche",
+            "title_other": "Il reste {{count}} sous-tâches",
+            "description": "« {{title}} » sera terminée quand toutes ses sous-tâches le seront. Vous pouvez aussi tout terminer maintenant.",
+            "more_one": "et {{count}} autre",
+            "more_other": "et {{count}} autres",
+            "all": "Tout terminer"
+        },
+        "newScope": "Type de la nouvelle tâche",
+        "newSite": "Site de la nouvelle tâche",
+        "siteFilterLabel": "Filtrer par site",
+        "trash": {
+            "button": "Corbeille",
+            "title": "Corbeille",
+            "description_one": "Les tâches supprimées restent ici {{count}} jour, puis disparaissent définitivement.",
+            "description_other": "Les tâches supprimées restent ici {{count}} jours, puis disparaissent définitivement.",
+            "empty": "La corbeille est vide.",
+            "loadFailed": "La corbeille n'a pas pu être chargée.",
+            "subtaskOf": "Sous-tâche de « {{title}} »",
+            "daysLeft_one": "encore {{count}} jour",
+            "daysLeft_other": "encore {{count}} jours",
+            "restore": "Restaurer",
+            "restoreNamed": "Restaurer « {{title}} »",
+            "restored": "Tâche restaurée",
+            "purge": "Supprimer définitivement",
+            "purgeNamed": "Supprimer définitivement « {{title}} »",
+            "confirmPurge": "Supprimer définitivement",
+            "failed": "L'action n'a pas pu être effectuée"
+        },
+        "templates": {
+            "button": "Modèles",
+            "title": "Modèles de checklist",
+            "description": "Choisissez un modèle : la nouvelle tâche est remplie avec ses sous-tâches, et vous pouvez tout ajuster avant de l'ajouter.",
+            "empty": "Aucun modèle pour le moment. Créez-en un pour les checklists que vous refaites souvent.",
+            "loadFailed": "Les modèles n'ont pas pu être chargés.",
+            "create": "Nouveau modèle",
+            "editTitle": "Modifier le modèle",
+            "formDescription": "Les tâches déjà créées à partir de ce modèle ne changent pas.",
+            "titlePlaceholder": "Arrivée d'un nouveau collègue",
+            "linesHelp": "Une sous-tâche par ligne.",
+            "tooMany": "{{max}} sous-tâches au maximum.",
+            "lineTooLong": "Une ligne dépasse {{max}} caractères.",
+            "audience": "Pour qui",
+            "onlyMe": "Pour moi seulement",
+            "forSite": "Tout le site {{site}}",
+            "subtaskCount_one": "{{count}} sous-tâche",
+            "subtaskCount_other": "{{count}} sous-tâches",
+            "use": "Utiliser",
+            "useNamed": "Utiliser « {{title}} »",
+            "editNamed": "Modifier « {{title}} »",
+            "deleteNamed": "Supprimer « {{title}} »",
+            "deleteFailed": "Le modèle n'a pas pu être supprimé",
+            "saveFailed": "Le modèle n'a pas pu être enregistré"
         }
     },
     "taskList": {
