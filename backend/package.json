@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.2.3-beta.8",
+  "version": "1.2.3",
   "description": "",
   "author": "",
   "private": true,
@@ -133,7 +133,7 @@
     "@types/supertest": "^7.2.1",
     "@types/web-push": "^3.6.4",
     "babel-jest": "^30.5.2",
-    "babel-plugin-istanbul": "^7.0.1",
+    "babel-plugin-istanbul": "^8.0.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.7",
