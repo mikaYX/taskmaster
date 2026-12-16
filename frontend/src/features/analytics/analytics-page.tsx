@@ -238,7 +238,8 @@ function KpiDetailSheet({ kpiKey, onClose, overview, byTask, onSwitchTab }: KpiD
                     </SheetTitle>
                 </SheetHeader>
 
-                <ScrollArea className="flex-1 p-6">
+                <ScrollArea className="min-h-0 flex-1">
+                    <div className="p-6">
                     {kpiKey === 'total' ? (
                         <div className="space-y-5">
                             <p className="text-sm font-semibold text-muted-foreground">{t('analytics.breakdown')}</p>
@@ -292,6 +293,7 @@ function KpiDetailSheet({ kpiKey, onClose, overview, byTask, onSwitchTab }: KpiD
                             })}
                         </div>
                     )}
+                    </div>
                 </ScrollArea>
 
                 <div className="p-4 border-t">
