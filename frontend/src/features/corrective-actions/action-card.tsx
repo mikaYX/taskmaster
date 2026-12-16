@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -85,7 +86,7 @@ export function ActionCard({ action, canUpdate, onUpdated }: { action: Correctiv
                 <li className="flex min-w-0 items-center gap-2">
                     <span className="sr-only">{t('execution.assignee')}</span>
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                        {assignee.substring(0, 2).toUpperCase()}
+                        {initialsOf(assignee)}
                     </span>
                     <span className="truncate">{assignee}</span>
                 </li>

@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { useTranslation } from 'react-i18next';
 import {
     BarChart3,
@@ -111,7 +112,7 @@ export function AppSidebar() {
     const showSubtitle = showSubtitleStr === undefined ? true : showSubtitleStr === 'true';
 
     const displayName = currentUser?.fullname || currentUser?.username || t('common.user');
-    const initials = displayName.substring(0, 2).toUpperCase();
+    const initials = initialsOf(displayName);
     const avatarSrc = resolveAvatarSrc(currentUser?.avatarUrl);
     const roleLabel = role ? t(`profilePage.roleBadge.${role}`, { defaultValue: role }) : '';
 

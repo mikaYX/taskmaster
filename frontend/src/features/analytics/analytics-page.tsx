@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { AuditFileCard } from './audit-file-card';
 import { useState, useMemo, useCallback } from 'react';
 import {
@@ -90,11 +91,6 @@ function useComplianceThresholds() {
 function getComplianceColor(rate: number, t: ComplianceThresholds = DEFAULT_THRESHOLDS) {
     const style = LEVEL_STYLES[getComplianceLevel(rate, t)];
     return { text: style.text, bg: style.soft, progress: style.progress };
-}
-
-function getInitials(fullname: string | null, username: string): string {
-    const name = fullname || username;
-    return name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 }
 
 function useDateRange(period: PeriodKey) {
@@ -586,7 +582,7 @@ function ByUserTab({ period, thresholds }: { period: PeriodKey; thresholds: Comp
                                         <div className="flex min-w-0 items-center gap-3">
                                             <Avatar size="sm">
                                                 <AvatarFallback className={cn('text-xs font-semibold', colors.bg, colors.text)}>
-                                                    {getInitials(item.fullname, item.username)}
+                                                    {initialsOf(item.fullname || item.username)}
                                                 </AvatarFallback>
                                             </Avatar>
                                             <div className="min-w-0">

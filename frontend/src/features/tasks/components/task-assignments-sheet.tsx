@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { useState } from 'react';
 import { Plus, Trash, Users, UsersRound } from 'lucide-react';
 import {
@@ -225,7 +226,7 @@ export function TaskAssignmentsSheet({ task, open, onOpenChange }: TaskAssignmen
                                     >
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/5 text-sm font-semibold text-primary">
-                                                {(user.fullname || user.username || '?').substring(0, 2).toUpperCase()}
+                                                {initialsOf(user.fullname || user.username)}
                                             </div>
                                             <div className="min-w-0">
                                                 <div className="truncate text-sm font-medium">{user.fullname || user.username}</div>

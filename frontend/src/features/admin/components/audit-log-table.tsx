@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AuditLog } from "@/api/types";
@@ -84,7 +85,7 @@ export function AuditLogTable({ logs, isLoading, onViewDetails }: AuditLogTableP
                                 {log.actorName ? (
                                     <div className="flex items-center gap-2">
                                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                                            {log.actorName.substring(0, 2).toUpperCase()}
+                                            {initialsOf(log.actorName)}
                                         </span>
                                         <span className="text-sm font-medium">{log.actorName}</span>
                                     </div>

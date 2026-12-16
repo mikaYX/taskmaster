@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usersApi } from '@/api/users';
 import { userKeys } from '@/hooks/use-users';
@@ -63,7 +64,7 @@ function ProfileWorkspace() {
     const displayName = currentUser?.fullname || currentUser?.username || t('profilePage.defaultName');
     const email = currentUser?.email || '';
     const role = currentUser?.role || currentRole || 'USER';
-    const initials = displayName.substring(0, 2).toUpperCase();
+    const initials = initialsOf(displayName);
 
     // Get security settings from admin configuration
     const mfaEnabled = true; // Always available if methods are configured, fallback to enforcing checks

@@ -185,7 +185,7 @@ describe('TodoItem', () => {
             currentUserId: 3,
         });
 
-        expect(screen.getByText('MA')).toBeTruthy();
+        expect(screen.getByText('MD')).toBeTruthy();
     });
 
     it('says who completed a collective todo', () => {

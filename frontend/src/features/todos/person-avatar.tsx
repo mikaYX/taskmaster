@@ -1,3 +1,4 @@
+import { initialsOf } from '@/lib/initials';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { resolveAvatarSrc } from '@/lib/avatar';
 import { cn } from '@/lib/utils';
@@ -15,7 +16,7 @@ export function PersonAvatar({ person, className }: PersonAvatarProps) {
         <Avatar className={cn('size-4', className)}>
             <AvatarImage src={resolveAvatarSrc(person.avatarUrl)} alt="" className="object-cover" />
             <AvatarFallback className="bg-primary/10 text-[8px] font-semibold text-primary">
-                {name.substring(0, 2).toUpperCase()}
+                {initialsOf(name)}
             </AvatarFallback>
         </Avatar>
     );
