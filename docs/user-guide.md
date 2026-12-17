@@ -136,6 +136,7 @@ Examples of schedules are in [Use cases](use-cases.md).
 - the **time** of a todo is its **due time**, not a start time. Without a time, reminders use 09:00 (application time zone).
 - if you work on **several sites**, the page gathers the todos of all of them, whatever the site picked in the header. Each todo shows its site, and you can filter by site and choose the site of a todo when adding or editing it. Moving a todo to another site removes its team and the person in charge;
 - a manager can turn a private todo into a collective one when editing it. It cannot become private again;
+- a member of a team can also create collective todos, but only for one of their teams or for a person of it; they manage the ones they created. A todo for the whole site is created by managers only;
 - a collective todo given to a team is visible to that team and to the person who created it;
 - deleting a todo asks for confirmation first;
 - **Trash** keeps deleted todos for 30 days, with their subtasks, comments and files. **Restore** puts one back in its list;

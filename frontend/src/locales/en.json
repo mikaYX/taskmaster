@@ -2150,6 +2150,11 @@
         },
         "newScope": "Type of the new task",
         "newSite": "Site of the new task",
+        "newTeam": "Team of the new task",
+        "team": {
+            "label": "Team",
+            "wholeTeam": "The whole team"
+        },
         "siteFilterLabel": "Filter by site",
         "trash": {
             "button": "Trash",

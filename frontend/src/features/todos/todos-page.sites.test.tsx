@@ -10,6 +10,7 @@ const idle = vi.hoisted(() => () => ({ mutate: vi.fn(), isPending: false }));
 const update = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const clear = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const auth = vi.hoisted(() => ({ role: 'USER' }));
+const teams = vi.hoisted(() => ({ list: [] as unknown[] }));
 const list = vi.hoisted(() => {
     const todo = (id: number, title: string, siteId: number, site: string, description: string | null = null) => ({
         id, title, description, siteId, site: { id: siteId, name: site }, scope: 'PRIVATE', parentId: null, isCompleted: false,
@@ -34,6 +35,7 @@ vi.mock('@/hooks/use-todos', () => ({
     useDeleteTodo: idle,
     useTodoSummary: () => ({ data: undefined }),
     useDispatchTargets: () => ({ data: [] }),
+    useMyTeams: () => ({ data: teams.list }),
     useTodoHistory: () => ({ data: undefined, isLoading: false }),
     useTodoPreferences: () => ({ data: undefined, isLoading: true }),
     useUpdateTodoPreferences: idle,
@@ -172,5 +174,50 @@ describe('TodosPage for a manager', () => {
         expect(screen.getByRole('combobox', { name: 'Assigned to' })).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Add' }));
         expect(create.mutate.mock.calls[0][0]).toMatchObject({ scope: 'COLLECTIVE', siteId: 2 });
+    });
+});
+
+describe('TodosPage for a member of a team', () => {
+    beforeAll(() => {
+        Element.prototype.hasPointerCapture ??= () => false;
+        Element.prototype.releasePointerCapture ??= () => undefined;
+        Element.prototype.scrollIntoView ??= () => undefined;
+    });
+
+    it('creates a collective todo for their team, or for a person of it', async () => {
+        auth.role = 'USER';
+        teams.list = [
+            {
+                id: 7,
+                name: 'Lab team',
+                siteId: 2,
+                memberCount: 2,
+                members: [
+                    { id: 1, fullname: 'Me Myself', username: 'me' },
+                    { id: 9, fullname: 'Lea Martin', username: 'lea' },
+                ],
+            },
+        ];
+        create.mutate.mockReset();
+        const user = userEvent.setup();
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <MemoryRouter>
+                    <TodosPage />
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+
+        await user.type(screen.getByRole('textbox', { name: /new task|title/i }), 'Count the pipettes');
+        await user.click(screen.getByRole('combobox', { name: 'Type of the new task' }));
+        await user.click(screen.getByRole('option', { name: /shared|collective/i }));
+        // No whole-site choice: the team is picked, and the site follows the team.
+        expect(screen.getByRole('combobox', { name: 'Team' })).toBeTruthy();
+        expect(screen.queryByRole('combobox', { name: 'Site of the new task' })).toBeNull();
+
+        await user.click(screen.getByRole('button', { name: 'Add' }));
+        expect(create.mutate.mock.calls[0][0]).toMatchObject({ scope: 'COLLECTIVE', groupId: 7, siteId: 2 });
+        expect(create.mutate.mock.calls[0][0].assigneeId).toBeUndefined();
+        teams.list = [];
     });
 });

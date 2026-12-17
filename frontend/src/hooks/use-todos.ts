@@ -23,6 +23,7 @@ export const todoKeys = {
     templates: ['todos', 'templates'] as const,
     preferences: ['todos', 'preferences'] as const,
     dispatchTargets: ['todos', 'dispatch-targets'] as const,
+    teams: ['todos', 'teams'] as const,
     comments: (id: number) => ['todos', 'detail', id, 'comments'] as const,
     attachments: (id: number) => ['todos', 'detail', id, 'attachments'] as const,
 };
@@ -45,6 +46,16 @@ export function useTodoSummary(enabled = true, personal = false) {
         enabled,
         refetchInterval: COUNTER_REFRESH_MS,
         refetchIntervalInBackground: false,
+    });
+}
+
+/** The teams the current user belongs to: a member creates collective todos for them. */
+export function useMyTeams(enabled = true) {
+    return useQuery<DispatchTeam[]>({
+        queryKey: todoKeys.teams,
+        queryFn: () => todosApi.teams(),
+        enabled,
+        staleTime: 5 * 60_000,
     });
 }
 

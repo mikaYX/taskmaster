@@ -398,6 +398,34 @@ export class TodosService {
     return true;
   }
 
+  /** The teams this person belongs to, with their members: what a member creates todos for. */
+  async teamTargets(actor: TodoActor) {
+    const groups = await this.prisma.client.group.findMany({
+      where: {
+        id: { in: actor.groupIds },
+        deletedAt: null,
+        ...(actor.siteIds === null ? {} : { siteId: { in: actor.siteIds } }),
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        siteId: true,
+        members: {
+          where: { user: { deletedAt: null, role: { not: 'GUEST' } } },
+          select: { user: USER_BRIEF },
+        },
+      },
+    });
+    return groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      siteId: group.siteId,
+      memberCount: group.members.length,
+      members: group.members.map((m) => m.user),
+    }));
+  }
+
   /** The teams this person leads, with their members: what they can hand todos out to. */
   async dispatchTargets(userId: number) {
     const rows = await this.prisma.client.userGroupMembership.findMany({
@@ -439,9 +467,66 @@ export class TodosService {
     return todo;
   }
 
-  /** Private todos belong to their owner; collective ones to managers. */
+  /**
+   * A member who created a collective todo for their team looks after it, as a manager
+   * would: the team is the whole audience, so nothing leaves it.
+   */
+  private ownsTeamTodo(
+    todo: Pick<Todo, 'scope' | 'userId' | 'groupId'>,
+    actor: TodoActor,
+  ) {
+    return (
+      todo.scope === TodoScope.COLLECTIVE &&
+      todo.userId === actor.userId &&
+      todo.groupId !== null &&
+      actor.groupIds.includes(todo.groupId)
+    );
+  }
+
+  /** What the creator of a team todo may change: not its scope or site, never "whole site". */
+  private async canOwnerEditTeamTodo(
+    todo: Todo,
+    dto: UpdateTodoDto,
+    actor: TodoActor,
+  ) {
+    if (!this.ownsTeamTodo(todo, actor)) return false;
+    if (dto.scope !== undefined && dto.scope !== todo.scope) return false;
+    if (dto.siteId !== undefined && dto.siteId !== todo.siteId) return false;
+    if (
+      dto.groupId !== undefined &&
+      (dto.groupId === null || !actor.groupIds.includes(dto.groupId))
+    ) {
+      return false;
+    }
+    if (dto.groupId !== undefined || dto.assigneeId !== undefined) {
+      const assignee =
+        dto.assigneeId !== undefined ? dto.assigneeId : todo.assigneeId;
+      const team = dto.groupId ?? todo.groupId;
+      if (assignee !== null && !(await this.isGroupMember(assignee, team))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** A member creates collective todos for their own teams, and for people of those teams. */
+  private async assertCanCreateForTeam(dto: CreateTodoDto, actor: TodoActor) {
+    if (dto.groupId == null || !actor.groupIds.includes(dto.groupId)) {
+      throw new ForbiddenException(
+        'You can create collective todos for your own teams only',
+      );
+    }
+    if (
+      dto.assigneeId != null &&
+      !(await this.isGroupMember(dto.assigneeId, dto.groupId))
+    ) {
+      throw new ForbiddenException('The person in charge must be in the team');
+    }
+  }
+
+  /** Private todos belong to their owner; collective ones to managers, or their team creator. */
   private assertCanManage(
-    todo: { scope: TodoScope; userId: number },
+    todo: Pick<Todo, 'scope' | 'userId' | 'groupId'>,
     actor: TodoActor,
   ) {
     if (todo.scope === TodoScope.PRIVATE && todo.userId !== actor.userId) {
@@ -449,7 +534,11 @@ export class TodosService {
         'You can only change your own private todos',
       );
     }
-    if (todo.scope === TodoScope.COLLECTIVE && !isManager(actor.role)) {
+    if (
+      todo.scope === TodoScope.COLLECTIVE &&
+      !isManager(actor.role) &&
+      !this.ownsTeamTodo(todo, actor)
+    ) {
       throw new ForbiddenException(
         'You need MANAGER or above role to change collective todos',
       );
@@ -526,6 +615,9 @@ export class TodosService {
     }
     const { userId } = actor;
     const siteId = this.creationSite(dto.siteId, actor);
+    if (dto.scope === TodoScope.COLLECTIVE && !isManager(actor.role)) {
+      await this.assertCanCreateForTeam(dto, actor);
+    }
     if (dto.groupId != null) {
       await this.assertGroupInSite(dto.groupId, siteId);
     }
@@ -815,7 +907,8 @@ export class TodosService {
       todo.scope === TodoScope.COLLECTIVE &&
       !isManager(actor.role) &&
       !(await this.canMemberEditCollective(todo, dto, userId)) &&
-      !(await this.canLeadDispatch(todo, dto, userId))
+      !(await this.canLeadDispatch(todo, dto, userId)) &&
+      !(await this.canOwnerEditTeamTodo(todo, dto, actor))
     ) {
       throw new ForbiddenException(
         'You need MANAGER or above role to update collective todos',
@@ -1094,10 +1187,22 @@ export class TodosService {
         AND: [
           { deletedAt: { not: null } },
           { OR: [{ parentId: null }, { parent: { deletedAt: null } }] },
-          this.visibleTo(
-            actor,
-            isManager(actor.role) ? undefined : TodoScope.PRIVATE,
-          ),
+          isManager(actor.role)
+            ? this.visibleTo(actor)
+            : {
+                // What they can restore: their private todos, and the team todos they made.
+                OR: [
+                  this.privateCondition(actor.userId),
+                  {
+                    scope: TodoScope.COLLECTIVE,
+                    userId: actor.userId,
+                    groupId: { in: actor.groupIds },
+                    ...(actor.siteIds === null
+                      ? {}
+                      : { siteId: { in: actor.siteIds } }),
+                  },
+                ],
+              },
         ],
       },
       orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
@@ -1180,7 +1285,13 @@ export class TodosService {
           this.visibleTo(actor),
         ],
       },
-      select: { id: true, scope: true, userId: true, priority: true },
+      select: {
+        id: true,
+        scope: true,
+        userId: true,
+        groupId: true,
+        priority: true,
+      },
     });
     if (todos.length !== ids.length) {
       throw new NotFoundException('Some todos were not found');
@@ -1729,7 +1840,8 @@ export class TodosService {
     const mayDelete =
       attachment.uploaderId === actor.userId ||
       isManager(actor.role) ||
-      (todo.scope === TodoScope.PRIVATE && todo.userId === actor.userId);
+      (todo.scope === TodoScope.PRIVATE && todo.userId === actor.userId) ||
+      this.ownsTeamTodo(todo, actor);
     if (!mayDelete) {
       throw new ForbiddenException('You can only delete your own attachments');
     }

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { Todo, TodoPriority, TodoScope, UpdateTodoDto } from '@/api/todos';
+import type { DispatchTeam, Todo, TodoPriority, TodoScope, UpdateTodoDto } from '@/api/todos';
 import type { UserSite } from '@/api/types';
 import { buildTodoUpdate, formFromTodo } from './todo-update';
 import { PRIORITY_VALUES } from './todo-priority';
@@ -21,6 +21,7 @@ import { REMIND_OPTIONS, remindToSelect } from './todo-schedule';
 import { DateInput } from '@/components/ui/date-input';
 import { TargetPicker } from '@/components/target-picker';
 import { applyAssignment, assignmentSections, assignmentValue } from './todo-assignment';
+import { TeamAssignment } from './team-assignment';
 
 interface TodoEditDialogProps {
     todo: Todo | null;
@@ -30,6 +31,8 @@ interface TodoEditDialogProps {
     assigneesOf?: (siteId?: number) => { id: number; username: string; fullname: string | null }[] | undefined;
     /** The sites the todo can move to; nothing is offered with a single one. */
     sites?: UserSite[];
+    /** The creator of a team todo, who is no manager, picks among their own teams and their people. */
+    teams?: DispatchTeam[];
     /** Managers may turn a private todo into a collective one. */
     canShare?: boolean;
     saving?: boolean;
@@ -49,6 +52,7 @@ function TodoEditForm({
     assigneesOf,
     sites = [],
     canShare = false,
+    teams,
     saving = false,
     onSave,
     onClose,
@@ -223,6 +227,17 @@ function TodoEditForm({
                                 <p className="text-xs text-muted-foreground sm:col-span-2">{t('todos.dialog.scopeHint')}</p>
                             )}
                         </div>
+                    )}
+
+                    {teams && collective && !isSubtask && (
+                        <TeamAssignment
+                            idPrefix="todo-edit"
+                            teams={teams}
+                            sites={sites}
+                            teamId={form.groupId}
+                            memberId={form.assigneeId}
+                            onChange={({ teamId, memberId }) => set({ groupId: teamId, assigneeId: memberId })}
+                        />
                     )}
 
                     {(groups || assignees) && !isSubtask && (

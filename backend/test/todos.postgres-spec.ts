@@ -57,6 +57,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     groupIds,
   });
   const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
+  const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
 
   beforeAll(async () => {
     const okDatabase = new URL(testUrl!).pathname.endsWith(
@@ -172,6 +173,66 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       await service.findAll(actor(member, 'USER', [groupId]), 'COLLECTIVE'),
     );
     expect(memberCollective).toContain('for the team');
+  });
+
+  it('lets a member create a todo for their team, and look after it', async () => {
+    const todo = await service.create(
+      {
+        title: 'made by a member',
+        scope: 'COLLECTIVE',
+        groupId,
+        assigneeId: member,
+      } as never,
+      actor(owner, 'USER'),
+    );
+    expect(todo).toMatchObject({ userId: owner, groupId, assigneeId: member });
+
+    // The team sees it, someone outside does not.
+    const team = actor(member, 'USER');
+    expect(titles(await service.findAll(team, 'COLLECTIVE'))).toContain(
+      'made by a member',
+    );
+    expect(
+      titles(await service.findAll(actor(outsider, 'USER', []), 'COLLECTIVE')),
+    ).not.toContain('made by a member');
+
+    // Not for the whole site, not for a person outside the team.
+    await expect(
+      service.create(
+        { title: 'x', scope: 'COLLECTIVE' } as never,
+        actor(owner, 'USER'),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      service.create(
+        {
+          title: 'x',
+          scope: 'COLLECTIVE',
+          groupId,
+          assigneeId: outsider,
+        } as never,
+        actor(owner, 'USER'),
+      ),
+    ).rejects.toThrow();
+
+    // The creator changes and deletes it; a teammate cannot.
+    await service.update(todo.id, { title: 'renamed' }, actor(owner, 'USER'));
+    await expect(
+      service.update(todo.id, { title: 'hijack' }, actor(member, 'USER')),
+    ).rejects.toThrow();
+    await expect(service.remove(todo.id, team)).rejects.toThrow();
+    await service.remove(todo.id, actor(owner, 'USER'));
+    expect(
+      ids((await service.listTrash(actor(owner, 'USER'))).items),
+    ).toContain(todo.id);
+    expect(
+      ids((await service.listTrash(actor(member, 'USER'))).items),
+    ).not.toContain(todo.id);
+    await service.restore(todo.id, actor(owner, 'USER'));
+    expect(titles(await service.findAll(team, 'COLLECTIVE'))).toContain(
+      'renamed',
+    );
+    await client.todo.delete({ where: { id: todo.id } });
   });
 
   it('assigns a collective todo, tells the assignee, and lets them hand it back', async () => {

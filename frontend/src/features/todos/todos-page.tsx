@@ -8,11 +8,13 @@ import {
     useReorderTodos,
     useTodoSummary,
     useDispatchTargets,
+    useMyTeams,
 } from '@/hooks/use-todos';
 import { cn } from '@/lib/utils';
 import { useGroups } from '@/hooks/use-groups';
 import { TargetPicker } from '@/components/target-picker';
 import { applyAssignment, assignmentSections } from './todo-assignment';
+import { MemberSelect, TeamSelect } from './team-assignment';
 import { useUsers } from '@/hooks/use-users';
 import { useAuthStore } from '@/stores';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -140,6 +142,17 @@ function TodosPageContent() {
     const headerSiteId = useSiteStore((state) => state.currentSiteId);
     const multiSite = sites.length > 1;
     const newSiteId = pickedSiteId ?? headerSiteId ?? (sites.find((s) => s.isDefault) ?? sites[0])?.siteId ?? null;
+    // A member can create collective todos for their own teams (or a person of them), never for the whole site.
+    const { data: myTeams = [] } = useMyTeams(!isManager);
+    const canCreateCollective = isManager || myTeams.length > 0;
+    const teamMode = activeTab === 'COLLECTIVE' && !isManager;
+    const [pickedTeamId, setPickedTeamId] = useState('');
+    const [newMemberId, setNewMemberId] = useState('');
+    const newTeam = myTeams.find((team) => String(team.id) === pickedTeamId) ?? myTeams[0];
+    const ownsTeamTodo = (todo: Todo) =>
+        todo.scope === 'COLLECTIVE' && todo.userId === userId && todo.groupId !== null && myTeams.some((team) => team.id === todo.groupId);
+    const canEdit = (todo: Todo) => todo.scope === 'PRIVATE' || isManager || ownsTeamTodo(todo);
+    const canCompose = canManage || (activeTab === 'COLLECTIVE' && canCreateCollective);
     const { data: allGroups } = useGroups(isManager, true);
     const groupsOf = (siteId?: number | null) => (multiSite && siteId ? allGroups?.filter((g) => g.siteId === siteId) : allGroups);
     // A team lead who is not a manager can still hand the todos of their team out.
@@ -183,13 +196,15 @@ function TodosPageContent() {
         setNewSubtasks([]);
         setNewSubtaskTitle('');
         setPickedSiteId(null);
+        setPickedTeamId('');
+        setNewMemberId('');
     };
 
     /** A template only fills the form: everything can still be changed before adding. */
     const applyTemplate = (template: TodoTemplate) => {
         setTemplatesOpen(false);
         // Shared with a site: a collective todo, which can be assigned. Only managers create those.
-        if (!isManager) setActiveTab('PRIVATE');
+        if (!canCreateCollective) setActiveTab('PRIVATE');
         else if (template.scope === 'COLLECTIVE') setActiveTab('COLLECTIVE');
         setNewTitle(template.title);
         setNewNotes(template.description ?? '');
@@ -233,9 +248,15 @@ function TodosPageContent() {
                 priority: quick.priority ?? newPriority,
                 description: newNotes.trim() || undefined,
                 remindBeforeMinutes: dueDate && remind !== null ? remind : undefined,
-                assigneeId: activeTab === 'COLLECTIVE' && assignment.assigneeId ? Number(assignment.assigneeId) : undefined,
-                groupId: activeTab === 'COLLECTIVE' && assignment.groupId ? Number(assignment.groupId) : undefined,
-                siteId: multiSite && newSiteId !== null ? newSiteId : undefined,
+                assigneeId: teamMode
+                    ? newMemberId ? Number(newMemberId) : undefined
+                    : activeTab === 'COLLECTIVE' && assignment.assigneeId ? Number(assignment.assigneeId) : undefined,
+                groupId: teamMode
+                    ? newTeam?.id
+                    : activeTab === 'COLLECTIVE' && assignment.groupId ? Number(assignment.groupId) : undefined,
+                siteId: teamMode
+                    ? newTeam?.siteId ?? undefined
+                    : multiSite && newSiteId !== null ? newSiteId : undefined,
                 subtasks: pendingSubtasks.length > 0 ? pendingSubtasks : undefined,
             },
             {
@@ -410,7 +431,7 @@ function TodosPageContent() {
             key={todo.id}
             todo={todo}
             subtasks={visible.subtasksOf.get(todo.id)}
-            canManage={canManage}
+            canManage={canEdit(todo)}
             currentUserId={userId}
             drag={dragPropsFor(todo)}
             showSite={multiSite}
@@ -495,7 +516,7 @@ function TodosPageContent() {
                             ))}
                         </SelectContent>
                     </Select>
-                    {isManager && (
+                    {canCreateCollective && (
                         <Select value={activeTab} onValueChange={(v) => setActiveTab(v as TodoScope)}>
                             <SelectTrigger size="sm" aria-label={t('todos.newScope')} className="h-8 bg-background text-xs">
                                 <SelectValue />
@@ -506,7 +527,19 @@ function TodosPageContent() {
                             </SelectContent>
                         </Select>
                     )}
-                    {multiSite && newSiteId !== null && (
+                    {teamMode && newTeam && (
+                        <TeamSelect
+                            compact
+                            teams={myTeams}
+                            sites={sites}
+                            value={String(newTeam.id)}
+                            onChange={(next) => {
+                                setPickedTeamId(next);
+                                setNewMemberId('');
+                            }}
+                        />
+                    )}
+                    {!teamMode && multiSite && newSiteId !== null && (
                         <Select
                             value={String(newSiteId)}
                             onValueChange={(v) => {
@@ -576,6 +609,12 @@ function TodosPageContent() {
                     </div>
                     {!newDueDate && (newDueTime || newRemind !== 'default') && (
                         <p className="text-[11px] text-muted-foreground sm:col-span-2">{t('todos.options.noDateHint')}</p>
+                    )}
+                    {teamMode && newTeam && (
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="todo-new-member" className="text-xs">{t('todos.dialog.assignTo')}</Label>
+                            <MemberSelect id="todo-new-member" team={newTeam} value={newMemberId} onChange={setNewMemberId} />
+                        </div>
                     )}
                     {activeTab === 'COLLECTIVE' && isManager && (
                         <div className="space-y-1.5 sm:col-span-2">
@@ -755,7 +794,7 @@ function TodosPageContent() {
                         </div>
                         <h3 className="text-base font-semibold">{t('todos.emptyTitle')}</h3>
                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                            {canManage ? t('todos.emptyCanAdd') : t('todos.emptyReadOnly')}
+                            {canCompose ? t('todos.emptyCanAdd') : t('todos.emptyReadOnly')}
                         </p>
                     </div>
                 ) : (
@@ -954,7 +993,7 @@ function TodosPageContent() {
             </div>
 
             {/* Above the tabs: it creates in the tab that is open (private, or collective for managers). */}
-            {canManage && renderComposer()}
+            {canCompose && renderComposer()}
 
             <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as TodoScope)} className="gap-4">
                 <TabsList className="h-auto w-full gap-1 rounded-2xl border border-border/60 bg-muted/40 p-1.5 backdrop-blur">
@@ -1022,8 +1061,9 @@ function TodosPageContent() {
                 todo={todoToEdit}
                 groupsOf={isManager ? groupsOf : undefined}
                 assigneesOf={isManager ? usersOf : undefined}
-                sites={sites}
+                sites={todoToEdit?.scope === 'COLLECTIVE' && !isManager ? [] : sites}
                 canShare={isManager}
+                teams={todoToEdit && !isManager && ownsTeamTodo(todoToEdit) ? myTeams : undefined}
                 saving={updateTodo.isPending}
                 onSave={(id, dto) =>
                     updateTodo.mutate({ id, dto }, { onSuccess: () => setTodoToEdit(null), onError: fail('todos.errors.update') })

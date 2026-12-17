@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Members at group creation:** pick the members of a group while creating it.
 - **Todo, several sites:** the page gathers the todos of all your sites and shows the site on each one, with a filter by site and the choice of the site when adding or editing a todo.
 - **Todo, from private to collective:** a manager can share a private todo with a site when editing it, then assign it to a team or a person.
+- **Todo, collective for your team:** a member who belongs to a team can create collective todos for that team, or for one person of it, and edit, delete and restore the ones they created. A todo for the whole site stays reserved to managers.
 - **Todo deletion asks first:** deleting a todo, from the page or the floating button, opens a confirmation that says how many subtasks go with it, to avoid an accident.
 - **Todo trash:** a deleted todo stays 30 days in the trash, with its subtasks, comments and files, and can be restored.
 - **Todo checklist templates:** save a list of subtasks, for yourself or for a whole site, and start a new todo from it.

@@ -46,6 +46,9 @@ export interface DispatchTeam {
 }
 
 export const todosApi = {
+    /** The teams the person belongs to, with their people: what a member creates todos for. */
+    teams: async () => await http.get<DispatchTeam[]>('/todos/teams'),
+
     dispatchTargets: async () => await http.get<DispatchTeam[]>('/todos/dispatch-targets'),
 
     getAll: async (scope?: 'PRIVATE' | 'COLLECTIVE') => {

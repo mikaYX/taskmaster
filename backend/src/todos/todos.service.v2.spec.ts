@@ -683,6 +683,142 @@ describe('TodosService schedule fields', () => {
   });
 });
 
+describe('TodosService team todos made by a member', () => {
+  const member = actor({ userId: 8, role: 'USER', groupIds: [4] });
+  const teamTodo = { ...collective, userId: 8, groupId: 4 };
+
+  it('creates a collective todo for one of their own teams, and tells the team', async () => {
+    const { service, todo, inbox, client } = fixture();
+    client.userGroupMembership.findMany.mockResolvedValue([{ userId: 3 }]);
+    todo.create.mockResolvedValue({ ...teamTodo, assigneeId: null });
+
+    await service.create(
+      { title: 'Inspect line', scope: 'COLLECTIVE', groupId: 4 } as never,
+      member,
+    );
+
+    expect(todo.create.mock.calls[0][0].data).toMatchObject({
+      scope: 'COLLECTIVE',
+      groupId: 4,
+      userId: 8,
+    });
+    expect(inbox.notify).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ type: 'todo.created' }),
+      expect.anything(),
+    );
+  });
+
+  it('can name a person of that team', async () => {
+    const { service, todo } = fixture();
+    todo.create.mockResolvedValue({ ...teamTodo, assigneeId: 3 });
+
+    await service.create(
+      {
+        title: 'Inspect line',
+        scope: 'COLLECTIVE',
+        groupId: 4,
+        assigneeId: 3,
+      } as never,
+      member,
+    );
+
+    expect(todo.create.mock.calls[0][0].data.assigneeId).toBe(3);
+  });
+
+  it('refuses the whole site, another team, and a person outside the team', async () => {
+    const { service, todo, client } = fixture();
+    const create = (extra: object) =>
+      service.create(
+        { title: 'x', scope: 'COLLECTIVE', ...extra } as never,
+        member,
+      );
+
+    await expect(create({})).rejects.toThrow(ForbiddenException);
+    await expect(create({ groupId: 9 })).rejects.toThrow(ForbiddenException);
+    client.userGroupMembership.findFirst.mockResolvedValue(null);
+    await expect(create({ groupId: 4, assigneeId: 3 })).rejects.toThrow(
+      'must be in the team',
+    );
+    expect(todo.create).not.toHaveBeenCalled();
+  });
+
+  it('lets managers still create for the whole site', async () => {
+    const { service, todo } = fixture();
+    todo.create.mockResolvedValue({ ...collective, groupId: null });
+
+    await service.create(
+      { title: 'x', scope: 'COLLECTIVE' } as never,
+      actor({ role: 'MANAGER' }),
+    );
+
+    expect(todo.create).toHaveBeenCalled();
+  });
+
+  it('lets the creator change and delete it, but nobody else of the team', async () => {
+    const { service, todo } = fixture();
+    todo.update.mockResolvedValue(teamTodo);
+    todo.findUnique.mockResolvedValue(teamTodo);
+
+    await service.update(2, { title: 'Renamed', priority: 'HIGH' }, member);
+    await service.remove(2, member);
+    expect(todo.update).toHaveBeenCalled();
+
+    todo.findUnique.mockResolvedValue({ ...teamTodo, userId: 3 });
+    await expect(service.update(2, { title: 'x' }, member)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(service.remove(2, member)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('keeps it inside their teams: no whole site, no other team, no scope or site change', async () => {
+    const { service, todo, client } = fixture();
+    todo.findUnique.mockResolvedValue(teamTodo);
+    const change = (
+      dto: object,
+      who = actor({ groupIds: [4, 6], siteIds: [1, 2] }),
+    ) => service.update(2, dto as never, who);
+
+    await expect(change({ groupId: null })).rejects.toThrow(ForbiddenException);
+    await expect(change({ groupId: 9 })).rejects.toThrow(ForbiddenException);
+    await expect(change({ siteId: 2 })).rejects.toThrow(ForbiddenException);
+    client.userGroupMembership.findFirst.mockResolvedValue(null);
+    await expect(change({ assigneeId: 5 })).rejects.toThrow(ForbiddenException);
+    // Another team of theirs is fine.
+    client.userGroupMembership.findFirst.mockResolvedValue({ userId: 8 });
+    todo.update.mockResolvedValue(teamTodo);
+    await expect(change({ groupId: 6 })).resolves.toBeDefined();
+  });
+
+  it('lists the teams of a member with their people', async () => {
+    const { service, client } = fixture();
+    (client as any).group.findMany.mockResolvedValue([
+      {
+        id: 4,
+        name: 'Maintenance',
+        siteId: 1,
+        members: [{ user: { id: 3, username: 'marie', fullname: 'Marie D' } }],
+      },
+    ]);
+
+    expect(await service.teamTargets(member)).toEqual([
+      {
+        id: 4,
+        name: 'Maintenance',
+        siteId: 1,
+        memberCount: 1,
+        members: [{ id: 3, username: 'marie', fullname: 'Marie D' }],
+      },
+    ]);
+    expect((client as any).group.findMany.mock.calls[0][0].where).toMatchObject(
+      {
+        id: { in: [4] },
+        deletedAt: null,
+      },
+    );
+  });
+});
+
 describe('TodosService.update to another site or scope', () => {
   const mine = { ...collective, scope: 'PRIVATE', userId: 1, groupId: null };
   const boss = actor({ userId: 1, role: 'MANAGER', siteIds: [1, 2] });

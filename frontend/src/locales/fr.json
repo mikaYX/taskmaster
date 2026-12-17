@@ -2150,6 +2150,11 @@
         },
         "newScope": "Type de la nouvelle tâche",
         "newSite": "Site de la nouvelle tâche",
+        "newTeam": "Équipe de la nouvelle tâche",
+        "team": {
+            "label": "Équipe",
+            "wholeTeam": "Toute l'équipe"
+        },
         "siteFilterLabel": "Filtrer par site",
         "trash": {
             "button": "Corbeille",

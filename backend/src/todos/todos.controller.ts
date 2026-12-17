@@ -16,7 +16,6 @@ import {
   UploadedFile,
   StreamableFile,
   Header,
-  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -68,6 +67,12 @@ export class TodosController {
   }
 
   /** The teams the current user leads, with their members (empty for anyone else). */
+  /** The teams the current user belongs to, with their members: a member creates for them. */
+  @Get('teams')
+  async teams(@CurrentUser() user: JwtPayload) {
+    return this.todosService.teamTargets(await this.actors.of(user));
+  }
+
   @Get('dispatch-targets')
   dispatchTargets(@CurrentUser() user: JwtPayload) {
     return this.todosService.dispatchTargets(user.sub);
@@ -133,17 +138,7 @@ export class TodosController {
     @Body() createTodoDto: CreateTodoDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    if (createTodoDto.scope === TodoScope.COLLECTIVE) {
-      if (
-        user.role !== 'MANAGER' &&
-        user.role !== 'ADMIN' &&
-        user.role !== 'SUPER_ADMIN'
-      ) {
-        throw new ForbiddenException(
-          'Only managers and administrators can create collective todos',
-        );
-      }
-    }
+    // Who may create a collective todo, and for whom, is decided by the service.
     return this.todosService.create(createTodoDto, await this.actors.of(user));
   }
 
