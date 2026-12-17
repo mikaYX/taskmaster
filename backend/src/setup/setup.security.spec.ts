@@ -250,10 +250,15 @@ describe('SetupService', () => {
       language: 'en',
       timezone: 'America/New_York',
       addonsTodolistEnabled: false,
+      addonsKanbanEnabled: false,
     });
 
     expect(mockSettings.set).toHaveBeenCalledWith(
       'addons.todolist.enabled',
+      false,
+    );
+    expect(mockSettings.set).toHaveBeenCalledWith(
+      'addons.kanban.enabled',
       false,
     );
     expect(mockSettings.set).toHaveBeenCalledWith('ui.language', 'en');
@@ -267,7 +272,7 @@ describe('SetupService', () => {
     await service.initializeAdmin('admin', 'StrongP@ss123!');
 
     const keys = mockSettings.set.mock.calls.map(([key]: [string]) => key);
-    expect(keys).toEqual(['addons.todolist.enabled']);
+    expect(keys).toEqual(['addons.todolist.enabled', 'addons.kanban.enabled']);
     expect(mockSettings.set).toHaveBeenCalledWith(
       'addons.todolist.enabled',
       true,

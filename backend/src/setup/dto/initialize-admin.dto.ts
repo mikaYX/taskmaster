@@ -33,6 +33,11 @@ export class InitializeAdminDto {
   @IsBoolean()
   addonsTodolistEnabled?: boolean;
 
+  /** Initial preference: enable the Kanban boards (default true if omitted). */
+  @IsOptional()
+  @IsBoolean()
+  addonsKanbanEnabled?: boolean;
+
   /** Initial preference: default interface language of the instance. */
   @IsOptional()
   @IsIn(['en', 'fr'])

@@ -21,7 +21,7 @@ On top of any method: TOTP multi-factor authentication (MFA), passkeys (WebAuthn
 | --- | --- |
 | Super Admin | Everything: settings, sign-in methods, backups, sites, task deletion and the audit log |
 | Manager | Create and edit tasks and schedules, manage the users of their sites (Settings shows them only the users part), see the analytics |
-| User | Validate and report their tasks, view the task definitions, use the Todo module |
+| User | Validate and report their tasks, view the task definitions, use the Todo and Kanban modules |
 | Guest | A read-only wall screen (task board or analytics) of one site, opened through a guest link |
 
 Guest accounts are created from **Settings → Security → Guest TV Links**, one link per site and per screen. A guest can only call the endpoints its screen needs.

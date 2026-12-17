@@ -24,6 +24,7 @@ import { lazyWithRetry } from '@/lib/lazy-with-retry';
 const TaskBoardPage = lazyWithRetry(() => import('@/features/task-board').then(m => ({ default: m.TaskBoardPage })));
 const CorrectiveActionsPage = lazyWithRetry(() => import('@/features/corrective-actions/corrective-actions-page'));
 const TodosPage = lazyWithRetry(() => import('@/features/todos/todos-page').then(m => ({ default: m.TodosPage })));
+const KanbanPage = lazyWithRetry(() => import('@/features/kanban/kanban-page').then(m => ({ default: m.KanbanPage })));
 const AnalyticsPage = lazyWithRetry(() => import('@/features/analytics').then(m => ({ default: m.AnalyticsPage })));
 
 const TasksPage = lazyWithRetry(() => import('@/features/tasks').then(m => ({ default: m.TasksPage })));
@@ -114,6 +115,8 @@ function App() {
                 <Route path="/" element={<BoardGate><ErrorBoundary variant="section" context="Tableau de bord"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></ErrorBoundary></BoardGate>} />
                 <Route path="/tasks" element={<BoardGate><ErrorBoundary variant="section" context="Tableau de bord"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></ErrorBoundary></BoardGate>} />
                 <Route path="/todos" element={<ErrorBoundary variant="section" context="Todos"><Suspense fallback={<TablePageSkeleton rows={4} />}><TodosPage /></Suspense></ErrorBoundary>} />
+
+                <Route path="/kanban" element={<NoGuestGuard><ErrorBoundary variant="section" context="Kanban"><Suspense fallback={<TablePageSkeleton rows={4} />}><KanbanPage /></Suspense></ErrorBoundary></NoGuestGuard>} />
 
                 <Route path="/analytics" element={<AnalyticsGuard><ErrorBoundary variant="section" context="Analytiques"><Suspense fallback={<AnalyticsSkeleton />}><AnalyticsPage /></Suspense></ErrorBoundary></AnalyticsGuard>} />
 

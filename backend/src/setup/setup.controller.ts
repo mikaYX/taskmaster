@@ -49,6 +49,7 @@ export class SetupController {
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     return this.setupService.initializeAdmin(dto.username, dto.password, {
       addonsTodolistEnabled: dto.addonsTodolistEnabled,
+      addonsKanbanEnabled: dto.addonsKanbanEnabled,
       language: dto.language,
       timezone: dto.timezone,
       ip,

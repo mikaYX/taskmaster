@@ -116,6 +116,7 @@
         "analytics": "Analytics",
         "analyticsGroup": "Analytics",
         "todoList": "Todo",
+        "kanban": "Kanban",
         "correctiveActions": "Corrective actions",
         "accountMenu": "Account menu"
     },
@@ -415,6 +416,8 @@
         "addonsDescription": "Enable or disable additional features",
         "todoListEnabled": "Enable Todo",
         "todoListHint": "Shows a personal and collective todo list in the sidebar",
+        "kanbanEnabled": "Enable Kanban",
+        "kanbanHint": "Shows kanban boards, private or shared with a team or the site, in the sidebar",
         "todoNotifications": {
             "tab": "Todo notifications",
             "title": "Todo secondary channels",
@@ -1881,6 +1884,101 @@
         },
         "backToList": "Back to tasks",
         "stepOf": "Step {{current}} of {{total}}"
+    },
+    "kanban": {
+        "subtitle": "Boards with free columns, to follow work from idea to done",
+        "boards": "Boards",
+        "emptyTitle": "No board yet",
+        "emptyDescription": "Make a board for yourself, for your team or for your whole site, then move cards from column to column.",
+        "scope": {
+            "PRIVATE": "Only me",
+            "TEAM": "A team",
+            "SITE": "The whole site"
+        },
+        "defaultColumns": {
+            "todo": "To do",
+            "doing": "In progress",
+            "done": "Done"
+        },
+        "newBoard": {
+            "button": "New board",
+            "title": "New board",
+            "description": "It starts with three columns that you can change.",
+            "shareWith": "Who sees it",
+            "team": "Team",
+            "site": "Site",
+            "create": "Create the board"
+        },
+        "board": {
+            "nameField": "Name of the board",
+            "menu": "Board options",
+            "rename": "Rename the board",
+            "delete": "Delete the board",
+            "deleteTitle": "Delete “{{name}}”?",
+            "deleteDescription": "The board and its cards go to the trash, where they stay 30 days and can be restored."
+        },
+        "column": {
+            "add": "Add a column",
+            "addSubmit": "Add",
+            "nameField": "Name of the column",
+            "rename": "Rename",
+            "delete": "Delete the column",
+            "deleteTitle": "Delete the column “{{name}}”?",
+            "deleteEmpty": "The column is empty.",
+            "deleteWithCards_one": "The card of this column must go to another column.",
+            "deleteWithCards_other": "The {{count}} cards of this column must go to another column.",
+            "moveCardsTo": "Move the cards to",
+            "markDone": "Cards here are done",
+            "notDone": "Cards here are not done",
+            "doneMark": "Done column",
+            "menu": "Options of the column {{name}}",
+            "drag": "Move the column {{name}}",
+            "empty": "No card"
+        },
+        "card": {
+            "add": "Add a card",
+            "addSubmit": "Add",
+            "titlePlaceholder": "Title of the card",
+            "menu": "Options of the card {{title}}",
+            "edit": "Edit",
+            "moveTo": "Move to",
+            "archive": "Archive",
+            "delete": "Delete",
+            "hasDescription": "Has a description",
+            "dialogTitle": "Edit the card",
+            "dialogDescription": "Change what the card says, who is in charge and when it is due.",
+            "titleField": "Title",
+            "descriptionField": "Description",
+            "priorityField": "Priority",
+            "dueField": "Due date",
+            "assigneeField": "In charge",
+            "nobody": "Nobody"
+        },
+        "archive": {
+            "button": "Archive",
+            "title": "Archived cards",
+            "description": "Cards that stayed a week in a done column are put away here.",
+            "empty": "No archived card.",
+            "restore": "Put back"
+        },
+        "trash": {
+            "button": "Trash",
+            "title": "Kanban trash",
+            "description": "What you delete stays 30 days here before it is gone for good.",
+            "empty": "The trash is empty.",
+            "board": "Board",
+            "cardOf": "Card of “{{board}}”",
+            "restore": "Restore"
+        },
+        "toasts": {
+            "cardDeleted": "Card deleted",
+            "undo": "Undo"
+        },
+        "errors": {
+            "load": "This board cannot be loaded.",
+            "create": "The board could not be created.",
+            "update": "The change could not be saved."
+        }
     },
     "todos": {
         "dispatch": {

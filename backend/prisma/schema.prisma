@@ -49,6 +49,9 @@ model User {
   sites                     UserSiteAssignment[]
   todos                     Todo[]                     @relation("TodoOwner")
   todoTemplates             TodoTemplate[]             @relation("TodoTemplateOwner")
+  kanbanBoards              KanbanBoard[]              @relation("KanbanBoardOwner")
+  kanbanCardsCreated        KanbanCard[]               @relation("KanbanCardCreator")
+  kanbanCardsAssigned       KanbanCard[]               @relation("KanbanCardAssignee")
   completedTodos            Todo[]                     @relation("TodoCompletedBy")
   assignedTodos             Todo[]                     @relation("TodoAssignee")
   todoComments              TodoComment[]
@@ -96,6 +99,7 @@ model Site {
   users                UserSiteAssignment[]
   todos                Todo[]
   todoTemplates        TodoTemplate[]
+  kanbanBoards         KanbanBoard[]
 
   @@index([parentId])
   @@map("sites")
@@ -167,6 +171,7 @@ model Group {
   actionValidations          TaskActionValidation[]      @relation("ActionValidationGroup")
   members                    UserGroupMembership[]
   todos                      Todo[]
+  kanbanBoards               KanbanBoard[]
   todoCommentMentions        TodoCommentMention[]        @relation("TodoCommentMentionGroup")
 
   @@index([siteId])
@@ -568,6 +573,86 @@ model Todo {
   @@index([assigneeId])
   @@index([deletedAt])
   @@map("todos")
+}
+
+/// Who sees a kanban board: its owner, the members of a team, or everyone on the site.
+enum KanbanScope {
+  PRIVATE
+  TEAM
+  SITE
+}
+
+model KanbanBoard {
+  id        Int            @id @default(autoincrement())
+  name      String         @db.VarChar(255)
+  scope     KanbanScope    @default(PRIVATE)
+  /// The creator; the owner of a private board.
+  userId    Int            @map("user_id")
+  siteId    Int            @map("site_id")
+  /// The team of a TEAM board.
+  groupId   Int?           @map("group_id")
+  /// In the trash since then; its cards stay as they are.
+  deletedAt DateTime?      @map("deleted_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  user      User           @relation("KanbanBoardOwner", fields: [userId], references: [id], onDelete: Cascade)
+  site      Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  group     Group?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  columns   KanbanColumn[]
+  cards     KanbanCard[]
+
+  @@index([userId])
+  @@index([siteId])
+  @@index([groupId])
+  @@index([deletedAt])
+  @@map("kanban_boards")
+}
+
+model KanbanColumn {
+  id        Int          @id @default(autoincrement())
+  boardId   Int          @map("board_id")
+  name      String       @db.VarChar(120)
+  /// Left to right.
+  position  Int          @default(0)
+  /// A card dropped here is finished; it is archived after a while.
+  isDone    Boolean      @default(false) @map("is_done")
+  createdAt DateTime     @default(now()) @map("created_at")
+  board     KanbanBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards     KanbanCard[]
+
+  @@index([boardId])
+  @@map("kanban_columns")
+}
+
+model KanbanCard {
+  id          Int          @id @default(autoincrement())
+  boardId     Int          @map("board_id")
+  columnId    Int          @map("column_id")
+  title       String       @db.VarChar(255)
+  description String?      @db.Text
+  priority    TodoPriority @default(NORMAL)
+  dueDate     DateTime?    @map("due_date")
+  assigneeId  Int?         @map("assignee_id")
+  createdById Int          @map("created_by_id")
+  /// Top to bottom inside the column.
+  position    Int          @default(0)
+  /// Since when the card sits in a done column.
+  completedAt DateTime?    @map("completed_at")
+  archivedAt  DateTime?    @map("archived_at")
+  deletedAt   DateTime?    @map("deleted_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  board       KanbanBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  column      KanbanColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  assignee    User?        @relation("KanbanCardAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy   User         @relation("KanbanCardCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+  @@index([columnId])
+  @@index([assigneeId])
+  @@index([completedAt])
+  @@index([deletedAt])
+  @@map("kanban_cards")
 }
 
 /// A ready-made checklist: filling the todo form from it gives the title, notes and subtasks.

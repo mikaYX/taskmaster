@@ -71,6 +71,7 @@ export class SetupService {
     password: string,
     preferences?: {
       addonsTodolistEnabled?: boolean;
+      addonsKanbanEnabled?: boolean;
       language?: 'en' | 'fr';
       timezone?: string;
       ip?: string;
@@ -167,6 +168,7 @@ export class SetupService {
     // A value the registry refuses must not undo a setup that already succeeded.
     const chosen: Record<string, unknown> = {
       'addons.todolist.enabled': preferences?.addonsTodolistEnabled !== false,
+      'addons.kanban.enabled': preferences?.addonsKanbanEnabled !== false,
     };
     if (preferences?.language) chosen['ui.language'] = preferences.language;
     if (preferences?.timezone)

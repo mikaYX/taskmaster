@@ -6,6 +6,7 @@ const ROUTE_TITLES: [string, string][] = [
     ['/task-definitions', 'nav.taskDefinitions'],
     ['/corrective-actions', 'nav.correctiveActions'],
     ['/todos', 'nav.todoList'],
+    ['/kanban', 'nav.kanban'],
     ['/analytics', 'nav.analytics'],
     ['/exports', 'nav.exports'],
     ['/backups', 'nav.backups'],

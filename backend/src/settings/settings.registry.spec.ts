@@ -25,6 +25,7 @@ const ORIGINAL_PUBLIC_KEYS = [
   'auth.generic.oidc.providerName',
   'auth.passkeys.enabled',
   'addons.todolist.enabled',
+  'addons.kanban.enabled',
 ];
 
 describe('public setting registry flags', () => {

@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { AppSidebar } from './app-sidebar';
 
-const auth = vi.hoisted(() => ({ role: 'USER' as string | null }));
+const auth = vi.hoisted(() => ({ role: 'USER' as string | null, kanban: true }));
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
@@ -21,7 +21,8 @@ vi.mock('@/features/todos/todo-attention-badge', () => ({ TodoAttentionBadge: ()
 vi.mock('@/hooks/use-public-branding', () => ({
     usePublicBranding: () => ({
         getSetting: () => undefined,
-        getSettingAsBool: (key: string) => key === 'addons.todolist.enabled',
+        getSettingAsBool: (key: string) =>
+            key === 'addons.todolist.enabled' || (key === 'addons.kanban.enabled' && auth.kanban),
     }),
 }));
 
@@ -54,6 +55,14 @@ describe('sidebar entries by role', () => {
 
     beforeEach(() => {
         auth.role = 'USER';
+        auth.kanban = true;
+    });
+
+    it('shows the Kanban boards to everyone but guests, and only while the module is on', () => {
+        expect(menuTargets('USER')).toContain('/kanban');
+        expect(menuTargets('GUEST')).not.toContain('/kanban');
+        auth.kanban = false;
+        expect(menuTargets('USER')).not.toContain('/kanban');
     });
 
     it('never has a Users entry: users are managed in Settings > Security', () => {

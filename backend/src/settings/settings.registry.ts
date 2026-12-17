@@ -719,6 +719,13 @@ export const SETTINGS_REGISTRY = {
     default: true,
     description: 'Enable simple Todolist addon',
   },
+  'addons.kanban.enabled': {
+    public: true,
+    schema: booleanSetting,
+    sensitive: false,
+    default: true,
+    description: 'Enable the Kanban boards addon',
+  },
   'push.vapid.publicKey': {
     schema: z.string(),
     sensitive: false,

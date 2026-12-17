@@ -9,6 +9,7 @@ export { http, ApiError } from './http';
 
 // Types
 export * from './types';
+export * from './kanban';
 
 // API Modules
 export { authApi } from './auth';

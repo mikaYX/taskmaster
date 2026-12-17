@@ -24,6 +24,7 @@ import { TasksModule } from '../tasks/tasks.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EmailModule } from '../email/email.module';
 import { TodosModule } from '../todos/todos.module';
+import { KanbanModule } from '../kanban/kanban.module';
 import { DelegationsModule } from '../modules/delegations/delegations.module';
 
 /**
@@ -42,6 +43,7 @@ import { DelegationsModule } from '../modules/delegations/delegations.module';
     EmailModule,
     DelegationsModule,
     TodosModule,
+    KanbanModule,
   ],
   controllers: [JobsController],
   providers: [

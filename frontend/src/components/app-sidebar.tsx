@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
     BarChart3,
     CheckSquare,
+    SquareKanban,
     ChevronsUpDown,
     ClipboardCheck,
     ClipboardList,
@@ -57,6 +58,7 @@ const mainNavItems: NavItem[] = [
     { titleKey: 'nav.taskBoard', url: '/', icon: LayoutDashboard },
     { titleKey: 'nav.correctiveActions', url: '/corrective-actions', icon: ShieldCheck },
     { titleKey: 'nav.todoList', url: '/todos', icon: CheckSquare },
+    { titleKey: 'nav.kanban', url: '/kanban', icon: SquareKanban },
 ];
 
 const analyticsNavItems: NavItem[] = [
@@ -121,6 +123,7 @@ export function AppSidebar() {
     };
 
     const showTodos = getSettingAsBool('addons.todolist.enabled');
+    const showKanban = getSettingAsBool('addons.kanban.enabled');
 
     const isActive = (url: string) =>
         url === '/' ? location.pathname === '/' || location.pathname === '/tasks' : location.pathname === url || location.pathname.startsWith(`${url}/`);
@@ -175,7 +178,7 @@ export function AppSidebar() {
                 <SidebarGroup>
                     <SidebarGroupLabel className={GROUP_LABEL}>{t('nav.main')}</SidebarGroupLabel>
                     <SidebarGroupContent>
-                        {renderItems(mainNavItems.filter(item => (item.url !== '/todos' || showTodos) && (!isGuest || item.url !== '/corrective-actions')))}
+                        {renderItems(mainNavItems.filter(item => (item.url !== '/todos' || showTodos) && (item.url !== '/kanban' || (showKanban && !isGuest)) && (!isGuest || item.url !== '/corrective-actions')))}
                     </SidebarGroupContent>
                 </SidebarGroup>
 

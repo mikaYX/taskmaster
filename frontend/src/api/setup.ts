@@ -9,6 +9,8 @@ export interface InitializeAdminRequest {
     password: string;
     /** Initial preference: enable Todo list (default true). */
     addonsTodolistEnabled?: boolean;
+    /** Initial preference: enable the Kanban boards (default true). */
+    addonsKanbanEnabled?: boolean;
     /** Initial preference: default interface language of the instance. */
     language?: 'en' | 'fr';
     /** Initial preference: IANA time zone of the scheduler. */

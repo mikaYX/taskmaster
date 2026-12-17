@@ -413,6 +413,22 @@ export function GeneralSettingsPage() {
                         />
                     </div>
                 </div>
+
+                <div className="border rounded-lg p-4 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                            <Label htmlFor="kanbanEnabled">{t('settings.kanbanEnabled')}</Label>
+                            <p className="text-xs text-muted-foreground">
+                                {t('settings.kanbanHint')}
+                            </p>
+                        </div>
+                        <Switch
+                            id="kanbanEnabled"
+                            checked={getSettingAsBool('addons.kanban.enabled')}
+                            onCheckedChange={(checked) => updateSetting({ key: 'addons.kanban.enabled', value: String(checked) })}
+                        />
+                    </div>
+                </div>
             </SettingsSection>
         </div>
     );

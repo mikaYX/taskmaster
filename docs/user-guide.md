@@ -174,6 +174,20 @@ Call the supplier @tomorrow @14:30 !urgent
 
 Anything else stays in the title. The French words (`@demain`, `!haute`…) work too. An administrator can turn the module off in Settings → General.
 
+## Kanban
+
+Kanban boards follow work from idea to done, in free columns. Open **Kanban** in the sidebar.
+
+- **New board** makes one for yourself (**Only me**), for one of your teams (**A team**) or, for managers, for the whole site. Everyone can make a personal board; a member of a team makes boards for their own teams only. A board starts with *To do*, *In progress* and *Done*.
+- **Cards** hold a title, notes, a priority, a due date and one person in charge, chosen among the people of the board. Add one with **Add a card** at the bottom of a column: Enter adds it and keeps the field open for the next.
+- **Move a card** by dragging it, with the mouse, a finger (press a moment, then drag; a swipe still scrolls) or the keyboard (focus the card, Space to lift it, the arrows to move it, Space to drop it). The menu of a card also offers **Move to…**, which is the easy way on a phone.
+- **Columns** can be added, renamed, reordered with their handle and deleted. A column marked as done (the double tick) finishes the cards dropped in it. Deleting a column that holds cards asks where they go; a board always keeps one column.
+- **Archive:** a card left a week in a done column is archived; **Archive** lists them and **Put back** returns one to its column.
+- **Trash:** a deleted card or board stays 30 days in the trash, and can be restored there; deleting a card also offers **Undo**.
+- **Who changes what:** whoever sees a board adds, edits and moves its cards. Its creator, and the managers of its site, also rename it, shape its columns and delete it. A team board is seen by the members of the team and the managers of the site; a site board by everyone on the site.
+
+The board refreshes by itself every few seconds, so a colleague's move shows up. An administrator can turn the module off in Settings → General.
+
 ## Analytics
 
 **Analytics** (`/analytics`):

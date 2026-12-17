@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.4-beta.1] - 2026-12-16
 
-**Database migration:** adds the todo trash (`todos.deleted_at`), the edit date of todo comments and the `todo_templates` table. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
+**Database migration:** adds the Kanban boards (`kanban_boards`, `kanban_columns`, `kanban_cards`), the todo trash (`todos.deleted_at`), the edit date of todo comments and the `todo_templates` table. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
 
 ### Added
 
@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Members at group creation:** pick the members of a group while creating it.
 - **Todo, several sites:** the page gathers the todos of all your sites and shows the site on each one, with a filter by site and the choice of the site when adding or editing a todo.
 - **Todo, from private to collective:** a manager can share a private todo with a site when editing it, then assign it to a team or a person.
+- **Kanban boards (new module):** boards with free columns (add, rename, reorder, delete) and cards that move by mouse, finger or keyboard, built on dnd-kit. A board is private, shared with a team or with a whole site (managers). A card has a title, notes, a priority, a due date and a person in charge. Cards finished for a week are archived, and what is deleted stays 30 days in the trash. The module is turned on or off in Settings → General and in the setup wizard, **and is on by default, like the Todo**: it shows up in the sidebar of existing installations after the update.
 - **Todo, collective for your team:** a member who belongs to a team can create collective todos for that team, or for one person of it, and edit, delete and restore the ones they created. A todo for the whole site stays reserved to managers.
 - **Todo deletion asks first:** deleting a todo, from the page or the floating button, opens a confirmation that says how many subtasks go with it, to avoid an accident.
 - **Todo trash:** a deleted todo stays 30 days in the trash, with its subtasks, comments and files, and can be restored.

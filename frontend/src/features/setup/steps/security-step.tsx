@@ -87,6 +87,7 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
                 username: email,
                 password,
                 addonsTodolistEnabled: initialPreferences.todolistEnabled,
+                addonsKanbanEnabled: initialPreferences.kanbanEnabled,
                 // The language the wizard is displayed in becomes the instance default.
                 language: i18n.language?.split('-')[0] === 'fr' ? 'fr' : 'en',
                 timezone: initialPreferences.timezone,

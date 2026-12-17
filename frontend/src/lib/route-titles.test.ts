@@ -6,6 +6,7 @@ describe('titleKeyForPath', () => {
         ['/', 'nav.taskBoard'],
         ['/tasks', 'nav.taskBoard'],
         ['/todos', 'nav.todoList'],
+        ['/kanban', 'nav.kanban'],
         ['/task-definitions', 'nav.taskDefinitions'],
         ['/task-definitions/12', 'nav.taskDefinitions'],
         ['/task-definitions/12/edit', 'nav.taskDefinitions'],

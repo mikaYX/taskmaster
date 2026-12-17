@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useSetupStore } from '@/stores';
-import { Check, Globe2, ListTodo, Settings } from 'lucide-react';
+import { Check, Globe2, ListTodo, Settings, SquareKanban } from 'lucide-react';
 import { SetupStepLayout } from './setup-step-layout';
 
 const LANGUAGES = [
@@ -33,6 +33,7 @@ export function PreferencesStep({ onNext, onBack, isFirstStep }: PreferencesStep
     const language = i18n.language?.split('-')[0] === 'fr' ? 'fr' : 'en';
     const [timezone, setTimezone] = useState(initialPreferences.timezone ?? 'Europe/Paris');
     const [todolistEnabled, setTodolistEnabled] = useState(initialPreferences.todolistEnabled);
+    const [kanbanEnabled, setKanbanEnabled] = useState(initialPreferences.kanbanEnabled ?? true);
     const [isLoading, setIsLoading] = useState(false);
 
     const handleLanguageChange = (value: string) => {
@@ -44,7 +45,7 @@ export function PreferencesStep({ onNext, onBack, isFirstStep }: PreferencesStep
     const handleNext = async () => {
         setIsLoading(true);
         try {
-            setInitialPreferences({ todolistEnabled, timezone });
+            setInitialPreferences({ todolistEnabled, kanbanEnabled, timezone });
             await new Promise((resolve) => setTimeout(resolve, 300));
             completeStep('preferences');
             onNext();
@@ -132,6 +133,17 @@ export function PreferencesStep({ onNext, onBack, isFirstStep }: PreferencesStep
                     <span className="block text-sm text-muted-foreground">{t('settings.todoListHint')}</span>
                 </span>
                 <Switch checked={todolistEnabled} onCheckedChange={setTodolistEnabled} />
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition-colors hover:bg-muted/40">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <SquareKanban className="h-5 w-5" />
+                </span>
+                <span className="flex-1">
+                    <span className="block font-medium">{t('settings.kanbanEnabled')}</span>
+                    <span className="block text-sm text-muted-foreground">{t('settings.kanbanHint')}</span>
+                </span>
+                <Switch checked={kanbanEnabled} onCheckedChange={setKanbanEnabled} />
             </label>
         </SetupStepLayout>
     );

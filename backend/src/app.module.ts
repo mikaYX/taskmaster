@@ -35,6 +35,7 @@ import { DelegationsModule } from './modules/delegations/delegations.module';
 import { SitesModule } from './sites/sites.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TodosModule } from './todos/todos.module';
+import { KanbanModule } from './kanban/kanban.module';
 import { AnalyticsModule } from './analytics';
 import { AuditExportModule } from './audit-export/audit-export.module';
 import { TaskTemplatesModule } from './task-templates/task-templates.module';
@@ -150,6 +151,7 @@ import { SystemModule } from './system';
     SitesModule,
     NotificationsModule,
     TodosModule,
+    KanbanModule,
     AnalyticsModule,
     AuditExportModule,
     TaskTemplatesModule,

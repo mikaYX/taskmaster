@@ -50,7 +50,7 @@ Data is kept in named Docker volumes.
 
 4. Open `http://localhost:3000` (or the `PORT` you set) and follow the setup wizard:
    - pick the interface language and the time zone: they become the instance defaults, and can be changed later in Settings;
-   - choose whether the Todo module is enabled;
+   - choose whether the Todo and Kanban modules are enabled;
    - create the administrator account.
 
 To check that the stack is healthy:

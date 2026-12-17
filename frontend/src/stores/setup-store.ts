@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 
 export interface InitialPreferences {
     todolistEnabled: boolean;
+    /** Absent from state saved by an older version: on, like the default. */
+    kanbanEnabled?: boolean;
     /** IANA time zone chosen in step 1. Absent from state saved by an older version. */
     timezone?: string;
 }
@@ -50,7 +52,7 @@ export const useSetupStore = create<SetupState>()(
             currentStep: 1,
             adminPasswordSet: false,
             preferencesSet: false,
-            initialPreferences: { todolistEnabled: true },
+            initialPreferences: { todolistEnabled: true, kanbanEnabled: true },
 
             // Actions
             setStep: (step) => set({ currentStep: step }),
@@ -89,7 +91,7 @@ export const useSetupStore = create<SetupState>()(
                     currentStep: 1,
                     adminPasswordSet: false,
                     preferencesSet: false,
-                    initialPreferences: { todolistEnabled: true },
+                    initialPreferences: { todolistEnabled: true, kanbanEnabled: true },
                 }),
         }),
         {

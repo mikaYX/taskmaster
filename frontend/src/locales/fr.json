@@ -113,6 +113,7 @@
         "analytics": "Analytiques",
         "analyticsGroup": "Analytiques",
         "todoList": "Todo",
+        "kanban": "Kanban",
         "exports": "Exports",
         "backups": "Sauvegardes",
         "auditLog": "Journal d'audit",
@@ -415,6 +416,8 @@
         "addonsDescription": "Activer ou désactiver des fonctionnalités supplémentaires",
         "todoListEnabled": "Activer Todo",
         "todoListHint": "Affiche une todo personnelle et collective dans la barre latérale",
+        "kanbanEnabled": "Activer le Kanban",
+        "kanbanHint": "Affiche des tableaux kanban, privés ou partagés avec une équipe ou le site, dans la barre latérale",
         "todoNotifications": {
             "tab": "Notifications des todos",
             "title": "Canaux secondaires des todos",
@@ -1881,6 +1884,101 @@
         },
         "backToList": "Retour aux tâches",
         "stepOf": "Étape {{current}} sur {{total}}"
+    },
+    "kanban": {
+        "subtitle": "Des tableaux à colonnes libres pour suivre le travail, de l'idée jusqu'au terminé",
+        "boards": "Tableaux",
+        "emptyTitle": "Aucun tableau pour le moment",
+        "emptyDescription": "Crée un tableau pour toi, pour ton équipe ou pour tout ton site, puis déplace les cartes de colonne en colonne.",
+        "scope": {
+            "PRIVATE": "Moi seul",
+            "TEAM": "Une équipe",
+            "SITE": "Tout le site"
+        },
+        "defaultColumns": {
+            "todo": "À faire",
+            "doing": "En cours",
+            "done": "Terminé"
+        },
+        "newBoard": {
+            "button": "Nouveau tableau",
+            "title": "Nouveau tableau",
+            "description": "Il démarre avec trois colonnes que tu pourras modifier.",
+            "shareWith": "Qui le voit",
+            "team": "Équipe",
+            "site": "Site",
+            "create": "Créer le tableau"
+        },
+        "board": {
+            "nameField": "Nom du tableau",
+            "menu": "Options du tableau",
+            "rename": "Renommer le tableau",
+            "delete": "Supprimer le tableau",
+            "deleteTitle": "Supprimer « {{name}} » ?",
+            "deleteDescription": "Le tableau et ses cartes vont à la corbeille, où ils restent 30 jours et peuvent être restaurés."
+        },
+        "column": {
+            "add": "Ajouter une colonne",
+            "addSubmit": "Ajouter",
+            "nameField": "Nom de la colonne",
+            "rename": "Renommer",
+            "delete": "Supprimer la colonne",
+            "deleteTitle": "Supprimer la colonne « {{name}} » ?",
+            "deleteEmpty": "La colonne est vide.",
+            "deleteWithCards_one": "La carte de cette colonne doit aller dans une autre colonne.",
+            "deleteWithCards_other": "Les {{count}} cartes de cette colonne doivent aller dans une autre colonne.",
+            "moveCardsTo": "Déplacer les cartes vers",
+            "markDone": "Les cartes ici sont terminées",
+            "notDone": "Les cartes ici ne sont pas terminées",
+            "doneMark": "Colonne terminée",
+            "menu": "Options de la colonne {{name}}",
+            "drag": "Déplacer la colonne {{name}}",
+            "empty": "Aucune carte"
+        },
+        "card": {
+            "add": "Ajouter une carte",
+            "addSubmit": "Ajouter",
+            "titlePlaceholder": "Titre de la carte",
+            "menu": "Options de la carte {{title}}",
+            "edit": "Modifier",
+            "moveTo": "Déplacer vers",
+            "archive": "Archiver",
+            "delete": "Supprimer",
+            "hasDescription": "A une description",
+            "dialogTitle": "Modifier la carte",
+            "dialogDescription": "Change ce que dit la carte, qui s'en occupe et pour quand.",
+            "titleField": "Titre",
+            "descriptionField": "Description",
+            "priorityField": "Priorité",
+            "dueField": "Échéance",
+            "assigneeField": "Responsable",
+            "nobody": "Personne"
+        },
+        "archive": {
+            "button": "Archives",
+            "title": "Cartes archivées",
+            "description": "Les cartes restées une semaine dans une colonne terminée sont rangées ici.",
+            "empty": "Aucune carte archivée.",
+            "restore": "Remettre"
+        },
+        "trash": {
+            "button": "Corbeille",
+            "title": "Corbeille du kanban",
+            "description": "Ce que tu supprimes reste 30 jours ici avant de disparaître pour de bon.",
+            "empty": "La corbeille est vide.",
+            "board": "Tableau",
+            "cardOf": "Carte de « {{board}} »",
+            "restore": "Restaurer"
+        },
+        "toasts": {
+            "cardDeleted": "Carte supprimée",
+            "undo": "Annuler"
+        },
+        "errors": {
+            "load": "Ce tableau ne peut pas être chargé.",
+            "create": "Le tableau n'a pas pu être créé.",
+            "update": "Le changement n'a pas pu être enregistré."
+        }
     },
     "todos": {
         "dispatch": {

@@ -33,7 +33,7 @@ Most task tools are built for projects. Taskmaster is built for **recurring work
 
 | | |
 | --- | --- |
-| **Operations** | Live task board with filters and saved views · TV mode and read-only guest screens · execution checklists with photo evidence · corrective actions · delegations · task templates deployed to several sites · personal and collective Todo lists |
+| **Operations** | Live task board with filters and saved views · TV mode and read-only guest screens · execution checklists with photo evidence · corrective actions · delegations · task templates deployed to several sites · personal and collective Todo lists · Kanban boards shared with a team or a site |
 | **Scheduling** | Daily, weekly, monthly, yearly or custom (RRULE) · skip weekends and public holidays by country · time windows and time zones · recurrence from the last completion |
 | **Analytics** | Compliance rate against a goal · trends by day or week · rankings by task and by user · CSV and PDF reports · audit file for a site and a period · full-screen TV layout |
 | **Organization** | Multiple sites with a hierarchy · groups · roles: Super Admin, Manager, User, Guest · audit log |

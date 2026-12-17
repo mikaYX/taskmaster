@@ -272,9 +272,14 @@ describe('TodoMaintenanceJob', () => {
   it('clears old notifications and the expired trash', async () => {
     const inbox = { purgeOld: jest.fn().mockResolvedValue(5) };
     const todos = { purgeTrash: jest.fn().mockResolvedValue(1) };
+    const kanban = {
+      archiveFinished: jest.fn().mockResolvedValue(2),
+      purgeTrash: jest.fn().mockResolvedValue(3),
+    };
     const job = new TodoMaintenanceJob(
       inbox as never,
       todos as never,
+      kanban as never,
       { register: jest.fn() } as never,
     );
     const now = new Date('2026-10-20T00:10:00Z');
@@ -283,5 +288,7 @@ describe('TodoMaintenanceJob', () => {
 
     expect(inbox.purgeOld).toHaveBeenCalledWith(now);
     expect(todos.purgeTrash).toHaveBeenCalledWith(now);
+    expect(kanban.archiveFinished).toHaveBeenCalledWith(now);
+    expect(kanban.purgeTrash).toHaveBeenCalledWith(now);
   });
 });

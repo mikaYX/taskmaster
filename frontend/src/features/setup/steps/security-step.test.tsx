@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe('security step sends the wizard preferences', () => {
     it('sends the time zone chosen in step 1 and the language the wizard is shown in', async () => {
-        useSetupStore.getState().setInitialPreferences({ todolistEnabled: false, timezone: 'America/New_York' });
+        useSetupStore.getState().setInitialPreferences({ todolistEnabled: false, kanbanEnabled: false, timezone: 'America/New_York' });
         await i18n.changeLanguage('fr');
 
         await submit();
@@ -47,6 +47,7 @@ describe('security step sends the wizard preferences', () => {
             username: 'admin@example.com',
             password: PASSWORD,
             addonsTodolistEnabled: false,
+            addonsKanbanEnabled: false,
             language: 'fr',
             timezone: 'America/New_York',
         });

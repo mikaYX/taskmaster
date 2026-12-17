@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { SchedulerJob } from '../scheduler.interface';
 import { TodosService } from '../../todos/todos.service';
+import { KanbanService } from '../../kanban/kanban.service';
 import { UserNotificationsService } from '../../notifications/user-notifications.service';
 
 /** Daily upkeep of the todolist: old notifications of the bell and the expired trash. */
@@ -19,6 +20,7 @@ export class TodoMaintenanceJob implements SchedulerJob {
   constructor(
     private readonly inbox: UserNotificationsService,
     private readonly todos: TodosService,
+    private readonly kanban: KanbanService,
     private readonly runner: JobRunner,
   ) {
     this.runner.register(DEF, () => this.execute());
@@ -37,6 +39,14 @@ export class TodoMaintenanceJob implements SchedulerJob {
     const deleted = await this.todos.purgeTrash(now);
     if (deleted > 0) {
       this.logger.log(`Todo maintenance: ${deleted} todos left the trash`);
+    }
+    const archived = await this.kanban.archiveFinished(now);
+    if (archived > 0) {
+      this.logger.log(`Todo maintenance: ${archived} kanban cards archived`);
+    }
+    const gone = await this.kanban.purgeTrash(now);
+    if (gone > 0) {
+      this.logger.log(`Todo maintenance: ${gone} kanban items left the trash`);
     }
   }
 }
