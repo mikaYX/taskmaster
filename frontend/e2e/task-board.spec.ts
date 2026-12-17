@@ -45,7 +45,7 @@ test('valide une occurrence et actualise le tableau depuis le serveur', async ({
     await page.goto('/');
     await page.getByRole('button', { name: 'Valider Contrôle 1', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Valider Contrôle 1', exact: true })).toHaveCount(0);
-    await page.getByRole('switch', { name: 'Terminées', exact: true }).click();
+    await page.getByRole('switch', { name: 'Terminées et manquées', exact: true }).click();
     await expect(page.getByText('Contrôle 1', { exact: true })).toBeVisible();
     await expect(page.getByText('Validé', { exact: true })).toBeVisible();
 });
@@ -126,7 +126,7 @@ test('signale un échec avec commentaire pour la bonne occurrence', async ({ pag
     await page.getByRole('button', { name: 'Signaler un échec pour Contrôle 1', exact: true }).click();
     await page.getByPlaceholder('Expliquez pourquoi cette tâche a échoué...').fill('Équipement indisponible');
     await page.getByRole('button', { name: "Confirmer l'échec", exact: true }).click();
-    await page.getByRole('switch', { name: 'Terminées', exact: true }).click();
+    await page.getByRole('switch', { name: 'Terminées et manquées', exact: true }).click();
     await expect(page.getByText('Équipement indisponible', { exact: true })).toBeVisible();
 });
 
@@ -152,7 +152,7 @@ test('exige la checklist puis affiche le compte rendu de l’occurrence', async 
     await dialog.getByRole('spinbutton', { name: /Température relevée/ }).fill('0');
     await dialog.getByRole('button', { name: 'Valider', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await page.getByRole('switch', { name: 'Terminées', exact: true }).click();
+    await page.getByRole('switch', { name: 'Terminées et manquées', exact: true }).click();
     await page.getByRole('button', { name: 'Compte rendu', exact: true }).click();
     await expect(page.getByRole('dialog').getByText('Effectué', { exact: true })).toBeVisible();
     await expect(page.getByRole('dialog').getByText('0', { exact: true })).toBeVisible();
