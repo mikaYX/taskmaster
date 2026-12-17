@@ -222,15 +222,17 @@ export class BackupLogicService {
     args: string[],
     env: NodeJS.ProcessEnv = process.env,
     outputPath?: string,
+    inputPath?: string,
   ): Promise<void> {
     const outputFd = outputPath ? openSync(outputPath, 'w') : undefined;
+    const inputFd = inputPath ? openSync(inputPath, 'r') : undefined;
     try {
       await new Promise<void>((resolve, reject) => {
         const child = spawn(executable, args, {
           env,
           windowsHide: true,
           timeout: 300000,
-          stdio: ['ignore', outputFd ?? 'ignore', 'pipe'],
+          stdio: [inputFd ?? 'ignore', outputFd ?? 'ignore', 'pipe'],
         });
         let stderr = '';
         child.stderr?.on('data', (chunk: Buffer) => {
@@ -251,6 +253,7 @@ export class BackupLogicService {
       });
     } finally {
       if (outputFd !== undefined) closeSync(outputFd);
+      if (inputFd !== undefined) closeSync(inputFd);
     }
   }
 
@@ -826,6 +829,7 @@ export class BackupLogicService {
 
   private async restoreDatabase(dumpPath: string): Promise<void> {
     const env = this.getDatabaseEnv();
+    let message: string;
     try {
       await this.runTool(
         getPgBinaryPath('pg_restore'),
@@ -840,11 +844,73 @@ export class BackupLogicService {
         ],
         env,
       );
+      return;
     } catch (error) {
-      throw new Error(
-        `Database restore failed: ${this.safeToolError(error, env)}. Check PG_BIN_PATH and service account permissions.`,
-      );
+      message = this.safeToolError(error, env);
+      const code = (error as NodeJS.ErrnoException).code;
+      // Only a client that is missing or older than the one that made the dump can be
+      // helped by the database container; any other failure is reported as it is.
+      if (code !== 'ENOENT' && !message.includes('unsupported version')) {
+        throw new Error(
+          `Database restore failed: ${message}. Check PG_BIN_PATH and service account permissions.`,
+        );
+      }
     }
+    await this.restoreThroughDocker(dumpPath, env, message);
+  }
+
+  /**
+   * Same fallback as the dump: the database container has the right client version. The
+   * dump is fed on its standard input, and the password stays out of the arguments.
+   */
+  private async restoreThroughDocker(
+    dumpPath: string,
+    env: NodeJS.ProcessEnv,
+    hostError: string,
+  ): Promise<void> {
+    const fallbackErrors: string[] = [];
+    for (const container of this.getDockerPgDumpContainerCandidates(env)) {
+      try {
+        await this.runTool(
+          'docker',
+          [
+            'exec',
+            '-i',
+            '-e',
+            'PGPASSWORD',
+            container,
+            'pg_restore',
+            '--clean',
+            '--if-exists',
+            '--no-owner',
+            '--exit-on-error',
+            '-U',
+            env.PGUSER || 'taskmaster',
+            '-d',
+            env.PGDATABASE || 'taskmaster',
+          ],
+          env,
+          undefined,
+          dumpPath,
+        );
+        return;
+      } catch (dockerError) {
+        const detail = this.safeToolError(dockerError, env);
+        fallbackErrors.push(`${container}: ${detail}`);
+        // This one is destructive (--clean): when the container did run it, never try
+        // another one on top of a half restored database.
+        const unreachable =
+          (dockerError as NodeJS.ErrnoException).code === 'ENOENT' ||
+          /No such container|is not running/i.test(detail);
+        if (!unreachable) break;
+      }
+    }
+    throw new Error(
+      `Database restore failed: ${hostError}. The PostgreSQL client tools of this server are older than the backup: ` +
+        `install the client of the same major version as the database, set PG_BIN_PATH, ` +
+        `or set BACKUP_DOCKER_CONTAINER to the database container. ` +
+        `Docker fallback failed: ${fallbackErrors.join(' | ')}`,
+    );
   }
 
   private async signFile(filePath: string, key: string): Promise<string> {

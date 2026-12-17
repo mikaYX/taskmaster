@@ -63,6 +63,8 @@ The PostgreSQL-specific suites each need their own explicit database URL:
 | `npm -w backend run test:todos:postgres` | `TASKMASTER_TODOS_TEST_DATABASE_URL` |
 | `npm -w backend run test:upgrade:postgres` | `TASKMASTER_UPGRADE_TEST_DATABASE_URL` |
 
+The upgrade suite dumps and restores for real. With a database newer than your local PostgreSQL client, it uses the database container (`taskmaster_local_db` by default, or `BACKUP_DOCKER_CONTAINER`); otherwise install a client of the same major version or set `PG_BIN_PATH`.
+
 ## Guidelines
 
 - **Database changes**: edit `backend/prisma/schema.prisma`, then create a migration with `npx prisma migrate dev --name <change>` in `backend/`. Migrations must not lose existing data.

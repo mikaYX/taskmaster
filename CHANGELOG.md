@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dashboard:** missed tasks no longer count as completed. They have their own counter and list, and lower the progress. The progress ring shows the done part in green and the missed part in orange, so it is full once nothing is left to do.
 - **Avatars** show the initials of the first and last name instead of the first two letters of the first name.
 - The number of members of a group is refreshed right after adding or removing someone.
+- **Backup restore on Linux:** a restore now uses the database container (`BACKUP_DOCKER_CONTAINER`) when the PostgreSQL client of the server is older than the backup, as a backup already did. It failed with `unsupported version in file header`. The Docker image and Windows installations were not affected.
 - **Analytics:** the side panel of a figure scrolls when the list of tasks is long.
 - **Todo:** "today" and "overdue" follow the application time zone instead of UTC.
 - **Todo:** the reminder of a subtask goes to the person the parent todo is assigned to, not to the whole team.
