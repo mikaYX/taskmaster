@@ -91,6 +91,10 @@ export class UpdateTaskDto {
   @IsBoolean()
   skipHolidays?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  skipClosures?: boolean;
+
   // P6.1
   @IsOptional()
   @IsIn(['ON_SCHEDULE', 'FROM_COMPLETION'])

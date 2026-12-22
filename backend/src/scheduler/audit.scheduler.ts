@@ -4,11 +4,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { UniqueDelivery } from '../notifications/unique-delivery';
-import { endOfDay, format, startOfDay, subDays } from 'date-fns';
+import { endOfDay, startOfDay, subDays } from 'date-fns';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma';
 import { SettingsService } from '../settings/settings.service';
-import { InstanceService } from '../tasks/instance.service';
+import { InstanceService, occurrenceDay } from '../tasks/instance.service';
+import { columnOfDay, dayOfColumn } from '../common/utils/date.utils';
 import { loadPlanningContext } from '../tasks/planning-context';
 import { isWithinAlertCatchUp } from './alert-catch-up';
 
@@ -78,7 +79,7 @@ export class AuditScheduler {
     const statusDatesByTask = new Map<number, Set<string>>();
     for (const s of existingStatuses) {
       const dates = statusDatesByTask.get(s.taskId) ?? new Set<string>();
-      dates.add(format(s.instanceDate, 'yyyy-MM-dd'));
+      dates.add(dayOfColumn(s.instanceDate));
       statusDatesByTask.set(s.taskId, dates);
     }
 
@@ -89,14 +90,19 @@ export class AuditScheduler {
     const missing = new Set(
       existingStatuses
         .filter((s) => s.status === 'MISSING')
-        .map((s) => `${s.taskId}:${format(s.instanceDate, 'yyyy-MM-dd')}`),
+        .map((s) => `${s.taskId}:${dayOfColumn(s.instanceDate)}`),
     );
     let missingCount = 0;
     const failures: unknown[] = [];
 
     // Optimize: Fetch settings once
-    const { countryForSite, windowDefaults, fromCompletion } =
-      await loadPlanningContext(this.prisma.client, this.settings);
+    const {
+      countryForSite,
+      windowDefaults,
+      fromCompletion,
+      rulesFor,
+      rulesSince,
+    } = await loadPlanningContext(this.prisma.client, this.settings);
 
     for (const task of tasks) {
       const fromCompletionCtx = await fromCompletion(
@@ -112,24 +118,33 @@ export class AuditScheduler {
         countryForSite(task.siteId),
         fromCompletionCtx,
         windowDefaults,
+        rulesFor(task),
       );
 
       const statusDates = statusDatesByTask.get(task.id) ?? new Set<string>();
 
       // Compare
       for (const v of virtuals) {
-        const dateKey = format(v.date, 'yyyy-MM-dd');
         const periodEnd =
           v.periodEnd || new Date(new Date(v.date).setHours(23, 59, 59, 999));
 
         if (now <= periodEnd) continue;
+        // Rows written before the update are under the UTC day of the occurrence.
+        const day = occurrenceDay(v, task);
+        const former = dayOfColumn(v.date);
+        const isFormer =
+          !!rulesSince &&
+          periodEnd < rulesSince &&
+          !statusDates.has(day) &&
+          statusDates.has(former);
+        const dateKey = isFormer ? former : day;
         const key = `${task.id}:${dateKey}`;
         if (!statusDates.has(dateKey)) {
           try {
             await this.prisma.client.status.create({
               data: {
                 taskId: task.id,
-                instanceDate: v.date,
+                instanceDate: columnOfDay(dateKey),
                 status: 'MISSING',
                 comment: 'Auto-detected as missing by Audit',
               },

@@ -67,6 +67,7 @@ export function EditTaskPage() {
             recurrenceMode: 'ON_SCHEDULE',
             skipWeekends: false,
             skipHolidays: false,
+            skipClosures: true,
             userIds: [],
             groupIds: [],
         }
@@ -107,6 +108,7 @@ export function EditTaskPage() {
 
                 skipWeekends: task.skipWeekends,
                 skipHolidays: task.skipHolidays,
+                skipClosures: task.skipClosures ?? true,
                 excludeFromAnalytics: task.excludeFromAnalytics ?? false,
 
                 userIds: task.assignedUserIds || [],
@@ -170,6 +172,7 @@ export function EditTaskPage() {
 
                 skipWeekends: data.skipWeekends,
                 skipHolidays: data.skipHolidays,
+                skipClosures: data.skipClosures,
             };
 
             // strict V2 mode

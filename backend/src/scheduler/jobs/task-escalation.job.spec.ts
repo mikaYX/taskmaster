@@ -13,6 +13,7 @@ jest.mock('../../tasks/planning-context', () => ({
     countryForSite: () => 'FR',
     windowDefaults: {},
     fromCompletion: async () => undefined,
+    rulesFor: () => ({}),
   }),
 }));
 

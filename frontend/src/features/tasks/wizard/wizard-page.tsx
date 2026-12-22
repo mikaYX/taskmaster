@@ -51,6 +51,7 @@ export default function WizardPage() {
             useGlobalWindowDefaults: true,
             skipWeekends: false,
             skipHolidays: false,
+            skipClosures: true,
             excludeFromAnalytics: false,
             userIds: [],
             groupIds: [],
@@ -123,6 +124,7 @@ export default function WizardPage() {
 
                 skipWeekends: data.skipWeekends,
                 skipHolidays: data.skipHolidays,
+                skipClosures: data.skipClosures,
 
                 userIds: data.userIds,
                 groupIds: data.groupIds,

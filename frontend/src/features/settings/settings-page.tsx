@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
     Bell,
     CalendarClock,
+    CalendarOff,
     Cloud,
     Database,
     Download,
@@ -31,6 +32,7 @@ import { ApiKeysSettingsPage } from './pages/api-keys-settings-page';
 import { SitesSettingsPage } from './pages/sites-settings-page';
 import { NotificationsSettingsPage } from './pages/notifications-settings-page';
 import { TodoNotificationsSettingsPage } from './pages/todo-notifications-settings-page';
+import { ClosuresSettingsPage } from './pages/closures-settings-page';
 import { UpdatesPage } from './pages/updates-page';
 import { useAuthStore } from '@/stores/auth-store';
 import { usePublicBranding } from '@/hooks/use-public-branding';
@@ -57,6 +59,7 @@ const GROUPS: { labelKey: string; tabs: SettingsTab[] }[] = [
             { value: 'general', labelKey: 'settings.general', descriptionKey: 'settingsShell.descriptions.general', icon: SlidersHorizontal, tone: 'bg-primary/10 text-primary', render: () => <GeneralSettingsPage />, visible: 'notManager' },
             { value: 'personalization', labelKey: 'settings.personalization', descriptionKey: 'settingsShell.descriptions.personalization', icon: Palette, tone: 'bg-pink-500/10 text-pink-700 dark:text-pink-400', render: () => <PersonalizationSettingsPage />, visible: 'notManager' },
             { value: 'sites', labelKey: 'settings.sites', descriptionKey: 'settingsShell.descriptions.sites', icon: MapPin, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-400', render: () => <SitesSettingsPage />, visible: 'superAdmin' },
+            { value: 'closures', labelKey: 'settings.closures', descriptionKey: 'settingsShell.descriptions.closures', icon: CalendarOff, tone: 'bg-orange-500/10 text-orange-700 dark:text-orange-400', render: () => <ClosuresSettingsPage />, visible: 'all' },
             { value: 'scheduler', labelKey: 'settings.scheduler', descriptionKey: 'settingsShell.descriptions.scheduler', icon: CalendarClock, tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-400', render: () => <SchedulerSettingsPage />, visible: 'notManager' },
         ],
     },
@@ -96,7 +99,7 @@ export function SettingsPage() {
     const { t } = useTranslation();
     const role = useAuthStore((s) => s.role);
     const isSuperAdmin = role === 'SUPER_ADMIN';
-    // A manager only gets Security (users and groups of their own sites): no other tab, so no settings API call either.
+    // A manager only gets Security and Closures (users, groups and teams of their own sites): no settings API call either.
     const isManager = role === 'MANAGER';
     const [activeTab, setActiveTab] = useState(isManager ? 'security' : 'general');
     const { getSettingAsBool } = usePublicBranding();

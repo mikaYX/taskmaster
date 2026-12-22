@@ -225,6 +225,8 @@ describe('reminder caller → channel delivery → receipt', () => {
         ...store,
         task: { findUnique: jest.fn().mockResolvedValue({ name: 'Task' }) },
         taskNotification: { findMany: jest.fn().mockResolvedValue([row]) },
+        closure: { findMany: () => Promise.resolve([]) },
+        config: { findUnique: () => Promise.resolve(null) },
         site: { findMany: jest.fn().mockResolvedValue([]) },
         status: { findMany: jest.fn().mockResolvedValue([]) },
       };

@@ -164,7 +164,10 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
     ).toEqual(legacy.users);
     // exclude_from_analytics is an additive column (default false) of the discussions migration.
     expect(
-      await rows('tasks', "- 'execution_checklist' - 'exclude_from_analytics'"),
+      await rows(
+        'tasks',
+        "- 'execution_checklist' - 'exclude_from_analytics' - 'skip_closures'",
+      ),
     ).toEqual(legacy.tasks);
     expect(await rows('statuses', "- 'execution_record'")).toEqual(
       legacy.statuses,

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useSettings, SETTINGS_SAVED_TOAST_ID } from '../hooks/use-settings';
 import { useHolidays } from '@/hooks/use-holidays';
 import { useSites } from '@/hooks/use-sites';
+import { useClosures } from '@/hooks/use-closures';
+import { formatClosureDates } from '@/lib/closure-dates';
 import {
     Select,
     SelectContent,
@@ -47,6 +49,10 @@ const WEEK_START_BY_COUNTRY: Record<string, 'monday' | 'sunday'> = {
     GB: 'monday',
     DE: 'monday',
     ES: 'monday',
+    RO: 'monday',
+    TN: 'monday',
+    CH: 'monday',
+    TR: 'monday',
 };
 
 
@@ -71,6 +77,15 @@ export function GeneralSettingsPage() {
     const [previewSiteId, setPreviewSiteId] = useState<string>('global');
     const previewCountry = sitesWithCountry.find((s) => String(s.id) === previewSiteId)?.country ?? country;
     const { data: holidaysData, isLoading: holidaysLoading, error: holidaysError } = useHolidays(previewCountry, selectedYear, showHolidays);
+    // Team closures are left out: this list is about the days a whole site is off.
+    const { data: closures = [] } = useClosures(showHolidays);
+    const previewClosures = closures.filter(
+        (c) =>
+            !c.group &&
+            (!c.site || String(c.site.id) === previewSiteId) &&
+            c.startDate <= `${selectedYear}-12-31` &&
+            c.endDate >= `${selectedYear}-01-01`,
+    );
 
     const isInitialized = useRef(false);
     const calendarLocale = i18n.resolvedLanguage?.startsWith('fr') ? 'fr-FR' : 'en-GB';
@@ -221,6 +236,10 @@ export function GeneralSettingsPage() {
                                 <SelectItem value="GB">{t('generalSettings.countries.GB')}</SelectItem>
                                 <SelectItem value="DE">{t('generalSettings.countries.DE')}</SelectItem>
                                 <SelectItem value="ES">{t('generalSettings.countries.ES')}</SelectItem>
+                                <SelectItem value="RO">{t('generalSettings.countries.RO')}</SelectItem>
+                                <SelectItem value="TN">{t('generalSettings.countries.TN')}</SelectItem>
+                                <SelectItem value="CH">{t('generalSettings.countries.CH')}</SelectItem>
+                                <SelectItem value="TR">{t('generalSettings.countries.TR')}</SelectItem>
                             </SelectContent>
                         </Select>
                         <p className="text-xs text-muted-foreground">
@@ -357,6 +376,19 @@ export function GeneralSettingsPage() {
                                 <p className="text-sm text-muted-foreground">
                                     {t('generalSettings.noHolidaysData', { country: getCountryLabel(previewCountry), year: selectedYear })}
                                 </p>
+                            </div>
+                        )}
+                        {previewClosures.length > 0 && (
+                            <div className="rounded-lg border p-4">
+                                <p className="mb-2 text-sm font-medium">{t('generalSettings.closuresOfYear')}</p>
+                                <ul className="space-y-1 text-sm">
+                                    {previewClosures.map((closure) => (
+                                        <li key={closure.id} className="flex flex-wrap justify-between gap-x-4">
+                                            <span>{closure.label}</span>
+                                            <span className="text-muted-foreground">{formatClosureDates(closure)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
                         )}
                     </CollapsibleContent>

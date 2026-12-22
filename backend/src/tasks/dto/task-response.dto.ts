@@ -14,6 +14,7 @@ export class TaskResponseDto {
   activeUntil!: Date | null;
   skipWeekends!: boolean;
   skipHolidays!: boolean;
+  skipClosures!: boolean;
 
   createdAt!: Date;
   updatedAt!: Date;
@@ -81,6 +82,7 @@ export function toTaskResponse(task: {
   activeUntil: Date | null;
   skipWeekends: boolean;
   skipHolidays: boolean;
+  skipClosures: boolean;
 
   createdAt: Date;
   updatedAt: Date;
@@ -134,6 +136,7 @@ export function toTaskResponse(task: {
     activeUntil: task.activeUntil,
     skipWeekends: task.skipWeekends,
     skipHolidays: task.skipHolidays,
+    skipClosures: task.skipClosures,
 
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,

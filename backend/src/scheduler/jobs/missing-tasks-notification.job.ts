@@ -1,8 +1,12 @@
 import { JobRunner } from '../job-runner.service';
 import { JOB_DEFINITIONS } from '../job-definitions';
 import { isWithinAlertCatchUp } from '../alert-catch-up';
-import { endOfDay, format, startOfDay } from 'date-fns';
-import { InstanceService } from '../../tasks/instance.service';
+import {
+  dayBounds,
+  InstanceService,
+  occurrenceDay,
+} from '../../tasks/instance.service';
+import { dayOfColumn } from '../../common/utils/date.utils';
 import { SettingsService } from '../../settings/settings.service';
 import { loadPlanningContext } from '../../tasks/planning-context';
 import { Injectable, Logger } from '@nestjs/common';
@@ -58,12 +62,15 @@ export class MissingTasksNotificationJob implements SchedulerJob {
 
     const overdueTaskIds = new Set<number>();
 
-    const { countryForSite, windowDefaults, fromCompletion } =
+    const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
       await loadPlanningContext(this.prisma.client, this.settings);
     for (const status of runningStatuses) {
-      const rangeStart = startOfDay(status.instanceDate);
-      const rangeEnd = endOfDay(status.instanceDate);
       const task = status.task;
+      const day = dayOfColumn(status.instanceDate);
+      const { start: rangeStart, end: rangeEnd } = dayBounds(
+        day,
+        task.timezone || 'UTC',
+      );
       const context = await fromCompletion(task, rangeStart, rangeEnd);
       for (const instance of this.instanceService.computeInstances(
         task,
@@ -72,10 +79,10 @@ export class MissingTasksNotificationJob implements SchedulerJob {
         countryForSite(task.siteId),
         context,
         windowDefaults,
+        rulesFor(task),
       )) {
         if (
-          format(instance.date, 'yyyy-MM-dd') ===
-            format(status.instanceDate, 'yyyy-MM-dd') &&
+          occurrenceDay(instance, task) === day &&
           instance.periodEnd &&
           instance.periodEnd < now &&
           isWithinAlertCatchUp(instance.periodEnd, now)

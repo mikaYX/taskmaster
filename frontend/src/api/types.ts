@@ -167,6 +167,7 @@ export interface Task {
   endDate: string | null;
   skipWeekends: boolean;
   skipHolidays: boolean;
+  skipClosures: boolean;
 
   rrule: string | null;
   recurrenceMode: "ON_SCHEDULE" | "FROM_COMPLETION" | null;
@@ -265,6 +266,7 @@ export interface CreateTaskDto {
 
   skipWeekends?: boolean;
   skipHolidays?: boolean;
+  skipClosures?: boolean;
 
   // Assignments
   userIds?: number[];
@@ -297,6 +299,7 @@ export interface UpdateTaskDto {
   executionChecklist?: ChecklistStep[];
   skipWeekends?: boolean;
   skipHolidays?: boolean;
+  skipClosures?: boolean;
 
   rrule?: string;
   recurrenceMode?: "ON_SCHEDULE" | "FROM_COMPLETION";

@@ -10,6 +10,8 @@ describe('ReminderNotificationJob', () => {
   const client = {
     status: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
     taskNotification: { findMany: jest.fn() },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn() },
     notification: { create: jest.fn(), delete: jest.fn() },
   };

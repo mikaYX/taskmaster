@@ -355,6 +355,8 @@ describe('TasksService', () => {
 describe('TasksService.getBoardItems', () => {
   const client = {
     task: { findMany: jest.fn() },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn().mockResolvedValue([]) },
     status: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
   };

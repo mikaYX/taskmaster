@@ -23,6 +23,8 @@ describe('AuditScheduler.auditMissedInstances queries', () => {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     task: { findMany: jest.fn() },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn() },
     status: {
       findMany: jest.fn(),

@@ -607,6 +607,11 @@ export function TasksPage() {
                                                         {t('taskList.skipHolidays')}
                                                     </span>
                                                 )}
+                                                {task.skipClosures === false && (
+                                                    <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                                        {t('taskList.duringClosures')}
+                                                    </span>
+                                                )}
                                             </div>
                                         </TableCell>
                                         <TableCell className="hidden px-4 py-3.5 lg:table-cell">

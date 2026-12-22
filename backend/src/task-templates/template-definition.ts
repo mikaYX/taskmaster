@@ -14,6 +14,7 @@ export interface TemplateDefinition {
   executionChecklist?: unknown[];
   skipWeekends?: boolean;
   skipHolidays?: boolean;
+  skipClosures?: boolean;
   recurrenceMode?: string;
   /** Without its start date, which is chosen at deployment. */
   rrule?: string;
@@ -57,6 +58,7 @@ export function definitionOf(task: {
     'executionChecklist',
     'skipWeekends',
     'skipHolidays',
+    'skipClosures',
     'recurrenceMode',
     'rrule',
     'timezone',

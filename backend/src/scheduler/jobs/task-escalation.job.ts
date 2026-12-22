@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { endOfDay, format, startOfDay, subDays } from 'date-fns';
+import { endOfDay, startOfDay, subDays } from 'date-fns';
 import { JobRunner } from '../job-runner.service';
 import { JOB_DEFINITIONS } from '../job-definitions';
 import type { SchedulerJob } from '../scheduler.interface';
@@ -9,7 +9,8 @@ import { PrismaService } from '../../prisma';
 import { SettingsService } from '../../settings/settings.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { UniqueDelivery } from '../../notifications/unique-delivery';
-import { InstanceService } from '../../tasks/instance.service';
+import { InstanceService, occurrenceDay } from '../../tasks/instance.service';
+import { dayOfColumn } from '../../common/utils/date.utils';
 import { loadPlanningContext } from '../../tasks/planning-context';
 
 /** A yearly occurrence can start long before its deadline. */
@@ -72,7 +73,7 @@ export class TaskEscalationJob implements SchedulerJob {
     if (unresolved.length === 0) return;
 
     const key = (taskId: number, date: Date) =>
-      `${taskId}:${format(date, 'yyyy-MM-dd')}`;
+      `${taskId}:${dayOfColumn(date)}`;
     const handled = new Set(
       closedActions.map((a) => key(a.taskId, a.instanceDate)),
     );
@@ -82,7 +83,7 @@ export class TaskEscalationJob implements SchedulerJob {
 
     const delivery = new UniqueDelivery(this.prisma.client);
     const delivered = await delivery.escalationReceipts(taskIds);
-    const { countryForSite, windowDefaults, fromCompletion } =
+    const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
       await loadPlanningContext(this.prisma.client, this.settings);
 
     for (const row of rows) {
@@ -94,6 +95,7 @@ export class TaskEscalationJob implements SchedulerJob {
           countryForSite(row.task.siteId),
           await fromCompletion(row.task, rangeStart, rangeEnd),
           windowDefaults,
+          rulesFor(row.task),
         );
         for (const instance of instances) {
           const deadline = instance.periodEnd;
@@ -102,13 +104,13 @@ export class TaskEscalationJob implements SchedulerJob {
           // Not due yet, or too old to be worth waking someone up for.
           if (late < 0 || late > ALERT_CATCH_UP_MS) continue;
 
-          const occurrence = key(row.taskId, instance.date);
+          const date = occurrenceDay(instance, row.task);
+          const occurrence = `${row.taskId}:${date}`;
           const status = states.get(occurrence);
           if (status !== 'MISSING' && status !== 'FAILED') continue;
           if (status === 'FAILED' && handled.has(occurrence)) continue;
           if (delivered.has(occurrence)) continue;
 
-          const date = format(instance.date, 'yyyy-MM-dd');
           try {
             await delivery.run(row.taskId, { type: 'escalation', date }, () =>
               this.notificationsService.dispatchEscalation(row, {

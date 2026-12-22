@@ -84,6 +84,10 @@ export class CreateTaskDto {
   skipHolidays?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  skipClosures?: boolean;
+
+  @IsOptional()
   @IsArray()
   @IsInt({ each: true })
   userIds?: number[];

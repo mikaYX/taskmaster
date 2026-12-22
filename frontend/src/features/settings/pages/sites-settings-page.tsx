@@ -40,7 +40,7 @@ import { SettingsSection } from '../components/settings-section';
 import { useSettings } from '../hooks/use-settings';
 import { toast } from 'sonner';
 
-const SITE_COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES'] as const;
+const SITE_COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES', 'RO', 'TN', 'CH', 'TR'] as const;
 // Radix Select forbids an empty value, so "inherit the global country" needs a sentinel.
 const GLOBAL_COUNTRY = '__global__';
 const GLOBAL_TIMEZONE = '__global__';

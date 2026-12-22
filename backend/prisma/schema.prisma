@@ -50,6 +50,7 @@ model User {
   todos                     Todo[]                     @relation("TodoOwner")
   todoTemplates             TodoTemplate[]             @relation("TodoTemplateOwner")
   kanbanBoards              KanbanBoard[]              @relation("KanbanBoardOwner")
+  closuresCreated           Closure[]
   kanbanCardsCreated        KanbanCard[]               @relation("KanbanCardCreator")
   kanbanCardsAssigned       KanbanCard[]               @relation("KanbanCardAssignee")
   completedTodos            Todo[]                     @relation("TodoCompletedBy")
@@ -100,9 +101,34 @@ model Site {
   todos                Todo[]
   todoTemplates        TodoTemplate[]
   kanbanBoards         KanbanBoard[]
+  closures             Closure[]
 
   @@index([parentId])
   @@map("sites")
+}
+
+/// Days off besides weekends and public holidays: all sites (no site, no group),
+/// one site, or one team.
+model Closure {
+  id          Int      @id @default(autoincrement())
+  label       String   @db.VarChar(255)
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  siteId      Int?     @map("site_id")
+  groupId     Int?     @map("group_id")
+  /// When its dates were last set: a deadline already past by then is not brought forward.
+  announcedAt DateTime @default(now()) @map("announced_at")
+  createdById Int?     @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  site        Site?    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  group       Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([siteId])
+  @@index([groupId])
+  @@index([endDate])
+  @@map("closures")
 }
 
 model UserSiteAssignment {
@@ -172,6 +198,7 @@ model Group {
   members                    UserGroupMembership[]
   todos                      Todo[]
   kanbanBoards               KanbanBoard[]
+  closures                   Closure[]
   todoCommentMentions        TodoCommentMention[]        @relation("TodoCommentMentionGroup")
 
   @@index([siteId])
@@ -205,6 +232,8 @@ model Task {
   activeUntil             DateTime?                @map("active_until") @db.Date
   skipWeekends            Boolean                  @default(true) @map("skip_weekends")
   skipHolidays            Boolean                  @default(true) @map("skip_holidays")
+  /// Follows the exceptional closures of its site and of its teams.
+  skipClosures            Boolean                  @default(true) @map("skip_closures")
   createdAt               DateTime                 @default(now()) @map("created_at")
   updatedAt               DateTime                 @updatedAt @map("updated_at")
   dueOffset               Int?                     @map("due_offset")

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { formatInTimeZone } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { Task } from '@prisma/client';
 import {
   addDays,
@@ -10,13 +10,20 @@ import {
   setDate,
   endOfDay,
   isWeekend,
-  startOfWeek,
+  subDays,
 } from 'date-fns';
 import {
-  applyTimeInZone,
-  shiftDateForward,
-  shiftDateBackward,
+  type Day,
+  addToDay,
+  dayIn,
+  dayOfColumn,
+  daysBetween,
   isHoliday,
+  isPublicHoliday,
+  isWeekendDay,
+  lastDayOfMonth,
+  shiftDateBackward,
+  shiftDateForward,
   ShiftRules,
 } from '../common/utils/date.utils';
 import { RecurrenceService } from './recurrence.service';
@@ -42,6 +49,14 @@ export interface WindowSettings {
   end: string;
 }
 
+/** What the closures and the history add to the schedule of one task. */
+export interface PlanningRules {
+  /** The closure covering this day for this task, if any. */
+  closureOn?: (day: Day) => { announcedAt: Date } | undefined;
+  /** Occurrences before this keep the days they had, so the history does not move. */
+  since?: Date;
+}
+
 @Injectable()
 export class InstanceService {
   constructor(private readonly recurrenceService: RecurrenceService) {}
@@ -58,145 +73,75 @@ export class InstanceService {
     country: string,
     fromCompletionCtx?: FromCompletionContext,
     windowDefaults?: WindowSettings,
+    rules: PlanningRules = {},
   ): IterableIterator<VirtualInstance> {
-    // 0. Basic Validations
     if (!task.startDate) return;
 
-    // Extract and map overrides for O(1) matching
-    const overrideMap = new Map<string, any>();
-    const overridesInTargetRange: any[] = [];
+    const tz = task.timezone || 'UTC';
+    const generate = (from: Date, to: Date) =>
+      this.getGenerators(
+        task,
+        from,
+        to,
+        country,
+        fromCompletionCtx,
+        windowDefaults,
+        rules,
+      );
 
-    if (task.overrides) {
-      for (const ov of task.overrides) {
-        const tz = (task as any).timezone || 'UTC';
-        const oDate = formatInTimeZone(ov.originalDate, tz, 'yyyy-MM-dd');
-        overrideMap.set(oDate, ov);
-
-        // Track overrides that bring instances INTO the current range
-        if (ov.action === 'MOVE' && ov.targetDate) {
-          const tDate = ov.targetDate;
-          if (!isBefore(tDate, rangeStart) && !isAfter(tDate, rangeEnd)) {
-            // Target date is inside our view range
-            overridesInTargetRange.push(ov);
-          }
-        }
-      }
+    const since = rules.since && dayIn(rules.since, tz);
+    const overrides = new Map<Day, any>();
+    for (const ov of task.overrides ?? []) {
+      // The past keeps the day it was read with (one day early in the Americas).
+      const before = dayIn(ov.originalDate, tz);
+      overrides.set(
+        since && before < since ? before : dayOfColumn(ov.originalDate),
+        ov,
+      );
     }
 
-    const generatedOriginalDates = new Set<string>();
+    const seen = new Set<Day>();
+    for (const inst of generate(rangeStart, rangeEnd)) {
+      const day = dayIn(inst.originalDate, tz);
+      seen.add(day);
+      const override = overrides.get(day);
 
-    // We wrap the internal generators to apply the MOVE/SKIP logic
-    const generators = this.getGenerators(
-      task,
-      rangeStart,
-      rangeEnd,
-      country,
-      fromCompletionCtx,
-      windowDefaults,
-    );
-
-    for (const inst of generators) {
-      const tz = (task as any).timezone || 'UTC';
-      const oDateStr = formatInTimeZone(inst.originalDate, tz, 'yyyy-MM-dd');
-      generatedOriginalDates.add(oDateStr);
-      const override = overrideMap.get(oDateStr);
-
-      if (override) {
-        if (override.action === 'SKIP') {
-          continue; // Drop it
-        } else if (override.action === 'MOVE' && override.targetDate) {
-          // Offset dates
-          const deltaMs = override.targetDate.getTime() - inst.date.getTime();
-          inst.date = override.targetDate;
-          if (inst.periodStart) {
-            inst.periodStart = new Date(inst.periodStart.getTime() + deltaMs);
-          }
-          if (inst.periodEnd) {
-            inst.periodEnd = new Date(inst.periodEnd.getTime() + deltaMs);
-          }
-          inst.isException = true;
-          // Yield only if target date falls in range (or maybe we just yield everything the generator gave us, but we should probably filter on new date)
-          if (
-            !isBefore(inst.date, rangeStart) &&
-            !isAfter(inst.date, rangeEnd)
-          ) {
-            yield inst;
-          }
-          continue;
-        }
+      if (override?.action === 'SKIP') continue;
+      if (override?.action === 'MOVE' && override.targetDate) {
+        moveTo(inst, dayOfColumn(override.targetDate), tz);
+        if (inst.date >= rangeStart && inst.date <= rangeEnd) yield inst;
+        continue;
       }
-
       yield inst;
     }
 
-    // Now, yield any MOVE overrides that landed in our range, but whose original date was completely outside our generated range
-    // For example: an event from next month moved to this week.
-    for (const ov of overridesInTargetRange) {
-      const tz = (task as any).timezone || 'UTC';
-      const oDateStr = formatInTimeZone(ov.originalDate, tz, 'yyyy-MM-dd');
-      if (!generatedOriginalDates.has(oDateStr)) {
-        // We must forge an instance for it
-        // We'll use the original date to forge a basic instance, then offset it.
-        // In a true lazy pattern, generating a single isolated instance can be complex (we'd need to know its original period limits).
-        // We will approximate periodStart/End based on the periodicity type.
+    // Occurrences moved into the range from a day outside of it.
+    for (const [day, ov] of overrides) {
+      if (ov.action !== 'MOVE' || !ov.targetDate || seen.has(day)) continue;
+      const target = dayOfColumn(ov.targetDate);
+      const date = fromZonedTime(
+        `${target}T${formatInTimeZone(task.startDate, tz, 'HH:mm:ss')}`,
+        tz,
+      );
+      if (date < rangeStart || date > rangeEnd) continue;
 
-        const deltaMs = ov.targetDate.getTime() - ov.originalDate.getTime();
-        let pStart = new Date(ov.originalDate);
-        let pEnd = new Date(ov.originalDate);
-
-        const freqMatch = (task as any).rrule
-          ? (task as any).rrule.match(/FREQ=([A-Z]+)/i)
-          : null;
-        const freq = freqMatch ? freqMatch[1].toUpperCase() : 'DAILY';
-
-        if (freq === 'DAILY') {
-          pEnd = new Date(ov.originalDate);
-        } else if (freq === 'WEEKLY') {
-          let wkst = 1; // Default Monday
-          const wkstMatch = (task as any).rrule
-            ? (task as any).rrule.match(/WKST=([A-Z]{2})/i)
-            : null;
-          if (wkstMatch) {
-            const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-            const wkstIdx = days.indexOf(wkstMatch[1].toUpperCase());
-            if (wkstIdx !== -1) wkst = wkstIdx;
-          }
-          pStart = startOfWeek(ov.originalDate, { weekStartsOn: wkst as any });
-          pEnd = addDays(pStart, 6);
-        } else if (freq === 'MONTHLY') {
-          pStart = setDate(ov.originalDate, 1);
-          pEnd = endOfDay(setDate(addMonths(pStart, 1), 0));
-        } else if (freq === 'YEARLY') {
-          pStart = new Date(ov.originalDate.getFullYear(), 0, 1);
-          pEnd = new Date(
-            ov.originalDate.getFullYear(),
-            11,
-            31,
-            23,
-            59,
-            59,
-            999,
-          );
-        }
-
-        // If dueOffset exists
-        if (task.dueOffset && task.dueOffset > 0) {
-          pEnd = addMinutes(ov.originalDate, task.dueOffset);
-        }
-
-        const inst: VirtualInstance = {
-          taskId: task.id,
-          date: ov.targetDate,
-          originalDate: ov.originalDate,
-          periodicity: 'rrule',
-          periodStart: new Date(pStart.getTime() + deltaMs),
-          periodEnd: new Date(pEnd.getTime() + deltaMs),
-          rrule: (task as any).rrule,
-          isException: true,
-        };
-
-        yield inst;
+      const { start, end } = dayBounds(day, tz);
+      let moved: VirtualInstance | undefined;
+      for (const inst of generate(start, end)) {
+        if (dayIn(inst.originalDate, tz) === day) moved = inst;
       }
+      // The schedule changed since: the move was still asked for, so keep that one day.
+      const window = windowOf(task, windowDefaults);
+      moved ??= {
+        taskId: task.id,
+        date: addDays(date, daysBetween(target, day)),
+        originalDate: addDays(date, daysBetween(target, day)),
+        periodicity: 'rrule',
+        ...windowOn(day, day, window, tz),
+        rrule: task.rrule ?? undefined,
+      };
+      moveTo(moved, target, tz);
+      yield moved;
     }
   }
 
@@ -207,6 +152,7 @@ export class InstanceService {
     country: string,
     fromCompletionCtx?: FromCompletionContext,
     windowDefaults?: WindowSettings,
+    rules: PlanningRules = {},
   ): IterableIterator<VirtualInstance> {
     const t = task as any;
     if (t.rrule) {
@@ -216,6 +162,7 @@ export class InstanceService {
           rangeStart,
           rangeEnd,
           fromCompletionCtx,
+          rules,
         );
       } else {
         yield* this.generateRRule(
@@ -224,6 +171,7 @@ export class InstanceService {
           rangeEnd,
           country,
           windowDefaults,
+          rules,
         );
       }
     }
@@ -235,83 +183,89 @@ export class InstanceService {
     rangeEnd: Date,
     country: string,
     windowDefaults?: WindowSettings,
+    rules: PlanningRules = {},
   ): IterableIterator<VirtualInstance> {
-    const t = task as any;
-    if (!t.rrule) return;
+    const rrule = task.rrule;
+    if (!rrule) return;
 
-    const wStartStr =
-      t.useGlobalWindowDefaults === false && t.windowStartTime
-        ? t.windowStartTime
-        : windowDefaults?.start || '08:00';
+    const tz = task.timezone || 'UTC';
+    const window = windowOf(task, windowDefaults);
+    const freq = rrule.match(/FREQ=([A-Z]+)/i)?.[1].toUpperCase() ?? 'DAILY';
+    const spansDays = ['WEEKLY', 'MONTHLY', 'YEARLY'].includes(freq);
+    const since = rules.since && dayIn(rules.since, tz);
 
-    const wEndStr =
-      t.useGlobalWindowDefaults === false && t.windowEndTime
-        ? t.windowEndTime
-        : windowDefaults?.end || '18:00';
+    const isOff = (day: Day) =>
+      (task.skipWeekends && isWeekendDay(day)) ||
+      (task.skipHolidays && isPublicHoliday(country, day)) ||
+      !!rules.closureOn?.(day);
 
-    const windowRules: WindowSettings = { start: wStartStr, end: wEndStr };
+    const scheduled = (from: Date, to: Date) =>
+      this.recurrenceService
+        .getInstancesInRange(rrule, new Date(task.startDate), from, to, tz)
+        .filter(
+          (d) => !task.activeUntil || !isAfter(d, new Date(task.activeUntil)),
+        );
 
-    const shiftRules: ShiftRules = {
-      skipWeekends: task.skipWeekends,
-      skipHolidays: task.skipHolidays,
-      country: country,
-    };
+    // An occurrence scheduled during the days off just before the range is postponed into it.
+    let from = rangeStart;
+    if (spansDays) {
+      const first = dayIn(rangeStart, tz);
+      const open = nextDay(addToDay(first, -1), -1, isOff);
+      from = subDays(rangeStart, daysBetween(open, first) - 1);
+    }
 
-    const freqMatch = t.rrule.match(/FREQ=([A-Z]+)/i);
-    const freq = freqMatch ? freqMatch[1].toUpperCase() : 'DAILY';
+    for (const date of scheduled(from, rangeEnd)) {
+      const day = dayIn(date, tz);
+      let start = day;
+      let end = day;
 
-    const dates = this.recurrenceService.getInstancesInRange(
-      t.rrule,
-      new Date(task.startDate),
-      rangeStart,
-      rangeEnd,
-      t.timezone || 'UTC',
-    );
+      if (since && day < since) {
+        const legacy = legacyPeriod(task, date, freq, country);
+        if (!legacy) continue;
+        start = dayIn(legacy.start, tz);
+        end = dayIn(legacy.end, tz);
+        // Its deadline can still be ahead, so it does follow the closures.
+        const lastDay = lastDayOfPeriod(day, freq, task.endDate);
+        if (spansDays && lastDay >= since) {
+          end = this.deadlineDay(lastDay, start, isOff, window, tz, rules);
+        }
+      } else if (!spansDays) {
+        if (isOff(day)) continue;
+      } else {
+        const lastDay = lastDayOfPeriod(day, freq, task.endDate);
+        start = nextDay(day, 1, isOff);
 
-    for (const date of dates) {
-      if (task.activeUntil && isAfter(date, new Date(task.activeUntil)))
-        continue;
-
-      let shifted = date;
-      let pEndBase = date;
-
-      if (freq === 'WEEKLY' || freq === 'MONTHLY' || freq === 'YEARLY') {
-        if (freq === 'WEEKLY') {
-          pEndBase = addDays(date, 6);
-        } else if (freq === 'MONTHLY') {
-          pEndBase = endOfDay(setDate(addMonths(date, 1), 0));
-        } else if (freq === 'YEARLY') {
-          pEndBase = getYearlyEndDate(task.endDate, date.getFullYear()) || date;
+        if (start !== day) {
+          // One status per task and per day: the latest one scheduled takes the day.
+          const { end: until } = dayBounds(start, tz);
+          if (scheduled(date, until).some((d) => dayIn(d, tz) > day)) continue;
         }
 
-        shifted = shiftDateForward(date, shiftRules);
-        pEndBase = shiftDateBackward(pEndBase, shiftRules);
-
-        if (isAfter(shifted, pEndBase)) continue;
-      } else {
-        let isValid = true;
-        if (shiftRules.skipWeekends && isWeekend(date)) isValid = false;
-        if (isValid && shiftRules.skipHolidays && isHoliday(country, date))
-          isValid = false;
-        if (!isValid) continue;
+        if (start <= nextDay(lastDay, -1, isOff)) {
+          end = this.deadlineDay(lastDay, start, isOff, window, tz, rules);
+        } else {
+          // Nothing but days off: postponed after its period, with as many days to do it.
+          if (task.activeUntil && start > dayOfColumn(task.activeUntil))
+            continue;
+          end = addToDay(start, Math.max(0, daysBetween(day, lastDay)));
+          const { end: until } = dayBounds(end, tz);
+          const next = scheduled(date, until).find((d) => dayIn(d, tz) > start);
+          if (next) end = addToDay(dayIn(next, tz), -1);
+          end = maxDay(start, nextDay(end, -1, isOff));
+        }
       }
 
-      const periodStart = applyTimeInZone(
-        shifted,
-        windowRules.start,
-        t.timezone,
-      );
-      let periodEnd = applyTimeInZone(pEndBase, windowRules.end, t.timezone);
+      const shifted = start === day ? date : onDay(date, start, tz);
+      if (from < rangeStart && date < rangeStart && shifted < rangeStart)
+        continue;
 
-      // Si la fenêtre chevauche minuit (ex: 22h00 à 07h00)
-      // et que la tâche se termine sur le même jour logique,
-      // on ajoute +1 jour réel pour atterrir sur le lendemain matin.
-      if (windowRules.start > windowRules.end && periodEnd <= periodStart) {
-        periodEnd = addDays(periodEnd, 1);
-      }
-
+      const period = windowOn(start, end, window, tz);
       if (task.dueOffset && task.dueOffset > 0) {
-        periodEnd = addMinutes(shifted, task.dueOffset);
+        period.periodEnd = this.afterClosure(
+          addMinutes(shifted, task.dueOffset),
+          tz,
+          rules,
+        );
       }
 
       yield {
@@ -319,11 +273,41 @@ export class InstanceService {
         date: shifted,
         originalDate: date,
         periodicity: 'rrule',
-        periodStart,
-        periodEnd,
-        rrule: t.rrule,
+        ...period,
+        rrule,
       };
     }
+  }
+
+  /**
+   * Last working day to do it, at or before `lastDay`. A closure announced after that
+   * day (snow, power cut) cannot ask for the work to have been done: it moves the
+   * deadline to the reopening instead.
+   */
+  private deadlineDay(
+    lastDay: Day,
+    start: Day,
+    isOff: (day: Day) => boolean,
+    window: WindowSettings,
+    tz: string,
+    rules: PlanningRules,
+  ): Day {
+    const end = nextDay(lastDay, -1, isOff);
+    const { periodEnd } = windowOn(end, end, window, tz);
+    for (let day = addToDay(end, 1); day <= lastDay; day = addToDay(day, 1)) {
+      const closure = rules.closureOn?.(day);
+      if (closure && closure.announcedAt >= periodEnd) {
+        return nextDay(lastDay, 1, isOff);
+      }
+    }
+    return maxDay(start, end);
+  }
+
+  /** The same time on the first day open again, when the instant is in a closure. */
+  private afterClosure(date: Date, tz: string, rules: PlanningRules): Date {
+    const day = dayIn(date, tz);
+    const open = nextDay(day, 1, (d) => !!rules.closureOn?.(d));
+    return open === day ? date : onDay(date, open, tz);
   }
 
   /**
@@ -336,6 +320,7 @@ export class InstanceService {
     rangeStart: Date,
     rangeEnd: Date,
     ctx: FromCompletionContext,
+    rules: PlanningRules = {},
   ): IterableIterator<VirtualInstance> {
     const t = task as any;
     if (!t.rrule) return;
@@ -358,33 +343,141 @@ export class InstanceService {
 
     const isFirstRun = ctx.lastTerminalDate === null;
 
-    const nextDate = this.recurrenceService.getNextFromCompletion(
+    const scheduled = this.recurrenceService.getNextFromCompletion(
       t.rrule,
       anchor,
       timezone,
       isFirstRun, // Pass context to decide inclusive/exclusive
     );
 
-    if (!nextDate) return;
+    if (!scheduled) return;
+    const nextDate = this.afterClosure(scheduled, timezone, rules);
     if (isAfter(nextDate, rangeEnd) || isBefore(nextDate, rangeStart)) return;
     if (task.activeUntil && isAfter(nextDate, new Date(task.activeUntil)))
       return;
 
     let periodEnd = nextDate;
     if (task.dueOffset && task.dueOffset > 0) {
-      periodEnd = addMinutes(nextDate, task.dueOffset);
+      periodEnd = this.afterClosure(
+        addMinutes(nextDate, task.dueOffset),
+        timezone,
+        rules,
+      );
     }
 
     yield {
       taskId: task.id,
       date: nextDate,
-      originalDate: nextDate,
+      originalDate: scheduled,
       periodicity: 'from_completion',
       periodStart: nextDate,
       periodEnd: periodEnd,
       rrule: t.rrule,
     };
   }
+}
+
+/** The day an occurrence is stored and shown under. */
+export function occurrenceDay(
+  instance: Pick<VirtualInstance, 'date'>,
+  task: { timezone?: string | null },
+): Day {
+  return dayIn(instance.date, task.timezone || 'UTC');
+}
+
+/** First and last instant of a day in a time zone. */
+export function dayBounds(day: Day, tz: string): { start: Date; end: Date } {
+  return {
+    start: fromZonedTime(`${day}T00:00:00.000`, tz),
+    end: fromZonedTime(`${day}T23:59:59.999`, tz),
+  };
+}
+
+/** Longest run of days off looked through, so that a wrong closure cannot loop for ever. */
+const MAX_DAYS_OFF = 1000;
+
+/** The day itself, or the closest one in this direction that is not off. */
+function nextDay(day: Day, step: 1 | -1, isOff: (day: Day) => boolean): Day {
+  let current = day;
+  for (let i = 0; i < MAX_DAYS_OFF && isOff(current); i++) {
+    current = addToDay(current, step);
+  }
+  return current;
+}
+
+const maxDay = (a: Day, b: Day): Day => (a > b ? a : b);
+
+/** The same wall clock time on another day. */
+function onDay(date: Date, day: Day, tz: string): Date {
+  return fromZonedTime(
+    `${day}T${formatInTimeZone(date, tz, 'HH:mm:ss.SSS')}`,
+    tz,
+  );
+}
+
+function lastDayOfPeriod(day: Day, freq: string, endDate: Date | null): Day {
+  if (freq === 'WEEKLY') return addToDay(day, 6);
+  if (freq === 'MONTHLY') return lastDayOfMonth(day);
+  if (!endDate) return day;
+  const month = `${day.slice(0, 4)}${dayOfColumn(new Date(endDate)).slice(4, 7)}`;
+  const last = lastDayOfMonth(`${month}-01`);
+  const wanted = `${month}${dayOfColumn(new Date(endDate)).slice(7)}`;
+  return wanted > last ? last : wanted;
+}
+
+function windowOf(task: Task, defaults?: WindowSettings): WindowSettings {
+  const own = task.useGlobalWindowDefaults === false;
+  return {
+    start: (own && task.windowStartTime) || defaults?.start || '08:00',
+    end: (own && task.windowEndTime) || defaults?.end || '18:00',
+  };
+}
+
+function windowOn(start: Day, end: Day, window: WindowSettings, tz: string) {
+  const periodStart = fromZonedTime(`${start}T${window.start}:00`, tz);
+  let periodEnd = fromZonedTime(`${end}T${window.end}:00`, tz);
+  // A window over midnight (22:00 to 07:00) ends the next morning.
+  if (window.start > window.end && periodEnd <= periodStart) {
+    periodEnd = fromZonedTime(`${addToDay(end, 1)}T${window.end}:00`, tz);
+  }
+  return { periodStart, periodEnd };
+}
+
+function moveTo(inst: VirtualInstance, target: Day, tz: string): void {
+  const days = daysBetween(dayIn(inst.date, tz), target);
+  const move = (date: Date) => onDay(date, addToDay(dayIn(date, tz), days), tz);
+  inst.date = move(inst.date);
+  if (inst.periodStart) inst.periodStart = move(inst.periodStart);
+  if (inst.periodEnd) inst.periodEnd = move(inst.periodEnd);
+  inst.isException = true;
+}
+
+/** The days given to an occurrence before `PlanningRules.since`, kept as they were. */
+function legacyPeriod(
+  task: Task,
+  date: Date,
+  freq: string,
+  country: string,
+): { start: Date; end: Date } | null {
+  const rules: ShiftRules = {
+    skipWeekends: task.skipWeekends,
+    skipHolidays: task.skipHolidays,
+    country,
+  };
+  let last = date;
+  if (freq === 'WEEKLY') last = addDays(date, 6);
+  else if (freq === 'MONTHLY') last = endOfDay(setDate(addMonths(date, 1), 0));
+  else if (freq === 'YEARLY')
+    last = getYearlyEndDate(task.endDate, date.getFullYear()) || date;
+  else {
+    const off =
+      (rules.skipWeekends && isWeekend(date)) ||
+      (rules.skipHolidays && isHoliday(country, date));
+    return off ? null : { start: date, end: date };
+  }
+  const start = shiftDateForward(date, rules);
+  const end = shiftDateBackward(last, rules);
+  return isAfter(start, end) ? null : { start, end };
 }
 
 function getYearlyEndDate(endDate: Date | null, year: number): Date | null {

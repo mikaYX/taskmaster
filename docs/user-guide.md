@@ -119,12 +119,31 @@ The same panel lists active and planned delegations. Removing one gives the task
 | Step | What you set |
 | --- | --- |
 | 1. Definition | Name, priority, procedure (link or file), description, periodicity (daily, weekly, monthly, yearly or custom) and an optional checklist |
-| 2. Scheduling | Start date, skip weekends and holidays, interval, time zone, due offset, recurrence mode (on schedule, or from the last completion) and the time window |
+| 2. Scheduling | Start date, skip weekends, holidays and closures, interval, time zone, due offset, recurrence mode (on schedule, or from the last completion) and the time window |
 | 3. Assignment | Users and/or groups |
 | 4. Notifications | Channels, and when to alert: on failure, when missed, or as a reminder before the due time |
 | 5. Review & Create | Summary and the next five occurrences |
 
 Examples of schedules are in [Use cases](use-cases.md).
+
+## Closures
+
+**Settings → Closures** lists the days off that are neither weekends nor public holidays: a Christmas shutdown, works, an inventory day.
+
+| Who is closed | Who can add it | Which tasks |
+| --- | --- | --- |
+| All sites | Administrator | Every task |
+| One site | Administrator | The tasks of that site |
+| One team | Administrator, or a manager of the site of the team | The tasks given only to that team. With another team at work, or a person assigned by name, the task stays due |
+
+During a closure:
+
+- a **daily** task is skipped;
+- a **weekly, monthly or yearly** task moves to the first working day after the closure. If the task is already due that day, only one occurrence is kept;
+- a task already under way must be done before the closure. If the closure is announced after that deadline, the deadline moves to the reopening;
+- a task whose **Skip closures** option is off stays due.
+
+A closure starts today at the earliest. Once a day has gone by, it stays closed: only the name and the last day can change, and removing the closure ends it. Occurrences moved by hand onto a closed day are kept.
 
 ## Todo
 

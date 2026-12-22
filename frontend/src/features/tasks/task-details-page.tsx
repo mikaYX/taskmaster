@@ -189,10 +189,11 @@ export function TaskDetailsPage() {
                         <CalendarDays className="h-3.5 w-3.5" />
                         {t('taskDetails.start', { date: new Date(task.startDate).toLocaleDateString(dateCode) })}
                     </p>
-                    {(task.skipWeekends || task.skipHolidays) && (
+                    {(task.skipWeekends || task.skipHolidays || task.skipClosures === false) && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
                             {task.skipWeekends && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{t('taskDetails.noWeekends')}</span>}
                             {task.skipHolidays && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{t('taskDetails.noHolidays')}</span>}
+                            {task.skipClosures === false && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{t('taskDetails.duringClosures')}</span>}
                         </div>
                     )}
                 </InfoCard>

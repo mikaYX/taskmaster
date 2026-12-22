@@ -725,9 +725,15 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   });
 
   it('runs the daily maintenance', async () => {
-    const job = new TodoMaintenanceJob(inbox, service, {
-      register: jest.fn(),
-    } as never);
+    const job = new TodoMaintenanceJob(
+      inbox,
+      service,
+      {
+        archiveFinished: jest.fn().mockResolvedValue(0),
+        purgeTrash: jest.fn().mockResolvedValue(0),
+      } as never,
+      { register: jest.fn() } as never,
+    );
     await expect(
       job.execute(new Date('2026-01-21T00:10:00Z')),
     ).resolves.toBeUndefined();

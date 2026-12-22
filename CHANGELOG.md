@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Database migration:** adds the `closures` table and `tasks.skip_closures`. Run `prisma migrate deploy` **before** starting the new version.
+
+**What changes on existing tasks:** some tasks were wrongly left out on ordinary days (see "Fixed"). They come back from the day of the update; the days before it are left as they were, and nothing is marked as missed after the fact.
+
+### Added
+
+- **Exceptional closures (Settings → Closures):** close all sites, one site or one team for a day or a period. Daily tasks are skipped; weekly, monthly and yearly ones move to the first working day after the closure. When the next occurrence of the same task is due that day, only one is kept. An administrator closes sites and teams, a manager the teams of their sites. A task given to several teams is only skipped when all of them are closed and nobody is assigned by name.
+- **Skip closures, per task:** on by default for every task, existing ones included. Turn it off for a task that is due even during a closure.
+- **Holiday countries:** Romania, Tunisia, Switzerland and Turkey can be chosen, for the whole application or for one site.
+
+### Changed
+
+- **Task preview:** without explicit options, it skips weekends and holidays like the creation does.
+
+### Fixed
+
+- **Weekends:** the day of the week was read in the time zone of the server. On a server in UTC, a daily task in Paris was skipped on Mondays and due on Saturdays in summer.
+- **Holidays:** only public holidays are skipped. Halloween, Tax Day in the United States or the carnival days in Germany no longer hide tasks.
+- **Lost occurrences:** a monthly task of the 31st disappeared when that day was a Sunday or a holiday. It now moves to the next working day.
+- **Deadlines:** on a server in UTC, a monthly task could end one day late (1 April instead of 31 March).
+- **Validation:** a task with a checklist can be validated on the day it was moved to. It was refused with "No scheduled occurrence exists for this date".
+- **Same day twice:** a task scheduled on Saturday, Sunday and Monday no longer appears several times on the Monday.
+- **Moved occurrences:** an occurrence brought forward from a later period was due at midnight, so missed at once. It keeps its time window.
+- **Missed tasks:** they are stored under the day of the task, no longer sometimes the day before, and match the task board.
+- **Skipped and moved occurrences in the Americas:** the change applies to the chosen day, no longer to the one before.
+
+### Security
+
+- `mysql2` 3.27.0, pulled in by the Prisma command line (GHSA-f763-mv98-7rv9). Taskmaster does not use MySQL.
+
 ## [1.2.4-beta.1] - 2026-12-16
 
 **Database migration:** adds the Kanban boards (`kanban_boards`, `kanban_columns`, `kanban_cards`), the todo trash (`todos.deleted_at`), the edit date of todo comments and the `todo_templates` table. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.

@@ -76,6 +76,7 @@ const schedulingSchema = z.object({
     startDate: z.date(),
     skipWeekends: z.boolean().default(false),
     skipHolidays: z.boolean().default(false),
+    skipClosures: z.boolean().default(true),
 });
 
 const assignmentsSchema = z.object({

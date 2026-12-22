@@ -7,6 +7,8 @@ describe('MissingTasksNotificationJob', () => {
     $transaction: jest.fn(),
     $executeRaw: jest.fn(),
     status: { findMany: jest.fn() },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn().mockResolvedValue([]) },
     notification: {
       findMany: jest.fn(),

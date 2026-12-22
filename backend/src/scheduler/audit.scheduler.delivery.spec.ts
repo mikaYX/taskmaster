@@ -10,6 +10,8 @@ describe('Audit OVERDUE delivery', () => {
   const client = {
     ...store,
     task: { findMany: jest.fn(async () => [{ id: 1 }]) },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn(async () => []) },
     status: {
       findMany: jest.fn(async () => statuses),

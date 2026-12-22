@@ -4,7 +4,7 @@ import {
   startOfWeek,
   subDays,
 } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz';
 import Holidays from 'date-holidays';
 
 // ==================== CONFIGURATION ====================
@@ -100,7 +100,74 @@ export function getWeekStart(country: string, date: Date): Date {
   return startOfWeek(date, { weekStartsOn: weekStartDay });
 }
 
+// ==================== CALENDAR DAYS ====================
+
+/** A calendar day, 'YYYY-MM-DD'. Never tied to the time zone of the server. */
+export type Day = string;
+
+/** The day an instant falls on, for someone in this time zone. */
+export function dayIn(date: Date, timezone: string): Day {
+  return formatInTimeZone(date, timezone, 'yyyy-MM-dd');
+}
+
+/** The day of a `@db.Date` column, which Prisma reads as midnight UTC. */
+export function dayOfColumn(date: Date): Day {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The value to write in a `@db.Date` column. */
+export function columnOfDay(day: Day): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
+export function addToDay(day: Day, amount: number): Day {
+  const date = columnOfDay(day);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return dayOfColumn(date);
+}
+
+export function daysBetween(from: Day, to: Day): number {
+  return Math.round((+columnOfDay(to) - +columnOfDay(from)) / 86_400_000);
+}
+
+export function lastDayOfMonth(day: Day): Day {
+  const date = columnOfDay(day);
+  return dayOfColumn(
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)),
+  );
+}
+
+export function isWeekendDay(day: Day): boolean {
+  return [0, 6].includes(columnOfDay(day).getUTCDay());
+}
+
+const publicHolidays = new Map<string, boolean>();
+
+/**
+ * Public holidays only, like the list shown in the settings: Halloween or Tax Day
+ * are in the library too, but nobody is off work.
+ */
+export function isPublicHoliday(country: string, day: Day): boolean {
+  const key = `${country}:${day}`;
+  let result = publicHolidays.get(key);
+  if (result === undefined) {
+    // Noon, so that a holiday starting the evening before is on the right day.
+    const noon = fromZonedTime(
+      `${day}T12:00:00`,
+      getTimeZoneForCountry(country),
+    );
+    const found = getHolidayEngine(country)?.isHoliday(noon);
+    result = Array.isArray(found) && found.some((h) => h.type === 'public');
+    publicHolidays.set(key, result);
+  }
+  return result;
+}
+
 // ==================== SHIFTING LOGIC ====================
+//
+// Used only for the occurrences older than `PlanningRules.since` (see instance.service.ts).
+// They read the weekday in the time zone of the server, which is wrong, but changing the
+// days of the past would mark tasks as missed after the fact.
 
 export interface ShiftRules {
   skipWeekends: boolean;
@@ -115,12 +182,10 @@ export function shiftDateForward(date: Date, rules: ShiftRules): Date {
   let current = new Date(date);
   let safety = 0;
   while (safety < 366) {
-    let moved = false;
-
     // 1. Check Weekend
     if (rules.skipWeekends && isWeekend(current)) {
       current = addDays(current, 1);
-      moved = true;
+      safety++;
       // Loop again to re-check if new day is also weekend/holiday
       continue;
     }
@@ -128,12 +193,11 @@ export function shiftDateForward(date: Date, rules: ShiftRules): Date {
     // 2. Check Holiday
     if (rules.skipHolidays && isHoliday(rules.country, current)) {
       current = addDays(current, 1);
-      moved = true;
+      safety++;
       continue;
     }
 
-    if (!moved) break;
-    safety++;
+    break;
   }
   return current;
 }
@@ -145,22 +209,19 @@ export function shiftDateBackward(date: Date, rules: ShiftRules): Date {
   let current = new Date(date);
   let safety = 0;
   while (safety < 366) {
-    let moved = false;
-
     if (rules.skipWeekends && isWeekend(current)) {
       current = subDays(current, 1);
-      moved = true;
+      safety++;
       continue;
     }
 
     if (rules.skipHolidays && isHoliday(rules.country, current)) {
       current = subDays(current, 1);
-      moved = true;
+      safety++;
       continue;
     }
 
-    if (!moved) break;
-    safety++;
+    break;
   }
   return current;
 }

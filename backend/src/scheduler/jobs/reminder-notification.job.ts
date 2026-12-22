@@ -3,12 +3,13 @@ import { JOB_DEFINITIONS } from '../job-definitions';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { UniqueDelivery } from '../../notifications/unique-delivery';
-import { endOfDay, format, startOfDay, subDays } from 'date-fns';
+import { endOfDay, startOfDay, subDays } from 'date-fns';
 import type { SchedulerJob } from '../scheduler.interface';
 import { PrismaService } from '../../prisma';
 import { SettingsService } from '../../settings/settings.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { InstanceService } from '../../tasks/instance.service';
+import { InstanceService, occurrenceDay } from '../../tasks/instance.service';
+import { dayOfColumn } from '../../common/utils/date.utils';
 import { loadPlanningContext } from '../../tasks/planning-context';
 
 const INTERVAL_MS = 15 * 60_000; // match cron interval
@@ -76,12 +77,10 @@ export class ReminderNotificationJob implements SchedulerJob {
       select: { taskId: true, instanceDate: true },
     });
     const closedDates = new Set(
-      closedStatuses.map(
-        (s) => `${s.taskId}:${format(s.instanceDate, 'yyyy-MM-dd')}`,
-      ),
+      closedStatuses.map((s) => `${s.taskId}:${dayOfColumn(s.instanceDate)}`),
     );
 
-    const { countryForSite, windowDefaults, fromCompletion } =
+    const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
       await loadPlanningContext(this.prisma.client, this.settings);
 
     // Same schedule as the audit, so the reminder and the missed-task alert agree on the deadline.
@@ -101,8 +100,9 @@ export class ReminderNotificationJob implements SchedulerJob {
         countryForSite(task.siteId),
         fromCompletionCtx,
         windowDefaults,
+        rulesFor(task),
       )) {
-        const date = format(instance.date, 'yyyy-MM-dd');
+        const date = occurrenceDay(instance, task);
         if (instance.periodEnd && !closedDates.has(`${taskId}:${date}`)) {
           open.push({ date, deadline: instance.periodEnd });
         }

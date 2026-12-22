@@ -36,6 +36,8 @@ describe('TasksService Recurrence Validation', () => {
           update: jest.fn(),
         },
         taskDelegation: { deleteMany: jest.fn() },
+        closure: { findMany: () => Promise.resolve([]) },
+        config: { findUnique: () => Promise.resolve(null) },
         site: { findMany: jest.fn().mockResolvedValue([]) },
         $transaction: jest.fn(),
       },
@@ -241,6 +243,7 @@ describe('TasksService Recurrence Validation', () => {
         expect.any(String),
         undefined,
         expect.anything(),
+        expect.anything(), // closures and start of the rules
       );
 
       // Verify the precise date passed is the provided startDate
@@ -284,6 +287,8 @@ describe('TasksService Recurrence Validation', () => {
           rrule: 'FREQ=YEARLY;INTERVAL=10',
           startDate: startDate.toISOString(),
           timezone: 'UTC',
+          skipWeekends: false,
+          skipHolidays: false,
         });
 
         // Output should be heavily truncated because rangeEnd = +60 months (5 years)
@@ -341,6 +346,8 @@ describe('TasksService Recurrence Validation', () => {
           rrule: 'FREQ=YEARLY;INTERVAL=10',
           startDate: startDate.toISOString(),
           timezone: 'UTC',
+          skipWeekends: false,
+          skipHolidays: false,
         });
 
         // Should preserve the anchor instance (2034) regardless of it being far outside "now + 60 months"

@@ -21,6 +21,7 @@ export function templateToForm(definition: UpdateTaskDto, day: Date): CreateTask
         dueOffset: definition.dueOffset ?? undefined,
         skipWeekends: definition.skipWeekends ?? true,
         skipHolidays: definition.skipHolidays ?? true,
+        skipClosures: definition.skipClosures ?? true,
         useGlobalWindowDefaults: definition.useGlobalWindowDefaults ?? true,
         windowStartTime: definition.windowStartTime ?? undefined,
         windowEndTime: definition.windowEndTime ?? undefined,
@@ -43,6 +44,7 @@ export function formToTemplate(values: CreateTaskFormValues, initial: CreateTask
         recurrenceMode: values.recurrenceMode,
         skipWeekends: values.skipWeekends,
         skipHolidays: values.skipHolidays,
+        skipClosures: values.skipClosures,
         useGlobalWindowDefaults: values.useGlobalWindowDefaults !== false,
         excludeFromAnalytics: values.excludeFromAnalytics === true,
     };

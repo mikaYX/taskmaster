@@ -15,7 +15,13 @@ import { ConfigService } from '@nestjs/config';
 import { SettingsService } from '../settings/settings.service';
 import { formatInTimeZone } from 'date-fns-tz';
 import { subDays } from 'date-fns';
-import { InstanceService, VirtualInstance } from './instance.service';
+import {
+  dayBounds,
+  InstanceService,
+  occurrenceDay,
+  VirtualInstance,
+} from './instance.service';
+import { dayOfColumn } from '../common/utils/date.utils';
 import {
   CreateTaskDto,
   UpdateTaskDto,
@@ -110,8 +116,10 @@ export class TasksService {
         startDate: new Date(dto.startDate),
         endDate: dto.endDate ? new Date(dto.endDate) : null,
         activeUntil: null,
-        skipWeekends: dto.skipWeekends ?? false,
-        skipHolidays: dto.skipHolidays ?? false,
+        // Same defaults as `create`, so the preview shows what will be saved.
+        skipWeekends: dto.skipWeekends ?? true,
+        skipHolidays: dto.skipHolidays ?? true,
+        skipClosures: dto.skipClosures ?? true,
 
         recurrenceMode: dto.recurrenceMode,
         rrule: dto.rrule,
@@ -127,18 +135,21 @@ export class TasksService {
       const rangeStart = dto.startDate ? new Date(dto.startDate) : now;
       // Use an arbitrarily long enough period to get 10 instances (e.g. 5 years)
       const rangeEnd = addMonths(rangeStart, 60);
-      const { countryForSite, windowDefaults } = await loadPlanningContext(
-        this.prisma.client,
-        this.settings,
-      );
+      const { countryForSite, windowDefaults, rulesFor } =
+        await loadPlanningContext(this.prisma.client, this.settings);
+      const siteId = this.prisma.getCurrentSiteId();
 
       const iterator = this.instanceService.computeInstances(
         task,
         rangeStart,
         rangeEnd,
-        countryForSite(this.prisma.getCurrentSiteId()),
+        countryForSite(siteId),
         undefined,
         windowDefaults,
+        rulesFor(
+          { ...task, siteId },
+          { groupIds: dto.groupIds ?? [], hasUsers: !!dto.userIds?.length },
+        ),
       );
 
       const instances: VirtualInstance[] = [];
@@ -182,7 +193,7 @@ export class TasksService {
       category?: string;
     },
   ): Promise<{ items: import('./dto').BoardItem[]; total: number }> {
-    const { countryForSite, windowDefaults, fromCompletion } =
+    const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
       await loadPlanningContext(this.prisma.client, this.settings);
 
     // === Security & Logic Hardening ===
@@ -365,6 +376,7 @@ export class TasksService {
         countryForSite(task.siteId),
         fromCompletionCtx,
         windowDefaults,
+        rulesFor(task),
       );
 
       for (const inst of instances) {
@@ -708,6 +720,7 @@ export class TasksService {
         endDate: dto.endDate ? new Date(dto.endDate) : null,
         skipWeekends: dto.skipWeekends ?? true,
         skipHolidays: dto.skipHolidays ?? true,
+        skipClosures: dto.skipClosures ?? true,
         siteId: (() => {
           const resolved = target?.siteId ?? this.prisma.getCurrentSiteId();
           if (!resolved) {
@@ -860,6 +873,7 @@ export class TasksService {
         endDate: updates.endDate ? new Date(updates.endDate) : undefined,
         skipWeekends: updates.skipWeekends,
         skipHolidays: updates.skipHolidays,
+        skipClosures: updates.skipClosures,
 
         recurrenceMode: updates.recurrenceMode,
         rrule: updates.rrule,
@@ -1271,27 +1285,25 @@ export class TasksService {
     }
 
     if (task) {
-      const { countryForSite, windowDefaults } = await loadPlanningContext(
-        this.prisma.client,
-        this.settings,
-      );
+      const { countryForSite, windowDefaults, rulesFor } =
+        await loadPlanningContext(this.prisma.client, this.settings);
 
-      const instances = Array.from(
-        this.instanceService.computeInstances(
+      // The whole day in the time zone of the task: its occurrence is rarely at midnight UTC.
+      const day = Number.isNaN(date.getTime()) ? null : dayOfColumn(date);
+      const { start, end } = day
+        ? dayBounds(day, task.timezone || 'UTC')
+        : { start: date, end: date };
+      const instance = [
+        ...this.instanceService.computeInstances(
           task,
-          date,
-          date,
+          start,
+          end,
           countryForSite(task.siteId),
           undefined,
           windowDefaults,
+          rulesFor(task),
         ),
-      );
-
-      const instance = instances.find(
-        (i) =>
-          i.date.toISOString().split('T')[0] ===
-          date.toISOString().split('T')[0],
-      );
+      ].find((i) => occurrenceDay(i, task) === day);
       if (extended && !instance)
         throw new BadRequestException(
           'No scheduled occurrence exists for this date',

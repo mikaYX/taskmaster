@@ -7,6 +7,8 @@ describe('loadPlanningContext', () => {
   it('uses registry defaults and site overrides without loading history for ordinary tasks', async () => {
     const findFirst = jest.fn();
     const client = {
+      closure: { findMany: () => Promise.resolve([]) },
+      config: { findUnique: () => Promise.resolve(null) },
       site: {
         findMany: jest.fn().mockResolvedValue([{ id: 2, country: 'DE' }]),
       },
@@ -43,6 +45,8 @@ describe('loadPlanningContext', () => {
         count: jest.fn().mockResolvedValue(1),
       };
       const client = {
+        closure: { findMany: () => Promise.resolve([]) },
+        config: { findUnique: () => Promise.resolve(null) },
         site: { findMany: jest.fn().mockResolvedValue([]) },
         status,
       };

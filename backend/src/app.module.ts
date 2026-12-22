@@ -36,6 +36,7 @@ import { SitesModule } from './sites/sites.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TodosModule } from './todos/todos.module';
 import { KanbanModule } from './kanban/kanban.module';
+import { ClosuresModule } from './closures/closures.module';
 import { AnalyticsModule } from './analytics';
 import { AuditExportModule } from './audit-export/audit-export.module';
 import { TaskTemplatesModule } from './task-templates/task-templates.module';
@@ -152,6 +153,7 @@ import { SystemModule } from './system';
     NotificationsModule,
     TodosModule,
     KanbanModule,
+    ClosuresModule,
     AnalyticsModule,
     AuditExportModule,
     TaskTemplatesModule,

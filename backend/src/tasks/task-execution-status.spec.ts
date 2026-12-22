@@ -20,6 +20,8 @@ function fixture(notifications?: { notifyTaskFailure: jest.Mock }) {
   };
   const client = {
     task: { findUnique: jest.fn().mockResolvedValue(task) },
+    closure: { findMany: () => Promise.resolve([]) },
+    config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn().mockResolvedValue([]) },
     status: {
       findUnique: jest.fn().mockResolvedValue(null),

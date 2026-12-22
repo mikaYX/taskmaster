@@ -31,6 +31,7 @@ vi.mock('./pages/scheduler-settings-page', () => ({ SchedulerSettingsPage: () =>
 vi.mock('./pages/api-keys-settings-page', () => ({ ApiKeysSettingsPage: () => null }));
 vi.mock('./pages/sites-settings-page', () => ({ SitesSettingsPage: () => null }));
 vi.mock('./pages/notifications-settings-page', () => ({ NotificationsSettingsPage: () => null }));
+vi.mock('./pages/closures-settings-page', () => ({ ClosuresSettingsPage: () => null }));
 vi.mock('./pages/updates-page', () => ({ UpdatesPage: () => null }));
 vi.mock('./pages/todo-notifications-settings-page', () => ({ TodoNotificationsSettingsPage: () => null }));
 vi.mock('@/hooks/use-public-branding', () => ({
@@ -53,8 +54,8 @@ describe('SettingsPage tabs by role', () => {
         addons.todolist = false;
     });
 
-    it('shows a manager the Security tab only (users and groups), none of the application settings', () => {
-        expect(renderPage('MANAGER')).toEqual(['settings.security']);
+    it('shows a manager the Security and Closures tabs only, none of the application settings', () => {
+        expect(renderPage('MANAGER')).toEqual(['settings.closures', 'settings.security']);
 
         expect(screen.getByTestId('security-content')).toBeDefined();
     });
@@ -88,6 +89,6 @@ describe('SettingsPage tabs by role', () => {
 
     it('never shows the todo notifications tab to a manager', () => {
         addons.todolist = true;
-        expect(renderPage('MANAGER')).toEqual(['settings.security']);
+        expect(renderPage('MANAGER')).toEqual(['settings.closures', 'settings.security']);
     });
 });

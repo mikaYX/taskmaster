@@ -1,7 +1,17 @@
 import type { PrismaClient } from '@prisma/client';
 
 /** Countries supported for holiday computation (mirrors the `app.country` options). */
-export const SUPPORTED_COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES'] as const;
+export const SUPPORTED_COUNTRIES = [
+  'FR',
+  'US',
+  'GB',
+  'DE',
+  'ES',
+  'RO',
+  'TN',
+  'CH',
+  'TR',
+] as const;
 
 /**
  * Builds a lookup returning the holiday country of a site: its own country

@@ -63,6 +63,7 @@ export function StepReview() {
         // Flags
         skipWeekends: formValues.skipWeekends,
         skipHolidays: formValues.skipHolidays,
+        skipClosures: formValues.skipClosures,
 
 
         useGlobalWindowDefaults: formValues.useGlobalWindowDefaults !== false,
