@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4-beta.2] - 2026-12-22
+
 **Database migration:** adds the `closures` table and `tasks.skip_closures`. Run `prisma migrate deploy` **before** starting the new version.
 
 **What changes on existing tasks:** some tasks were wrongly left out on ordinary days (see "Fixed"). They come back from the day of the update; the days before it are left as they were, and nothing is marked as missed after the fact.
