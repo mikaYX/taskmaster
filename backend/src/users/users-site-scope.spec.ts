@@ -22,6 +22,7 @@ describe('UsersService - manager scope', () => {
   const auth = {
     hashPassword: jest.fn().mockResolvedValue('hash'),
     invalidateSession: jest.fn().mockResolvedValue(undefined),
+    revokeSessions: jest.fn().mockResolvedValue(undefined),
   };
   const audit = { log: jest.fn(), logDiff: jest.fn() };
   const service = new UsersService(
@@ -51,6 +52,7 @@ describe('UsersService - manager scope', () => {
     jest.resetAllMocks();
     auth.hashPassword.mockResolvedValue('hash');
     auth.invalidateSession.mockResolvedValue(undefined);
+    auth.revokeSessions.mockResolvedValue(undefined);
     for (const key of Object.keys(sites)) delete sites[Number(key)];
     sites[manager.id] = [1];
     userSiteAssignment.findMany.mockImplementation(
@@ -170,6 +172,7 @@ describe('UsersService - manager scope', () => {
       await expect(run()).rejects.toBeInstanceOf(ConflictException);
       expect(user.update).not.toHaveBeenCalled();
       expect(auth.invalidateSession).not.toHaveBeenCalled();
+      expect(auth.revokeSessions).not.toHaveBeenCalled();
     });
 
     it('applies to a super administrator too', async () => {
@@ -235,6 +238,7 @@ describe('UsersService - manager scope', () => {
       await expect(run()).rejects.toBeInstanceOf(ConflictException);
       expect(user.update).not.toHaveBeenCalled();
       expect(auth.invalidateSession).not.toHaveBeenCalled();
+      expect(auth.revokeSessions).not.toHaveBeenCalled();
     });
 
     it('applies to a super administrator too', async () => {

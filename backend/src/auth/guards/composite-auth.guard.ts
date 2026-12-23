@@ -5,9 +5,12 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { ClsService } from 'nestjs-cls';
 import { PrismaService } from '../../prisma';
+import { AuthService } from '../auth.service';
+import { assertAccountStepsDone } from './account-steps';
 import { assertGuestAllowed } from './guest-allowlist';
 
 /**
@@ -31,6 +34,8 @@ export class CompositeAuthGuard extends AuthGuard(['jwt', 'api-key']) {
   constructor(
     private readonly cls: ClsService,
     private readonly prisma: PrismaService,
+    private readonly reflector: Reflector,
+    private readonly authService: AuthService,
   ) {
     super();
   }
@@ -46,6 +51,12 @@ export class CompositeAuthGuard extends AuthGuard(['jwt', 'api-key']) {
 
     // Deny by default for TV accounts (tasks, schedules and integrations use this guard).
     assertGuestAllowed(req);
+    await assertAccountStepsDone(
+      context,
+      this.reflector,
+      this.authService,
+      user,
+    );
 
     // Load user's site assignments to enrich the user object
     // This is needed for PrismaService.buildSiteFilter()

@@ -14,6 +14,8 @@ interface AuthState {
     passkeyPolicy: 'disabled' | 'optional' | 'required';
     hasPasskey: boolean;
     mustChangePassword: boolean;
+    mfaPolicy: 'optional' | 'required';
+    hasMfa: boolean;
     /** Only for a TV (GUEST) account: which screen it may open. */
     guestView: GuestViewName | null;
 
@@ -27,7 +29,9 @@ interface AuthState {
         passkeyPolicy?: 'disabled' | 'optional' | 'required',
         hasPasskey?: boolean,
         mustChangePassword?: boolean,
-        guestView?: GuestViewName | null
+        guestView?: GuestViewName | null,
+        mfaPolicy?: 'optional' | 'required',
+        hasMfa?: boolean
     ) => void;
     clearSession: () => void;
     setLoading: (loading: boolean) => void;
@@ -47,9 +51,11 @@ export const useAuthStore = create<AuthState>()(
             passkeyPolicy: 'disabled',
             hasPasskey: false,
             mustChangePassword: false,
+            mfaPolicy: 'optional',
+            hasMfa: false,
             guestView: null,
 
-            setSession: (userId, role, groups, permissions, sites = [], passkeysEnabled = false, passkeyPolicy = 'disabled', hasPasskey = false, mustChangePassword = false, guestView = null) =>
+            setSession: (userId, role, groups, permissions, sites = [], passkeysEnabled = false, passkeyPolicy = 'disabled', hasPasskey = false, mustChangePassword = false, guestView = null, mfaPolicy = 'optional', hasMfa = false) =>
                 set({
                     isAuthenticated: true,
                     isLoading: false,
@@ -62,6 +68,8 @@ export const useAuthStore = create<AuthState>()(
                     passkeyPolicy,
                     hasPasskey,
                     mustChangePassword,
+                    mfaPolicy,
+                    hasMfa,
                     guestView,
                 }),
 
@@ -78,6 +86,8 @@ export const useAuthStore = create<AuthState>()(
                     passkeyPolicy: 'disabled',
                     hasPasskey: false,
                     mustChangePassword: false,
+                    mfaPolicy: 'optional',
+                    hasMfa: false,
                     guestView: null,
                 }),
 

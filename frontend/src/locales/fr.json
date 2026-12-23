@@ -72,6 +72,18 @@
         "guestLinkInvalid": "Ce lien est invalide, expiré ou déjà utilisé. Demandez-en un nouveau à un administrateur.",
         "invalidMfa": "Code MFA invalide.",
         "passkeyFailed": "Échec de la connexion par clé d'accès.",
+        "ssoFailed": "La connexion par votre fournisseur d'identité a échoué. Réessayez.",
+        "or": "Ou",
+        "signInWithPasskey": "Se connecter avec une passkey",
+        "signInWith": "Se connecter avec {{provider}}",
+        "mfaCode": "Code de vérification",
+        "enterMfaCode": "Saisissez le code à 6 chiffres de votre application d'authentification",
+        "recoveryCode": "Code de secours",
+        "enterRecoveryCode": "Saisissez l'un de vos codes de secours. Chaque code sert une seule fois.",
+        "useRecoveryCode": "Utiliser un code de secours",
+        "useAuthenticator": "Utiliser l'application d'authentification",
+        "verify": "Vérifier",
+        "verifying": "Vérification...",
         "passkeyOriginError": "Passkey indisponible sur {{origin}} avec le domaine configuré {{rpID}}. Vérifiez HTTPS et FRONTEND_URL dans la configuration du serveur, puis redémarrez le service.",
         "passkeyConfigError": "La configuration passkey ne correspond pas à l’adresse publique. Vérifiez FRONTEND_URL et RP_ID (domaine sans protocole ni port), puis redémarrez le service.",
         "passkeyAddedSuccessfully": "Passkey ajoutée",
@@ -2922,6 +2934,7 @@
         "setupTitle": "Configurer l'authentification multifacteur",
         "manageDescription": "Gérez vos méthodes d'authentification et vos codes de secours.",
         "setupDescription": "Ajoutez une couche de sécurité supplémentaire à votre compte.",
+        "forcedDescription": "Votre organisation exige l'authentification multifacteur. Configurez-la pour accéder à l'application.",
         "chooseMethod": "Choisissez une méthode pour sécuriser votre compte :",
         "authenticatorApp": "Application d'authentification (recommandé)",
         "authenticatorAppHint": "Utilisez Google Authenticator, Authy ou une application similaire",
@@ -2942,6 +2955,7 @@
         "enabledBody": "Votre compte est protégé par l'authentification à deux facteurs.",
         "viewCodes": "Afficher les codes de secours",
         "disable": "Désactiver l'authentification multifacteur",
+        "confirmation": "Votre mot de passe ou un code de vérification",
         "enforcedNote": "L'authentification multifacteur est exigée par votre administrateur et ne peut pas être désactivée.",
         "toasts": {
             "secretCopied": "Secret copié dans le presse-papiers",
@@ -2952,7 +2966,8 @@
             "invalidCode": "Code de vérification invalide",
             "enforced": "L'authentification multifacteur est exigée par votre administrateur",
             "disabled": "Authentification multifacteur désactivée",
-            "disableFailed": "Échec de la désactivation"
+            "disableFailed": "Échec de la désactivation",
+            "wrongConfirmation": "Mot de passe ou code incorrect"
         }
     },
     "passkeysManage": {

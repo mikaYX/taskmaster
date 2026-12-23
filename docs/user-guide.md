@@ -226,7 +226,7 @@ Open the account menu, then **Profile**, to:
 
 Todo reminder preferences are under **Todo → Reminders**.
 
-Your role and email address are managed by an administrator. The MFA recovery codes are shown only once, when you enable MFA: keep them before closing the dialog.
+Your role and email address are managed by an administrator. The MFA recovery codes are shown only once, when you enable MFA: keep them before closing the dialog. If you lose your phone, use one of them on the sign-in page (**Use a backup code**).
 
 ## Who sees what
 

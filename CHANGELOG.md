@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Required MFA:** where MFA is required (Settings → Authentication), local and LDAP accounts without it now set it up at their next visit, before anything else. The setting was displayed but not applied. SSO accounts keep the rules of their identity provider.
+- **Turning MFA off** asks for the account password, a 6-digit code or a recovery code.
+- **Password changed or reset:** the account is signed out on its other devices.
+
+### Fixed
+
+- **Recovery codes:** they are accepted at sign-in. The page cut them at six characters and the server rejected them.
+- **Recovery codes on screen:** the dialog that shows them once no longer closes with Escape or a click outside.
+- **Sign-in page:** fully translated, and a failed SSO sign-in now says so.
+
+### Security
+
+- Temporary passwords, MFA and passkeys that must be set up first are now checked on every API route.
+- Session handling hardened. Updating is recommended for every installation that uses MFA.
+
 ## [1.2.4-beta.2] - 2026-12-22
 
 **Database migration:** adds the `closures` table and `tasks.skip_closures`. Run `prisma migrate deploy` **before** starting the new version.

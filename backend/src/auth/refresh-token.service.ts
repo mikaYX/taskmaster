@@ -331,11 +331,16 @@ export class RefreshTokenService {
   }
 
   /**
-   * Revokes all tokens for a user (logout from all devices).
+   * Revokes all tokens for a user (logout from all devices), except the session
+   * of `keepToken` when the person acts from it.
    */
-  async revokeAllUserTokens(userId: number): Promise<void> {
+  async revokeAllUserTokens(userId: number, keepToken?: string): Promise<void> {
     const result = await this.prisma.client.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
+      where: {
+        userId,
+        revokedAt: null,
+        ...(keepToken ? { tokenHash: { not: this.hashToken(keepToken) } } : {}),
+      },
       data: { revokedAt: new Date() },
     });
 

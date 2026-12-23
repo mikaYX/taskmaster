@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { AuthService } from '../auth';
+import { isMfaRequired } from '../auth/mfa-policy';
 import {
   CreateUserDto,
   UpdateUserDto,
@@ -336,6 +337,7 @@ export class UsersService {
     role: true,
     avatarUrl: true,
     mfaEnabled: true,
+    authProvider: true,
   } as const;
 
   async getOwnProfile(userId: number) {
@@ -344,10 +346,19 @@ export class UsersService {
       select: this.profileSelect,
     });
     if (!user) throw new NotFoundException('User not found');
+    return this.toOwnProfile(user);
+  }
+
+  private async toOwnProfile<T extends { role: string; authProvider: string }>({
+    authProvider,
+    ...profile
+  }: T) {
     return {
-      ...user,
-      mfaRequired:
-        String(await this.settings.getRawValue('auth.mfa.required')) === 'true',
+      ...profile,
+      mfaRequired: await isMfaRequired(this.settings, {
+        role: profile.role,
+        authProvider,
+      }),
     };
   }
 
@@ -357,11 +368,7 @@ export class UsersService {
       data: { fullname: fullname.trim() || null },
       select: this.profileSelect,
     });
-    return {
-      ...user,
-      mfaRequired:
-        String(await this.settings.getRawValue('auth.mfa.required')) === 'true',
-    };
+    return this.toOwnProfile(user);
   }
 
   /**
@@ -686,7 +693,7 @@ export class UsersService {
       },
     });
 
-    await this.authService.invalidateSession(id);
+    await this.authService.revokeSessions(id);
     this.logger.log(`Password reset for user: ${user.username} (ID: ${id})`);
   }
 

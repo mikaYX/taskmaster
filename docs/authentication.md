@@ -92,9 +92,11 @@ Assertions must be signed.
 
 ## MFA and passkeys
 
-- **MFA**: users enroll an authenticator app (TOTP) from their profile. The recovery codes are shown only once, at enrollment.
+- **MFA**: users enroll an authenticator app (TOTP) from their profile. The recovery codes are shown only once, at enrollment. On the sign-in page, *Use a backup code* accepts one of them in place of the 6-digit code; each code works once.
+- **Turning MFA off** asks for the account password, a 6-digit code or a recovery code.
 - **Passkeys**: enable them under Settings → Authentication. Users then register one from their profile and can sign in without a password.
-- **Requirements**: MFA and passkeys can each be required per role (super admin, manager, user). A user who must change their password does it before enrolling a passkey.
+- **Requirements**: MFA and passkeys can each be required per role (super admin, manager, user). The server refuses every other request until the account is ready, and the application opens on the missing step: change the temporary password, then set up MFA, then register a passkey.
+- **Who the MFA requirement covers**: local and LDAP accounts. For Azure AD, Google, OIDC and SAML accounts, require MFA at the identity provider. API keys and TV screens are not concerned.
 
 ### Passkeys need a stable domain
 
@@ -120,6 +122,7 @@ The error `'rp.id' cannot be used with the current origin` means the browser ope
 - Both tokens are `HttpOnly` cookies, never readable by JavaScript.
 - **Sign out after inactivity** (Settings → Authentication) is how long a user can stay idle before signing in again: 5 to 1440 minutes, 30 by default. Every use of the application restarts the period. A change applies within a minute, including to open sessions.
 - Guest (TV) sessions last a year, whatever this setting says.
+- Changing a password, resetting it as an administrator or turning MFA off signs the account out on its other devices, at the latest when their access token expires (15 minutes).
 - Renewing a session is refused when the request does not come from a trusted origin. The trusted origins are the address used to reach the server, `CORS_ORIGIN`, `FRONTEND_URL` and `BACKEND_URL`. See [Troubleshooting](troubleshooting.md#users-are-signed-out-every-15-minutes).
 
 ## Protection against brute force

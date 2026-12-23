@@ -196,6 +196,8 @@ describe('Guest (TV) allowlist', () => {
             userSiteAssignment: { findMany: jest.fn().mockResolvedValue([]) },
           },
         } as never,
+        { getAllAndOverride: jest.fn().mockReturnValue(true) } as never,
+        { getSession: jest.fn() } as never,
       );
 
     it.each([

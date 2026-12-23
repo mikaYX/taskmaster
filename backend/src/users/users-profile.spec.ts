@@ -19,6 +19,7 @@ describe('self-service profile HTTP access and validation', () => {
     role: 'USER',
     avatarUrl: null,
     mfaEnabled: true,
+    authProvider: 'LOCAL',
   };
   const db = { findFirst: jest.fn(), update: jest.fn() };
   beforeAll(async () => {
@@ -72,8 +73,11 @@ describe('self-service profile HTTP access and validation', () => {
         role: true,
         avatarUrl: true,
         mfaEnabled: true,
+        authProvider: true,
       },
     });
+    expect(response.body.mfaRequired).toBe(true);
+    expect(response.body.authProvider).toBeUndefined();
   });
   it('saves only the current account display name and trims it', async () => {
     const result = await request(app.getHttpServer())

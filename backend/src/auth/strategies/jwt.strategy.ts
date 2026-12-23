@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -22,6 +22,8 @@ export interface JwtPayload {
   sites: UserSitePayload[];
   /** Only for GUEST accounts: which screen they are limited to. */
   guestView?: 'DASHBOARD' | 'ANALYTICS';
+  /** Set on tokens that are not sessions (e.g. the first step of an MFA login). */
+  type?: string;
   iat?: number;
   exp?: number;
 }
@@ -45,6 +47,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   validate(payload: JwtPayload): JwtPayload {
+    // Every token is signed with the same secret: only a session token opens the API.
+    if (payload.type !== undefined || !payload.role) {
+      throw new UnauthorizedException();
+    }
+
     return {
       id: payload.sub,
       sub: payload.sub,

@@ -15,21 +15,32 @@ import { Loader2, Copy, Check, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { authApi } from '@/api/auth';
+import { ApiError } from '@/api/http';
+import { useLogout } from '@/hooks/use-auth';
 
 interface MfaSetupDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     isEnforced: boolean;
     hasExistingMfa: boolean;
+    /**
+     * The organisation requires MFA and the account has none yet: the dialog cannot
+     * be dismissed, only completed or abandoned by signing out.
+     */
+    forced?: boolean;
+    /** The server has enabled MFA; the recovery codes are still on screen. */
+    onEnabled?: () => void;
 }
 
-export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa }: MfaSetupDialogProps) {
+export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa, forced = false, onEnabled }: MfaSetupDialogProps) {
     const { t } = useTranslation();
+    const logoutMutation = useLogout();
     const [isLoading, setIsLoading] = useState(false);
     const [step, setStep] = useState<'methods' | 'totp-setup' | 'backup-codes' | 'manage'>(
         hasExistingMfa ? 'manage' : 'methods'
     );
     const [verificationCode, setVerificationCode] = useState('');
+    const [confirmation, setConfirmation] = useState('');
     const [copiedSecret, setCopiedSecret] = useState(false);
     const [copiedBackupCodes, setCopiedBackupCodes] = useState(false);
 
@@ -77,6 +88,7 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
             setBackupCodes(data.recoveryCodes);
             toast.success(t('mfaSetup.toasts.enabled'));
             setStep('backup-codes');
+            onEnabled?.();
         } catch {
             toast.error(t('mfaSetup.toasts.invalidCode'));
         } finally {
@@ -92,11 +104,13 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
 
         setIsLoading(true);
         try {
-            await authApi.mfaDisable();
+            await authApi.mfaDisable(confirmation);
             toast.success(t('mfaSetup.toasts.disabled'));
             onOpenChange(false);
-        } catch {
-            toast.error(t('mfaSetup.toasts.disableFailed'));
+        } catch (error) {
+            toast.error(t(error instanceof ApiError && error.status === 400
+                ? 'mfaSetup.toasts.wrongConfirmation'
+                : 'mfaSetup.toasts.disableFailed'));
         } finally {
             setIsLoading(false);
         }
@@ -105,12 +119,16 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
     const handleClose = () => {
         setStep(hasExistingMfa ? 'manage' : 'methods');
         setVerificationCode('');
+        setConfirmation('');
         onOpenChange(false);
     };
 
+    // The recovery codes are shown once: only the "done" button leaves that step.
+    const isLocked = step === 'backup-codes' || forced;
+
     return (
-        <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="sm:max-w-md">
+        <Dialog open={open} onOpenChange={(next) => { if (!next && !isLocked) handleClose(); }}>
+            <DialogContent className="sm:max-w-md" showCloseButton={!isLocked}>
                 <DialogHeader>
                     <DialogTitle>
                         {hasExistingMfa ? t('mfaSetup.manageTitle') : t('mfaSetup.setupTitle')}
@@ -118,7 +136,7 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
                     <DialogDescription>
                         {hasExistingMfa
                             ? t('mfaSetup.manageDescription')
-                            : t('mfaSetup.setupDescription')}
+                            : t(forced ? 'mfaSetup.forcedDescription' : 'mfaSetup.setupDescription')}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -145,6 +163,14 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
                                 </div>
                             </div>
                         </Button>
+
+                        {forced && (
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => logoutMutation.mutate()} disabled={isLoading}>
+                                    {t('auth.signOut')}
+                                </Button>
+                            </DialogFooter>
+                        )}
                     </div>
                 )}
 
@@ -290,15 +316,26 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa 
                             </Button> : <p className="text-sm text-muted-foreground">{t('profileSettings.recoveryCodesNote')}</p>}
 
                             {!isEnforced && (
-                                <Button
-                                    variant="destructive"
-                                    className="w-full"
-                                    onClick={handleDisableMFA}
-                                    disabled={isLoading}
-                                >
-                                    {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                    {t('mfaSetup.disable')}
-                                </Button>
+                                <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void handleDisableMFA(); }}>
+                                    <Label htmlFor="mfa-confirmation">{t('mfaSetup.confirmation')}</Label>
+                                    <Input
+                                        id="mfa-confirmation"
+                                        type="password"
+                                        autoComplete="current-password"
+                                        value={confirmation}
+                                        onChange={(e) => setConfirmation(e.target.value)}
+                                        required
+                                    />
+                                    <Button
+                                        type="submit"
+                                        variant="destructive"
+                                        className="w-full"
+                                        disabled={isLoading || !confirmation}
+                                    >
+                                        {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        {t('mfaSetup.disable')}
+                                    </Button>
+                                </form>
                             )}
 
                             {isEnforced && (

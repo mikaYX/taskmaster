@@ -508,6 +508,8 @@ export interface Session {
   passkeysEnabled?: boolean;
   passkeyPolicy?: 'disabled' | 'optional' | 'required';
   hasPasskey?: boolean;
+  mfaPolicy?: 'optional' | 'required';
+  hasMfa?: boolean;
   mustChangePassword?: boolean;
   guestView?: GuestViewName | null;
 
@@ -524,6 +526,8 @@ export interface Session {
     passkeysEnabled: boolean;
     passkeyPolicy: 'disabled' | 'optional' | 'required';
     hasPasskey: boolean;
+    mfaPolicy?: 'optional' | 'required';
+    hasMfa?: boolean;
     mustChangePassword?: boolean;
     guestView?: GuestViewName | null;
   };

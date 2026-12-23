@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
@@ -10,6 +11,10 @@ import * as bcrypt from 'bcrypt';
 import * as QRCode from 'qrcode';
 import { PrismaService } from '../prisma';
 import { EncryptionService } from '../settings/encryption.service';
+import { SettingsService } from '../settings/settings.service';
+import { isMfaRequired } from './mfa-policy';
+
+const TOTP_FORMAT = /^\d{6}$/;
 
 @Injectable()
 export class MfaService {
@@ -19,6 +24,7 @@ export class MfaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
+    private readonly settings: SettingsService,
   ) {
     this.totp = new TOTP({
       crypto: new NobleCryptoPlugin(),
@@ -93,10 +99,7 @@ export class MfaService {
     }
 
     const secret = this.encryption.decrypt(user.mfaSecretEncrypted);
-    const result = await this.totp.verify(token, { secret });
-    const isValid = typeof result === 'object' ? result.valid : result;
-
-    if (!isValid) {
+    if (!(await this.isTotpValid(token, secret))) {
       throw new BadRequestException('Invalid verification code');
     }
 
@@ -118,10 +121,18 @@ export class MfaService {
     return recoveryCodes;
   }
 
+  /** The library throws on anything but six digits, so the format is checked first. */
+  private async isTotpValid(token: string, secret: string): Promise<boolean> {
+    if (!TOTP_FORMAT.test(token)) return false;
+    const result = await this.totp.verify(token, { secret });
+    return typeof result === 'object' ? result.valid : result;
+  }
+
   /**
-   * Verifies an MFA token during the login process.
+   * Verifies the code of the authenticator app, or a recovery code (consumed on use).
    */
-  async verifyMfa(userId: number, token: string): Promise<boolean> {
+  async verifyMfa(userId: number, rawToken: string): Promise<boolean> {
+    const token = rawToken.trim().toUpperCase();
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
     });
@@ -131,11 +142,7 @@ export class MfaService {
 
     const secret = this.encryption.decrypt(user.mfaSecretEncrypted);
 
-    // Check TOTP first
-    const totpResult = await this.totp.verify(token, { secret });
-    const totpValid =
-      typeof totpResult === 'object' ? totpResult.valid : totpResult;
-    if (totpValid) {
+    if (await this.isTotpValid(token, secret)) {
       return true;
     }
 
@@ -161,9 +168,28 @@ export class MfaService {
   }
 
   /**
-   * Disables MFA for the user.
+   * Disables MFA for the user, who proves it is them with the password of a
+   * local account, a code of the authenticator app or a recovery code.
    */
-  async disableMfa(userId: number): Promise<void> {
+  async disableMfa(userId: number, confirmation: string): Promise<void> {
+    const user = await this.prisma.client.user.findUnique({
+      where: { id: userId },
+    });
+    if (!user?.mfaEnabled) {
+      throw new BadRequestException('MFA is not enabled');
+    }
+    if (await isMfaRequired(this.settings, user)) {
+      throw new ForbiddenException('MFA is required for this account');
+    }
+
+    const isPassword =
+      user.authProvider === 'LOCAL' &&
+      !!user.passwordHash &&
+      (await bcrypt.compare(confirmation, user.passwordHash));
+    if (!isPassword && !(await this.verifyMfa(userId, confirmation))) {
+      throw new BadRequestException('Incorrect password or code');
+    }
+
     await this.prisma.client.user.update({
       where: { id: userId },
       data: {

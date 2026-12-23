@@ -36,6 +36,7 @@ export function LoginPage() {
     const [mfaCode, setMfaCode] = useState('');
     const [requiresMfa, setRequiresMfa] = useState(false);
     const [mfaToken, setMfaToken] = useState('');
+    const [usesRecoveryCode, setUsesRecoveryCode] = useState(false);
     const location = useLocation();
     const { ssoTicket, guestTicket } = useMemo(
         () => parseLoginSearch(location.search),
@@ -55,10 +56,10 @@ export function LoginPage() {
             authApi.exchangeSsoTicket(ssoTicket).then(() => {
                 window.location.replace('/');
             }).catch(() => {
-                console.error('SSO ticket exchange failed');
+                toast.error(t('auth.ssoFailed'));
             });
         }
-    }, [ssoTicket]);
+    }, [ssoTicket, t]);
 
     // TV login link: swapped once for a long session, then the URL is left behind.
     const guestTicketUsed = useRef(false);
@@ -89,7 +90,7 @@ export function LoginPage() {
     const cardOpacity = parseLoginCardOpacity(branding?.['app.loginCardOpacity'] as string | undefined);
 
     const oidcEnabled = branding?.['auth.generic.enabled'] === 'true' || branding?.['auth.generic.enabled'] === true;
-    const oidcProviderName = (branding?.['auth.generic.oidc.providerName'] as string) || 'SSO Provider';
+    const oidcProviderName = (branding?.['auth.generic.oidc.providerName'] as string) || 'SSO';
     const passkeysEnabled = branding?.['auth.passkeys.enabled'] === 'true' || branding?.['auth.passkeys.enabled'] === true;
 
     const handleOidcLogin = () => {
@@ -121,7 +122,7 @@ export function LoginPage() {
         e.preventDefault();
 
         verifyMfa(
-            { mfaToken, token: mfaCode },
+            { mfaToken, token: mfaCode.trim() },
             {
                 onError: (error: Error) => {
                     console.error('MFA Verification error:', error);
@@ -169,7 +170,7 @@ export function LoginPage() {
                     )}
                     <CardTitle className="text-2xl">{appTitle}</CardTitle>
                     <CardDescription>
-                        {requiresMfa ? 'Enter your 6-digit Authenticator code' : (welcomeText || t('auth.signInToAccount'))}
+                        {requiresMfa ? t(usesRecoveryCode ? 'auth.enterRecoveryCode' : 'auth.enterMfaCode') : (welcomeText || t('auth.signInToAccount'))}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -182,6 +183,7 @@ export function LoginPage() {
                                 <Input
                                     id="username"
                                     type="text"
+                                    autoComplete="username"
                                     placeholder={t('auth.enterUsername')}
                                     value={username}
                                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUsernameOverride(e.target.value)}
@@ -195,6 +197,7 @@ export function LoginPage() {
                                 <Input
                                     id="password"
                                     type="password"
+                                    autoComplete="current-password"
                                     placeholder={t('auth.enterPassword')}
                                     value={password}
                                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
@@ -213,7 +216,7 @@ export function LoginPage() {
                                     </div>
                                     <div className="relative flex justify-center text-xs uppercase">
                                         <span className="bg-background px-2 text-muted-foreground">
-                                            Or
+                                            {t('auth.or')}
                                         </span>
                                     </div>
                                 </div>
@@ -227,7 +230,7 @@ export function LoginPage() {
                                     disabled={isPasskeyPending || isLoginPending}
                                 >
                                     <Fingerprint className="mr-2 h-4 w-4" />
-                                    Sign in with Passkey
+                                    {t('auth.signInWithPasskey')}
                                 </Button>
                             )}
                             {oidcEnabled && (
@@ -238,7 +241,7 @@ export function LoginPage() {
                                     onClick={handleOidcLogin}
                                     disabled={isPasskeyPending || isLoginPending}
                                 >
-                                    Sign in with {oidcProviderName}
+                                    {t('auth.signInWith', { provider: oidcProviderName })}
                                 </Button>
                             )}
                         </form>
@@ -246,15 +249,16 @@ export function LoginPage() {
                         <form onSubmit={handleVerifyMfa} className="space-y-4">
                             <div className="space-y-2">
                                 <label className="text-sm font-medium" htmlFor="mfaCode">
-                                    MFA Code
+                                    {t(usesRecoveryCode ? 'auth.recoveryCode' : 'auth.mfaCode')}
                                 </label>
                                 <Input
+                                    key={usesRecoveryCode ? 'recovery' : 'totp'}
                                     id="mfaCode"
                                     type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    maxLength={6}
-                                    placeholder="000000"
+                                    autoComplete="one-time-code"
+                                    {...(usesRecoveryCode
+                                        ? { maxLength: 20, placeholder: 'ABC123-DEF456', autoCapitalize: 'characters', spellCheck: false }
+                                        : { maxLength: 6, placeholder: '000000', inputMode: 'numeric' as const, pattern: '[0-9]*' })}
                                     value={mfaCode}
                                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMfaCode(e.target.value)}
                                     required
@@ -262,12 +266,25 @@ export function LoginPage() {
                                     className="text-center text-lg tracking-widest"
                                 />
                             </div>
+                            <Button
+                                type="button"
+                                variant="link"
+                                className="h-auto p-0"
+                                onClick={() => { setUsesRecoveryCode((current) => !current); setMfaCode(''); }}
+                            >
+                                {t(usesRecoveryCode ? 'auth.useAuthenticator' : 'auth.useRecoveryCode')}
+                            </Button>
                             <div className="flex justify-end space-x-2">
-                                <Button type="button" variant="outline" onClick={() => setRequiresMfa(false)} disabled={isVerifyPending}>
-                                    Back
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => { setRequiresMfa(false); setUsesRecoveryCode(false); setMfaCode(''); }}
+                                    disabled={isVerifyPending}
+                                >
+                                    {t('common.back')}
                                 </Button>
                                 <Button type="submit" disabled={isVerifyPending}>
-                                    {isVerifyPending ? 'Verifying...' : 'Verify'}
+                                    {t(isVerifyPending ? 'auth.verifying' : 'auth.verify')}
                                 </Button>
                             </div>
                         </form>

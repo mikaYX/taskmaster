@@ -176,6 +176,9 @@
     "moduleNameMapper": {
       "^otplib$": "<rootDir>/__mocks__/otplib.ts"
     },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(@scure|@noble|@otplib|otplib)/)"
+    ],
     "coverageThreshold": {
       "global": {
         "statements": 50,

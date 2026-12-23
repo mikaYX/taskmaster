@@ -39,8 +39,9 @@ export const authApi = {
     mfaEnable: (token: string) =>
         http.post<MfaEnableResponse>('/auth/mfa/enable', { token }),
 
-    mfaDisable: () =>
-        http.post<{ message: string }>('/auth/mfa/disable'),
+    /** `confirmation`: the account password, a code of the authenticator app or a recovery code. */
+    mfaDisable: (confirmation: string) =>
+        http.post<{ message: string }>('/auth/mfa/disable', { confirmation }),
 
     /**
      * Get current session.

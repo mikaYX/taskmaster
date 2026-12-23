@@ -72,6 +72,18 @@
         "guestLinkInvalid": "This link is invalid, expired or already used. Ask an administrator for a new one.",
         "invalidMfa": "Invalid MFA code.",
         "passkeyFailed": "Passkey login failed.",
+        "ssoFailed": "Signing in with your identity provider failed. Try again.",
+        "or": "Or",
+        "signInWithPasskey": "Sign in with a passkey",
+        "signInWith": "Sign in with {{provider}}",
+        "mfaCode": "Verification code",
+        "enterMfaCode": "Enter the 6-digit code from your authenticator app",
+        "recoveryCode": "Backup code",
+        "enterRecoveryCode": "Enter one of your backup codes. Each code works once.",
+        "useRecoveryCode": "Use a backup code",
+        "useAuthenticator": "Use the authenticator app",
+        "verify": "Verify",
+        "verifying": "Verifying...",
         "passkeyOriginError": "Passkey unavailable on {{origin}} with configured domain {{rpID}}. Check HTTPS and FRONTEND_URL in the server configuration, then restart the service.",
         "passkeyConfigError": "Passkey configuration does not match the public address. Check FRONTEND_URL and RP_ID (domain without protocol or port), then restart the service.",
         "passkeyAddedSuccessfully": "Passkey added successfully",
@@ -2922,6 +2934,7 @@
         "setupTitle": "Set Up Multi-Factor Authentication",
         "manageDescription": "Manage your authentication methods and backup codes.",
         "setupDescription": "Add an extra layer of security to your account.",
+        "forcedDescription": "Your organization requires multi-factor authentication. Set it up to access the application.",
         "chooseMethod": "Choose a method to secure your account:",
         "authenticatorApp": "Authenticator App (Recommended)",
         "authenticatorAppHint": "Use Google Authenticator, Authy, or similar",
@@ -2942,6 +2955,7 @@
         "enabledBody": "Your account is protected with two-factor authentication.",
         "viewCodes": "View Backup Codes",
         "disable": "Disable MFA",
+        "confirmation": "Your password or a verification code",
         "enforcedNote": "MFA is required by your administrator and cannot be disabled.",
         "toasts": {
             "secretCopied": "Secret copied to clipboard",
@@ -2952,7 +2966,8 @@
             "invalidCode": "Invalid verification code",
             "enforced": "MFA is required by your administrator",
             "disabled": "MFA disabled successfully",
-            "disableFailed": "Failed to disable MFA"
+            "disableFailed": "Failed to disable MFA",
+            "wrongConfirmation": "Incorrect password or code"
         }
     },
     "passkeysManage": {

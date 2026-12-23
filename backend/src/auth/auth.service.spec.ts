@@ -44,7 +44,7 @@ describe('AuthService', () => {
       createToken: jest
         .fn()
         .mockResolvedValue({ token: 'rt', expiresAt: new Date() }),
-      revokeAllTokensForUser: jest.fn().mockResolvedValue(undefined),
+      revokeAllUserTokens: jest.fn().mockResolvedValue(undefined),
     };
 
     mockRedis = {
@@ -342,6 +342,8 @@ describe('AuthService', () => {
       username: 'testuser',
       fullname: 'Test User',
       role: 'USER',
+      authProvider: 'LOCAL',
+      mfaEnabled: false,
       mustChangePassword: false,
       groupMemberships: [],
       sites: [],
@@ -367,6 +369,33 @@ describe('AuthService', () => {
       });
       expect((await service.getSession(1))?.mustChangePassword).toBe(true);
       expect(prismaClient.user.findFirst).toHaveBeenCalled();
+    });
+    it('tells whether MFA is required and set up', async () => {
+      prismaClient.user.findFirst.mockResolvedValue(mockUserBase);
+      expect(await service.getSession(1)).toMatchObject({
+        mfaPolicy: 'optional',
+        hasMfa: false,
+      });
+
+      mockSettingsService.getRawValue.mockImplementation(async (key: string) =>
+        String(key === 'auth.mfa.required'),
+      );
+      prismaClient.user.findFirst.mockResolvedValue({
+        ...mockUserBase,
+        mfaEnabled: true,
+      });
+      expect(await service.getSession(1)).toMatchObject({
+        mfaPolicy: 'required',
+        hasMfa: true,
+      });
+    });
+    it('asks only a local account to renew its password', async () => {
+      prismaClient.user.findFirst.mockResolvedValue({
+        ...mockUserBase,
+        authProvider: 'OIDC',
+        mustChangePassword: true,
+      });
+      expect((await service.getSession(1))?.mustChangePassword).toBe(false);
     });
     it('invalidates a previously cached session at successful login', async () => {
       prismaClient.user.findFirst.mockResolvedValue({
@@ -637,6 +666,24 @@ describe('AuthService', () => {
         where: { id: 7 },
         data: { passwordHash: 'new-hash', mustChangePassword: false },
       });
+    });
+
+    it('signs the other devices out and keeps the current one', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      const refreshTokens = (service as any).refreshTokenService;
+
+      await service.changePassword(
+        7,
+        'NewPassw0rd!!x',
+        'OldPassw0rd!!x',
+        'current-refresh-token',
+      );
+
+      expect(refreshTokens.revokeAllUserTokens).toHaveBeenCalledWith(
+        7,
+        'current-refresh-token',
+      );
+      expect(mockRedis.del).toHaveBeenCalledWith('session:7');
     });
   });
 });

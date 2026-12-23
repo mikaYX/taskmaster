@@ -83,7 +83,7 @@ describe('LoginPage', () => {
 
             renderWithRouter();
 
-            const passkeyButton = await screen.findByRole('button', { name: /Sign in with Passkey/i });
+            const passkeyButton = await screen.findByRole('button', { name: 'auth.signInWithPasskey' });
             fireEvent.click(passkeyButton);
 
             await waitFor(() => {
@@ -99,7 +99,44 @@ describe('LoginPage', () => {
         });
     });
 
+    describe('MFA step', () => {
+        const reachMfaStep = async () => {
+            vi.mocked(authApi.login).mockResolvedValue({ requiresMfa: true, mfaToken: 'pending' });
+            vi.mocked(authApi.verifyMfa).mockResolvedValue({ expiresIn: 900 });
+            renderWithRouter();
+            fireEvent.change(screen.getByLabelText('auth.username'), { target: { value: 'alice' } });
+            fireEvent.change(screen.getByLabelText('auth.password'), { target: { value: 'secret' } });
+            fireEvent.click(screen.getByRole('button', { name: 'auth.signIn' }));
+            return await screen.findByLabelText<HTMLInputElement>('auth.mfaCode');
+        };
+
+        it('sends the code of the authenticator app', async () => {
+            const input = await reachMfaStep();
+            fireEvent.change(input, { target: { value: '123456' } });
+            fireEvent.click(screen.getByRole('button', { name: 'auth.verify' }));
+            await waitFor(() => expect(authApi.verifyMfa).toHaveBeenCalledWith({ mfaToken: 'pending', token: '123456' }));
+        });
+
+        it('accepts a whole recovery code', async () => {
+            await reachMfaStep();
+            fireEvent.click(screen.getByRole('button', { name: 'auth.useRecoveryCode' }));
+            const input = screen.getByLabelText<HTMLInputElement>('auth.recoveryCode');
+            // A browser cuts what is typed and refuses the form on these two attributes.
+            expect(input.maxLength).toBeGreaterThanOrEqual('ABC123-DEF456'.length);
+            expect(input.pattern).toBe('');
+            fireEvent.change(input, { target: { value: ' ABC123-DEF456 ' } });
+            fireEvent.click(screen.getByRole('button', { name: 'auth.verify' }));
+            await waitFor(() => expect(authApi.verifyMfa).toHaveBeenCalledWith({ mfaToken: 'pending', token: 'ABC123-DEF456' }));
+        });
+    });
+
     describe('SSO ticket exchange', () => {
+        it('tells the person when the exchange fails', async () => {
+            vi.mocked(authApi.exchangeSsoTicket).mockRejectedValue(new Error('401'));
+            renderWithRouter(['/login?sso_ticket=test-ticket']);
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('auth.ssoFailed'));
+        });
+
         it('should call exchangeSsoTicket when sso_ticket is in URL', async () => {
             vi.mocked(authApi.exchangeSsoTicket).mockResolvedValue({
                 expiresIn: 900,

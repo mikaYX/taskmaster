@@ -1,6 +1,8 @@
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { ClsService } from 'nestjs-cls';
+import { AuthService } from '../auth.service';
 import { CompositeAuthGuard } from './composite-auth.guard';
 import { PrismaService } from '../../prisma';
 
@@ -42,6 +44,8 @@ describe('CompositeAuthGuard — tenant isolation', () => {
         headers,
       }),
     }),
+    getHandler: () => jest.fn(),
+    getClass: () => jest.fn(),
   });
 
   beforeEach(async () => {
@@ -57,6 +61,9 @@ describe('CompositeAuthGuard — tenant isolation', () => {
         CompositeAuthGuard,
         { provide: ClsService, useValue: mockCls },
         { provide: PrismaService, useValue: mockPrisma },
+        Reflector,
+        // The compulsory account steps have their own spec.
+        { provide: AuthService, useValue: { getSession: async () => ({}) } },
       ],
     }).compile();
 

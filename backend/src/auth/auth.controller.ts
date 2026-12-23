@@ -217,6 +217,8 @@ export class AuthController {
       passkeysEnabled: session.passkeysEnabled,
       passkeyPolicy: session.passkeyPolicy,
       hasPasskey: session.hasPasskey,
+      mfaPolicy: session.mfaPolicy,
+      hasMfa: session.hasMfa,
       guestView: session.guestView,
     };
 
@@ -281,11 +283,13 @@ export class AuthController {
   async changePassword(
     @CurrentUser('sub') userId: number,
     @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
   ) {
     await this.authService.changePassword(
       userId,
       dto.password,
       dto.currentPassword,
+      req.cookies?.[REFRESH_COOKIE_NAME],
     );
     return { ok: true };
   }

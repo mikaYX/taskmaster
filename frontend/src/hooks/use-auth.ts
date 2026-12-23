@@ -19,7 +19,7 @@ export const authKeys = {
  *
  * @param enabled - Whether to automatically fetch the session (default: true)
  */
-function normalizeSession(session: Session): { id: number; role: UserRole; groups: number[], permissions: string[], sites: UserSite[], passkeysEnabled: boolean, passkeyPolicy: 'disabled' | 'optional' | 'required', hasPasskey: boolean, mustChangePassword: boolean, guestView: GuestViewName | null } | null {
+function normalizeSession(session: Session): { id: number; role: UserRole; groups: number[], permissions: string[], sites: UserSite[], passkeysEnabled: boolean, passkeyPolicy: 'disabled' | 'optional' | 'required', hasPasskey: boolean, mustChangePassword: boolean, guestView: GuestViewName | null, mfaPolicy: 'optional' | 'required', hasMfa: boolean } | null {
     if (!session || !session.valid) return null;
 
     const userSource = session.user || session;
@@ -69,7 +69,18 @@ function normalizeSession(session: Session): { id: number; role: UserRole; group
 
     const guestView = role === 'GUEST' ? (userSource.guestView ?? session.guestView ?? 'DASHBOARD') : null;
 
-    return { id, role, groups, permissions, sites, passkeysEnabled, passkeyPolicy, hasPasskey, mustChangePassword, guestView };
+    const mfaPolicy = userSource.mfaPolicy ?? 'optional';
+    const hasMfa = userSource.hasMfa ?? false;
+
+    return { id, role, groups, permissions, sites, passkeysEnabled, passkeyPolicy, hasPasskey, mustChangePassword, guestView, mfaPolicy, hasMfa };
+}
+
+/** Puts the session in the auth store; false when the server returned none. */
+function storeSession(session: Session): boolean {
+    const normalized = normalizeSession(session);
+    if (!normalized) return false;
+    useAuthStore.getState().setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView, normalized.mfaPolicy, normalized.hasMfa);
+    return true;
 }
 
 /**
@@ -80,7 +91,6 @@ function normalizeSession(session: Session): { id: number; role: UserRole; group
  * @param enabled - Whether to automatically fetch the session (default: true)
  */
 export function useSession(enabled: boolean = true) {
-    const setSession = useAuthStore((state) => state.setSession);
     const clearSession = useAuthStore((state) => state.clearSession);
     const setLoading = useAuthStore((state) => state.setLoading);
 
@@ -90,13 +100,7 @@ export function useSession(enabled: boolean = true) {
             if (!useAuthStore.getState().isAuthenticated) setLoading(true);
             try {
                 const session = await authApi.getSession();
-                const normalized = normalizeSession(session);
-
-                if (normalized) {
-                    setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView);
-                } else {
-                    clearSession();
-                }
+                if (!storeSession(session)) clearSession();
                 return session;
             } catch (error) {
                 if (!useAuthStore.getState().isAuthenticated || (error instanceof ApiError && [401, 403].includes(error.status))) clearSession();
@@ -115,7 +119,6 @@ export function useSession(enabled: boolean = true) {
  */
 export function useLogin() {
     const queryClient = useQueryClient();
-    const setSession = useAuthStore((state) => state.setSession);
 
     return useMutation({
         mutationFn: (dto: LoginDto) => authApi.login(dto),
@@ -125,12 +128,7 @@ export function useLogin() {
             }
 
             // Refetch session after login
-            const session = await authApi.getSession();
-            const normalized = normalizeSession(session);
-
-            if (normalized) {
-                setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView);
-            }
+            storeSession(await authApi.getSession());
 
             queryClient.invalidateQueries({ queryKey: authKeys.session });
         },
@@ -142,17 +140,11 @@ export function useLogin() {
  */
 export function useVerifyMfaLogin() {
     const queryClient = useQueryClient();
-    const setSession = useAuthStore((state) => state.setSession);
 
     return useMutation({
         mutationFn: (dto: VerifyMfaLoginDto) => authApi.verifyMfa(dto),
         onSuccess: async () => {
-            const session = await authApi.getSession();
-            const normalized = normalizeSession(session);
-
-            if (normalized) {
-                setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView);
-            }
+            storeSession(await authApi.getSession());
 
             queryClient.invalidateQueries({ queryKey: authKeys.session });
         },
@@ -164,7 +156,6 @@ export function useVerifyMfaLogin() {
  */
 export function usePasskeyLogin() {
     const queryClient = useQueryClient();
-    const setSession = useAuthStore((state) => state.setSession);
 
     return useMutation({
         mutationFn: async () => {
@@ -175,12 +166,7 @@ export function usePasskeyLogin() {
             return authApi.verifyPasskeyAuthentication(attResp, sessionId);
         },
         onSuccess: async () => {
-            const session = await authApi.getSession();
-            const normalized = normalizeSession(session);
-
-            if (normalized) {
-                setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView);
-            }
+            storeSession(await authApi.getSession());
 
             queryClient.invalidateQueries({ queryKey: authKeys.session });
         },

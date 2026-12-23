@@ -14,6 +14,7 @@ import { SettingsService } from '../settings/settings.service';
 import { BCRYPT_ROUNDS, type GuestViewName } from './auth.constants';
 import { AzureAdProfile } from './azure-ad.service';
 import { LdapService } from './ldap.service';
+import { isMfaRequired } from './mfa-policy';
 import { MfaService } from './mfa.service';
 import { OidcProfile } from './oidc.service';
 import { RefreshTokenService } from './refresh-token.service';
@@ -782,6 +783,7 @@ export class AuthService {
     userId: number,
     newPassword: string,
     currentPassword: string,
+    currentRefreshToken?: string,
   ): Promise<void> {
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
@@ -822,9 +824,23 @@ export class AuthService {
       },
     });
 
-    // Invalidate session cache
-    await this.invalidateSession(userId);
+    await this.revokeSessions(userId, currentRefreshToken);
     this.logger.log(`Password changed for user ID: ${userId}`);
+  }
+
+  /**
+   * After a change of credentials, every device has to sign in again, except the
+   * one that holds `currentRefreshToken`.
+   */
+  async revokeSessions(
+    userId: number,
+    currentRefreshToken?: string,
+  ): Promise<void> {
+    await this.refreshTokenService.revokeAllUserTokens(
+      userId,
+      currentRefreshToken,
+    );
+    await this.invalidateSession(userId);
   }
 
   /**
@@ -867,6 +883,8 @@ export class AuthService {
     passkeysEnabled: boolean;
     passkeyPolicy: 'disabled' | 'optional' | 'required';
     hasPasskey: boolean;
+    mfaPolicy: 'optional' | 'required';
+    hasMfa: boolean;
     guestView?: GuestViewName | null;
   } | null> {
     if (!userId) return null;
@@ -877,8 +895,12 @@ export class AuthService {
       const cached = await this.redis.get(cacheKey);
       if (cached) {
         const session = JSON.parse(cached);
-        // Old deployments cached sessions without the password-renewal flag.
-        if (session && typeof session.mustChangePassword === 'boolean')
+        // A version that did not know these flags may have cached the session.
+        if (
+          session &&
+          typeof session.mustChangePassword === 'boolean' &&
+          typeof session.hasMfa === 'boolean'
+        )
           return session;
       }
     } catch (error) {
@@ -897,6 +919,8 @@ export class AuthService {
         role: true,
         guestView: true,
         mustChangePassword: true,
+        authProvider: true,
+        mfaEnabled: true,
         groupMemberships: {
           select: {
             group: {
@@ -998,11 +1022,17 @@ export class AuthService {
       role: user.role,
       groups: user.groupMemberships.map((m) => m.group.name),
       groupIds: user.groupMemberships.map((m) => m.group.id),
-      mustChangePassword: user.mustChangePassword,
+      // Only a local account has a password to renew here.
+      mustChangePassword:
+        user.mustChangePassword && user.authProvider === 'LOCAL',
       sites: sitesResult,
       passkeysEnabled,
       passkeyPolicy,
       hasPasskey,
+      mfaPolicy: (await isMfaRequired(this.settingsService, user))
+        ? ('required' as const)
+        : ('optional' as const),
+      hasMfa: user.mfaEnabled,
       // A TV account's screen (the web app routes on it); null for everyone else.
       guestView: user.role === 'GUEST' ? (user.guestView ?? 'DASHBOARD') : null,
     };
