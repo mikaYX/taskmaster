@@ -12,6 +12,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '../../common/redis/redis.module';
+import { lockoutExemptAddresses } from '../lockout-whitelist';
 
 // ─── Décorateur ──────────────────────────────────────────────────────────────
 
@@ -107,12 +108,7 @@ export class AuthRateLimitGuard implements CanActivate {
    * Source : variable d'env `AUTH_LOCKOUT_IP_WHITELIST` (CSV, ex:
    * `203.0.113.5,198.51.100.42`). Match exact uniquement.
    */
-  private readonly ipWhitelist: ReadonlySet<string> = new Set(
-    (process.env.AUTH_LOCKOUT_IP_WHITELIST ?? '')
-      .split(',')
-      .map((ip) => ip.trim())
-      .filter(Boolean),
-  );
+  private readonly ipWhitelist = lockoutExemptAddresses();
 
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,

@@ -413,6 +413,21 @@ describe('AuthService', () => {
       );
     });
 
+    it('does not lock an address the administrator exempted, only the account', async () => {
+      process.env.AUTH_LOCKOUT_IP_WHITELIST = '198.51.100.7, 192.0.2.1';
+      try {
+        for (let i = 0; i < 12; i++)
+          await expect(attempt('wrong', `user${i}`)).rejects.toThrow();
+        await expect(attempt('right')).resolves.toHaveProperty('accessToken');
+
+        for (let i = 0; i < 5; i++)
+          await expect(attempt('wrong')).rejects.toThrow();
+        await expect(attempt('right')).rejects.toThrow('temporarily locked');
+      } finally {
+        delete process.env.AUTH_LOCKOUT_IP_WHITELIST;
+      }
+    });
+
     it('starts from zero after a successful sign-in', async () => {
       for (let i = 0; i < 4; i++)
         await expect(attempt('wrong')).rejects.toThrow();

@@ -24,6 +24,7 @@ import { isMfaRequired } from './mfa-policy';
 import { MfaService } from './mfa.service';
 import { OidcProfile } from './oidc.service';
 import { RefreshTokenService } from './refresh-token.service';
+import { lockoutExemptAddresses } from './lockout-whitelist';
 import { SamlProfile } from './saml.service';
 import { JwtPayload, UserSitePayload } from './strategies/jwt.strategy';
 
@@ -67,11 +68,10 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly accessTokenExpiresIn = 15 * 60; // 15 minutes in seconds
 
-  private readonly LOCKOUT_WINDOW_1 = 300; // 5 mins
+  // Failures are counted over one window; two steps of lockout (docs/authentication.md).
+  private readonly LOCKOUT_WINDOW = 1800; // 30 mins
   private readonly LOCKOUT_LIMIT_1 = 5;
   private readonly LOCKOUT_PENALTY_1 = 300;
-
-  private readonly LOCKOUT_WINDOW_2 = 1800; // 30 mins
   private readonly LOCKOUT_LIMIT_2 = 10;
   private readonly LOCKOUT_PENALTY_2 = 1800;
 
@@ -91,7 +91,7 @@ export class AuthService {
 
     const [blockId, blockIp] = await Promise.all([
       this.redis.get(keyId),
-      this.redis.get(keyIp),
+      lockoutExemptAddresses().has(ip) ? null : this.redis.get(keyIp),
     ]);
 
     if (blockId || blockIp) {
@@ -116,13 +116,14 @@ export class AuthService {
       `[AUTH_METRIC_FAIL] motif=${motif} identity=${identity} ip=${ip}`,
     );
 
+    const exempt = lockoutExemptAddresses().has(ip);
     const [countId, countIp] = await Promise.all([
       this.redis.incr(keyId),
-      this.redis.incr(keyIp),
+      exempt ? 0 : this.redis.incr(keyIp),
     ]);
 
-    if (countId === 1) await this.redis.expire(keyId, this.LOCKOUT_WINDOW_2);
-    if (countIp === 1) await this.redis.expire(keyIp, this.LOCKOUT_WINDOW_2);
+    if (countId === 1) await this.redis.expire(keyId, this.LOCKOUT_WINDOW);
+    if (countIp === 1) await this.redis.expire(keyIp, this.LOCKOUT_WINDOW);
 
     const applyPenalty = async (key: string, count: number) => {
       if (count >= this.LOCKOUT_LIMIT_2) {
