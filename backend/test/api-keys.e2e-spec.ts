@@ -243,4 +243,25 @@ describe('ApiKeys (E2E)', () => {
       expect(audit.every((entry) => entry.actorId === null)).toBe(true);
     });
   });
+
+  // Last: the tests above work on the most recent key.
+  it.each(['auth', 'settings'])(
+    'refuses a name or a description longer than the %s route can keep',
+    async (route) => {
+      const create = (body: object) =>
+        request(app.getHttpServer())
+          .post(`/api/${route}/api-keys`)
+          .set('Cookie', adminToken)
+          .send({
+            name: 'Long',
+            scopes: ['task:read'],
+            siteIds: [Number(SITE_ID)],
+            ...body,
+          });
+
+      await create({ description: 'd'.repeat(256) }).expect(400);
+      await create({ name: 'n'.repeat(101) }).expect(400);
+      await create({ description: 'd'.repeat(255) }).expect(201);
+    },
+  );
 });

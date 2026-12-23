@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsInt,
   ArrayMaxSize,
+  MaxLength,
 } from 'class-validator';
 import { Permission } from '../../auth/permissions.enum';
 
@@ -26,9 +27,11 @@ export class CreateApiKeyDto {
   siteIds: number[];
 
   @IsString()
+  @MaxLength(100) // the column
   name: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(255) // the column
   description?: string;
 }

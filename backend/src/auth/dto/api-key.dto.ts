@@ -20,7 +20,7 @@ export class CreateApiKeyDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(255) // the column
   description?: string;
 
   @IsArray()
