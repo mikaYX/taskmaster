@@ -45,6 +45,16 @@ describe(`Redis compatibility (${url.replace(/\/\/.*@/, '//***@')})`, () => {
     await expect(locks.acquireLock(name, 60)).resolves.not.toBeNull();
   });
 
+  it('SAML assertion seen once: SET with a lifetime in milliseconds, only if absent', async () => {
+    const key = `compat:saml:${run}`;
+
+    await expect(redis.set(key, '1', 'PX', 60_000, 'NX')).resolves.toBe('OK');
+    await expect(redis.set(key, '2', 'PX', 60_000, 'NX')).resolves.toBeNull();
+    const ttl = await redis.pttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60_000);
+  });
+
   it('sign-in rate limit: counts and expires atomically (Lua)', async () => {
     const guard = new AuthRateLimitGuard(redis, {} as never) as unknown as {
       atomicIncrement(key: string, window: number): Promise<number>;

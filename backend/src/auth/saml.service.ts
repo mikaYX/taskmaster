@@ -5,7 +5,7 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Profile, SAML, SamlConfig } from '@node-saml/node-saml';
+import { CacheProvider, Profile, SAML, SamlConfig } from '@node-saml/node-saml';
 import * as crypto from 'crypto';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
@@ -22,6 +22,7 @@ export interface SamlProfile {
 }
 
 const STATE_TTL = 300; // 5 mins
+const CACHE_PREFIX = 'saml:';
 
 @Injectable()
 export class SamlService {
@@ -31,6 +32,30 @@ export class SamlService {
     private readonly settingsService: SettingsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
+
+  /**
+   * What node-saml has to remember, kept in Redis so that every server sees it: here, the
+   * assertions already received, each for as long as it could still be accepted.
+   */
+  private readonly samlCache: CacheProvider = {
+    saveIfAbsentAsync: async (key, value, expiresAtMs) =>
+      (await this.redis.set(
+        CACHE_PREFIX + key,
+        value,
+        'PX',
+        Math.max(1000, expiresAtMs - Date.now()),
+        'NX',
+      )) === 'OK',
+    saveAsync: async (key, value) => {
+      await this.redis.set(CACHE_PREFIX + key, value, 'EX', STATE_TTL);
+      return { value, createdAt: Date.now() };
+    },
+    getAsync: (key) => this.redis.get(CACHE_PREFIX + key),
+    removeAsync: async (key) => {
+      if (key) await this.redis.del(CACHE_PREFIX + key);
+      return key;
+    },
+  };
 
   async getSamlConfig(): Promise<SamlConfig> {
     const callbackUrl = backendApiUrl('/auth/saml/acs');
@@ -70,6 +95,9 @@ export class SamlService {
       // No format asked for: the provider sends its own, a persistent one preferably.
       // The library's default asks for the e-mail address, which changes.
       identifierFormat: null,
+      // An assertion is accepted once, with or without a request of ours behind it.
+      rejectReplayedAssertions: true,
+      cacheProvider: this.samlCache,
     };
   }
 

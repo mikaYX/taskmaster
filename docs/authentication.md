@@ -88,7 +88,7 @@ The issuer must resolve to a public IP. For a provider on the internal network, 
 1. In your identity provider, create a SAML application with the ACS URL above.
 2. In Taskmaster, set the **entity ID**, the identity provider **SSO URL** and its **X.509 signing certificate**.
 
-Assertions must be signed and name their issuer. Taskmaster asks for no particular NameID format: choose a *persistent* one at the provider. With an e-mail NameID, changing someone's address there creates a new account.
+Assertions must be signed and name their issuer. Each one is accepted once and must say until when it is valid (`NotOnOrAfter`, which the SAML standard requires of the provider): a response sent again is refused, whether the sign-in started in Taskmaster or at the provider. Taskmaster asks for no particular NameID format: choose a *persistent* one at the provider. With an e-mail NameID, changing someone's address there creates a new account.
 
 ### How an SSO account is recognised
 
