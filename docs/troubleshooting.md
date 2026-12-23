@@ -22,12 +22,12 @@ docker compose logs --tail=100 app
 ```bash
 docker compose ps postgres
 docker compose logs --tail=100 postgres
-docker compose exec app npx prisma migrate status
+docker compose exec app node_modules/.bin/prisma migrate status
 ```
 
 - If the database container is unhealthy, check the `postgres_data` volume and the free disk space.
 - If `migrate status` reports a failed migration, read its error in the app log before doing anything.
-- `npx prisma migrate resolve --applied <migration_name>` marks a migration as applied. Use it only once you have checked by hand that the database matches it.
+- `node_modules/.bin/prisma migrate resolve --applied <migration_name>`, run the same way, marks a migration as applied. Use it only once you have checked by hand that the database matches it.
 
 ## Redis
 

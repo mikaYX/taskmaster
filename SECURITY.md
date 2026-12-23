@@ -46,7 +46,7 @@ Out of scope:
 | --- | --- |
 | Sessions | 15-minute access token and 7-day refresh token, both in `HttpOnly` cookies. Each refresh rotates the token, and reusing a revoked one revokes its whole family. Renewals are refused from untrusted origins (CSRF). |
 | Sign-in | bcrypt password hashes, TOTP MFA, passkeys (WebAuthn), MFA and passkey requirements per role, rate limits and a progressive lockout per account and per IP ([details](docs/authentication.md#protection-against-brute-force)) |
-| Authorization | Roles (super admin, manager, user, guest) and permissions checked on the server. Data is filtered by site. Guest accounts can only reach an allowlist of read-only endpoints. API keys are hashed (SHA-256) and limited by scopes and site. |
+| Authorization | Roles (super admin, manager, user, guest) and permissions checked on the server. Data is filtered by site. Guest accounts can only reach an allowlist of read-only endpoints. API keys are hashed (SHA-256), limited by scopes, and act only on the site named in each call. |
 | Input | Global validation: unknown fields are rejected. Every setting is checked against its own schema. Outbound URLs (OIDC issuers, notification channels) are checked against private addresses (SSRF). |
 | HTTP | Helmet security headers, with a Content-Security-Policy in production. Error responses carry no stack trace in production. |
 | Data | Sensitive settings encrypted at rest (AES-256-GCM, key derived from `AUTH_SECRET`). Backups encrypted (AES-256-GCM) and signed (HMAC) with `BACKUP_ENCRYPTION_KEY`. Photo evidence is only downloadable with access to its task. |
