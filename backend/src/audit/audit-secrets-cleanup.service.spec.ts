@@ -34,7 +34,7 @@ const entry = (password: string) =>
 describe('AuditSecretsCleanupService', () => {
   it('masks the secret values and remembers it is done', async () => {
     const { client, service } = build([{ id: 4, details: entry('Temp-1!') }]);
-    await service.onApplicationBootstrap();
+    await service.maskFormerEntries();
     expect(client.auditLog.update).toHaveBeenCalledWith({
       where: { id: 4 },
       data: { details: entry('***') },
@@ -52,7 +52,7 @@ describe('AuditSecretsCleanupService', () => {
       { id: 2, details: 'password renewed by phone' },
       { id: 3, details: null },
     ]);
-    await service.onApplicationBootstrap();
+    await service.maskFormerEntries();
     expect(client.auditLog.update).not.toHaveBeenCalled();
   });
 
@@ -62,20 +62,27 @@ describe('AuditSecretsCleanupService', () => {
       details: entry('Temp-1!'),
     }));
     const { client, service } = build(rows);
-    await service.onApplicationBootstrap();
+    await service.maskFormerEntries();
     expect(client.auditLog.update).toHaveBeenCalledTimes(1001);
   });
 
   it('runs once', async () => {
     const { client, service } = build([], { done: true });
-    await service.onApplicationBootstrap();
+    await service.maskFormerEntries();
     expect(client.auditLog.findMany).not.toHaveBeenCalled();
   });
 
   it('never prevents the start, and retries at the next one', async () => {
     const { client, service } = build([]);
     client.auditLog.findMany.mockRejectedValue(new Error('timeout'));
-    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    await expect(service.maskFormerEntries()).resolves.toBeUndefined();
     expect(client.config.createMany).not.toHaveBeenCalled();
+  });
+
+  it('does not keep the server waiting: a long log takes a while', () => {
+    const { client, service } = build([]);
+    client.config.findUnique.mockReturnValue(new Promise(() => undefined));
+    expect(service.onApplicationBootstrap()).toBeUndefined();
+    expect(client.config.findUnique).toHaveBeenCalled();
   });
 });

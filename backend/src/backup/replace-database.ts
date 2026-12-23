@@ -1,3 +1,5 @@
+import { LAST_SLOT_PREFIX } from '../scheduler/scheduled-slot.service';
+
 /** Doubles the quote character, as SQL expects inside a quoted name or text. */
 const quote = (value: string, mark: '"' | "'") =>
   mark + value.split(mark).join(mark + mark) + mark;
@@ -57,6 +59,9 @@ $empty$;`;
 /**
  * SQL added after the content of an archive. The commit is part of the file on
  * purpose: a stream cut in the middle never reaches it, and nothing is changed.
+ *
+ * The last run of the planned backups and exports is forgotten: it dates from the
+ * archive, and one would start at once to catch up.
  */
 export function commitRestoreSql(schema: string): string {
   const table = (name: string) =>
@@ -66,6 +71,10 @@ DO $check$ BEGIN
   IF to_regclass(${table('users')}) IS NULL
     OR to_regclass(${table('_prisma_migrations')}) IS NULL THEN
     RAISE EXCEPTION 'This archive does not hold a Taskmaster database';
+  END IF;
+  IF to_regclass(${table('configs')}) IS NOT NULL THEN
+    DELETE FROM ${quote(schema, '"')}.configs
+      WHERE starts_with(key, ${quote(LAST_SLOT_PREFIX, "'")});
   END IF;
 END $check$;
 COMMIT;

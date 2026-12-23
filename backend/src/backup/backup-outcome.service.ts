@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
+import { AuditSecretsCleanupService } from '../audit/audit-secrets-cleanup.service';
 import {
   AuditAction,
   AuditCategory,
@@ -30,6 +31,7 @@ export class BackupOutcomeService {
     private readonly audit: AuditService,
     private readonly inbox: UserNotificationsService,
     private readonly prisma: PrismaService,
+    private readonly secrets: AuditSecretsCleanupService,
   ) {}
 
   /** Never throws: the job itself is already over. */
@@ -69,7 +71,7 @@ export class BackupOutcomeService {
       requestedBy?: string;
     };
     if (error) return;
-    const { backupVersion, backupDate, migrationsPending } =
+    const { backupVersion, backupDate, migrationsPending, filesIncomplete } =
       result as RestoreResult;
     await this.audit.log({
       action: AuditAction.SYSTEM_BACKUP_RESTORED,
@@ -77,8 +79,15 @@ export class BackupOutcomeService {
       category: AuditCategory.SYSTEM,
       severity: AuditSeverity.CRITICAL,
       target: filename,
-      details: { backupVersion, backupDate, migrationsPending },
+      details: {
+        backupVersion,
+        backupDate,
+        migrationsPending,
+        filesIncomplete,
+      },
     });
+    // The archive can hold the log of a version that did not mask them.
+    void this.secrets.maskFormerEntries();
   }
 
   private async alertAdministrators(error: string) {

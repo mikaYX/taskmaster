@@ -19,6 +19,6 @@ import { PrismaModule } from '../prisma/prisma.module';
       useClass: AuditInterceptor,
     },
   ],
-  exports: [AuditService],
+  exports: [AuditService, AuditSecretsCleanupService],
 })
 export class AuditModule {}

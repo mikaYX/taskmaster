@@ -4,10 +4,12 @@ describe('BackupOutcomeService', () => {
   const audit = { log: jest.fn() };
   const inbox = { notify: jest.fn() };
   const findMany = jest.fn();
+  const secrets = { maskFormerEntries: jest.fn() };
   const service = new BackupOutcomeService(
     audit as never,
     inbox as never,
     { client: { user: { findMany } } } as never,
+    secrets as never,
   );
 
   beforeEach(() => {
@@ -77,6 +79,7 @@ describe('BackupOutcomeService', () => {
         backupVersion: '1.2.3',
         backupDate: '2026-12-01',
         migrationsPending: false,
+        filesIncomplete: true,
       },
     });
 
@@ -85,9 +88,15 @@ describe('BackupOutcomeService', () => {
       action: 'SYSTEM_BACKUP_RESTORED',
       actorName: 'admin',
       target: 'a.enc',
-      details: { backupVersion: '1.2.3', migrationsPending: false },
+      details: {
+        backupVersion: '1.2.3',
+        migrationsPending: false,
+        filesIncomplete: true,
+      },
     });
     expect(entry).not.toHaveProperty('actorId');
+    // The log of a former version came back with the archive.
+    expect(secrets.maskFormerEntries).toHaveBeenCalledTimes(1);
   });
 
   it('never throws', async () => {

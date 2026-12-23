@@ -60,6 +60,8 @@ export interface RestoreResult {
   message: string;
   /** The data is there, but the migrations of this version could not be applied. */
   migrationsPending: boolean;
+  /** The data is there, but some files of the archive could not be put back. */
+  filesIncomplete: boolean;
   backupVersion?: string;
   backupDate?: string;
 }
@@ -804,14 +806,21 @@ export class BackupLogicService {
       // leaves the installation exactly as it was, files included.
       await this.restoreDatabase(dumpPath);
       const migrationsPending = !(await this.applyMigrations());
-      await this.restoreFiles(extractDir);
+      const filesIncomplete = !(await this.restoreFiles(extractDir));
 
+      const remaining = [
+        migrationsPending &&
+          'the database could not be brought to the current version: apply the migrations, then restart Taskmaster',
+        filesIncomplete &&
+          'some files could not be put back: see the server log, then restore again',
+      ].filter(Boolean);
       return {
         status: 'success',
-        message: migrationsPending
-          ? 'Data restored, but the database could not be brought to the current version: apply the migrations, then restart Taskmaster'
+        message: remaining.length
+          ? `Data restored, but ${remaining.join('; ')}`
           : 'System restored successfully',
         migrationsPending,
+        filesIncomplete,
         backupVersion: manifest.appVersion,
         backupDate: manifest.timestamp,
       };
@@ -879,8 +888,12 @@ export class BackupLogicService {
     }
   }
 
-  /** Puts the files of an archive back. Older archives do not have every folder. */
-  private async restoreFiles(extractDir: string): Promise<void> {
+  /**
+   * Puts the files of an archive back. Older archives do not have every folder.
+   * The data is already in place: a failure is reported, not thrown.
+   */
+  private async restoreFiles(extractDir: string): Promise<boolean> {
+    let complete = true;
     for (const { name, target } of [
       { name: 'uploads', target: getUploadsDir },
       { name: 'evidence', target: getEvidenceStorageDir },
@@ -889,21 +902,27 @@ export class BackupLogicService {
     ]) {
       const source = join(extractDir, name);
       if (!existsSync(source)) continue;
-      const destination = target();
-      await cp(source, destination, { recursive: true });
-      // Uploads are replaced, but only once the copy is complete, and entry by entry:
-      // the folder itself is a mount point under Docker and cannot be removed.
-      if (name === 'uploads') {
-        const kept = new Set(await readdir(source));
-        for (const entry of await readdir(destination)) {
-          if (!kept.has(entry))
-            await rm(join(destination, entry), {
-              recursive: true,
-              force: true,
-            });
+      try {
+        const destination = target();
+        await cp(source, destination, { recursive: true });
+        // Uploads are replaced, but only once the copy is complete, and entry by entry:
+        // the folder itself is a mount point under Docker and cannot be removed.
+        if (name === 'uploads') {
+          const kept = new Set(await readdir(source));
+          for (const entry of await readdir(destination)) {
+            if (!kept.has(entry))
+              await rm(join(destination, entry), {
+                recursive: true,
+                force: true,
+              });
+          }
         }
+      } catch (error) {
+        complete = false;
+        this.logger.error(`Files of "${name}" not fully restored`, error);
       }
     }
+    return complete;
   }
 
   /**

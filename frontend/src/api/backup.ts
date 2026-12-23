@@ -12,6 +12,7 @@ export interface BackupJobResult {
     filename?: string;
     /** Restore only: the data is back, but the database is not at the version of the application. */
     migrationsPending?: boolean;
+    filesIncomplete?: boolean;
 }
 
 export const backupApi = {

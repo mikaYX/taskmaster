@@ -239,6 +239,9 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
       actions: await rows('corrective_actions'),
       evidence: await rows('task_evidence'),
     };
+    await pool.query(
+      "INSERT INTO configs(key, value, updated_at) VALUES ('scheduler.last_slot.auto-backup', '{}', NOW()), ('kept.setting', 'x', NOW())",
+    );
     const snapshot = await backup.createSystemSnapshot('FULL');
     expect((await backup.validateBackup(snapshot.filename)).isValid).toBe(true);
     await pool.query(
@@ -261,6 +264,11 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
     expect(readFileSync(join(root, 'config/.env'), 'utf8')).toBe(
       'TEST_SENTINEL=preserve-local-configuration',
     );
+    // What was due when the archive was made is not to be caught up.
+    const { rows: configs } = await pool.query(
+      "SELECT key FROM configs WHERE key LIKE 'scheduler.last_slot.%' OR key = 'kept.setting'",
+    );
+    expect(configs).toEqual([{ key: 'kept.setting' }]);
     const next = await pool.query(
       "INSERT INTO tasks(name, description, periodicity, start_date, site_id, updated_at) VALUES ('After restore', '', 'daily', '2026-10-16', 1, NOW()) RETURNING id",
     );

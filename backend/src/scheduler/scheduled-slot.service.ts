@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma';
 /** A month, and the few days a schedule on the 31st can need on top of it. */
 const LOOK_BACK_DAYS = 62;
 const MINUTE_MS = 60_000;
+export const LAST_SLOT_PREFIX = 'scheduler.last_slot.';
 
 /** The last time a schedule asked for something, at or before `now`; null when it never did. */
 export function previousSlot(
@@ -54,7 +55,7 @@ export class ScheduledSlotService {
   constructor(private readonly prisma: PrismaService) {}
 
   private keyOf(job: string): string {
-    return `scheduler.last_slot.${job}`;
+    return `${LAST_SLOT_PREFIX}${job}`;
   }
 
   /**

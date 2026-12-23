@@ -302,6 +302,25 @@ describe('Encrypted snapshot round trip', () => {
       expect(restore).toHaveBeenCalledTimes(1);
     });
 
+    it('says when the data is back but not all the files', async () => {
+      write('storage/evidence/photo.bin', 'saved');
+      write('storage/todo-attachments/id-1', 'saved');
+      const snapshot = await service.createSystemSnapshot('FULL');
+      rmSync(join(root, 'storage'), { recursive: true });
+      write('storage/evidence', 'a file where the folder should be');
+      database().mockResolvedValue(undefined);
+
+      const result = await service.restoreSystemSnapshot(snapshot.filename);
+
+      expect(result).toMatchObject({
+        status: 'success',
+        filesIncomplete: true,
+      });
+      expect(result.message).toContain('some files');
+      // One folder that fails does not stop the others.
+      expect(read('storage/todo-attachments/id-1')).toBe('saved');
+    });
+
     it('says when the data is back but its migrations are not applied', async () => {
       const snapshot = await service.createSystemSnapshot('DB');
       database().mockResolvedValue(undefined);
@@ -318,7 +337,11 @@ describe('Encrypted snapshot round trip', () => {
       migrate.mockResolvedValue(true);
       expect(
         await service.restoreSystemSnapshot(snapshot.filename),
-      ).toMatchObject({ status: 'success', migrationsPending: false });
+      ).toMatchObject({
+        status: 'success',
+        migrationsPending: false,
+        filesIncomplete: false,
+      });
     });
   });
 });

@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editing a task:** its recurrence is sent only when it was changed. A rule that the form cannot show in full, such as "every day, Monday to Friday" created through the API, is no longer simplified by an unrelated edit, a new start date included.
 - **Custom recurrence:** a monthly task switched to a custom rule kept its day of the month without showing it, and most of its dates disappeared. A task already saved that way keeps its rule until its recurrence is changed.
 - **Recurrence that gives no date:** it no longer slows down the whole application while a date is looked for.
+- **Restore that cannot put every file back:** the data was replaced, but the page only said that it had failed and nothing was written in the audit log. Both now say which part is missing.
 
 ### Performance
 
@@ -79,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Temporary passwords, MFA and passkeys that must be set up first are now checked on every API route.
-- Secret values are masked before they are written to the audit log. Those already recorded are masked once, at the first start; the entries, their dates and authors are kept. Audit files exported earlier are not changed.
+- Secret values are masked before they are written to the audit log. Those already recorded are masked once, in the background after the first start, and again when an older backup is restored; the entries, their dates and authors are kept. Audit files exported earlier are not changed.
 - More actions are recorded in the audit log: MFA, passkeys, API keys, site members, backups and restores.
 - Session handling hardened. Updating is recommended for every installation that uses MFA.
 - Uploaded images are named after their real content and served with headers that prevent the browser from running them.

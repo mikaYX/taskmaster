@@ -19,7 +19,13 @@ export class AuditSecretsCleanupService implements OnApplicationBootstrap {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  /** Not waited for: the server only answers once this hook is over. */
+  onApplicationBootstrap(): void {
+    void this.maskFormerEntries();
+  }
+
+  /** Never throws. */
+  async maskFormerEntries(): Promise<void> {
     try {
       const { config } = this.prisma.client;
       const where = { key: AUDIT_SECRETS_MASKED_AT };

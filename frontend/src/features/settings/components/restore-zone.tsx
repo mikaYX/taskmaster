@@ -163,8 +163,9 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                 });
 
                 setShowConfirmDialog(false);
-                if (result?.migrationsPending) {
-                    toast.warning(t('restoreZone.toasts.migrationsPending'), { duration: Infinity });
+                if (result?.migrationsPending || result?.filesIncomplete) {
+                    if (result.migrationsPending) toast.warning(t('restoreZone.toasts.migrationsPending'), { duration: Infinity });
+                    if (result.filesIncomplete) toast.warning(t('restoreZone.toasts.filesIncomplete'), { duration: Infinity });
                     setIsRestoring(false);
                     return;
                 }

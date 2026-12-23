@@ -57,6 +57,16 @@ describe('restore outcome', () => {
         expect(toast.success).not.toHaveBeenCalled();
     });
 
+    it('says that some files are still to be put back', async () => {
+        vi.mocked(waitForBackupJob).mockResolvedValue({ migrationsPending: true, filesIncomplete: true });
+        await confirmRestore();
+        await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+            'restoreZone.toasts.filesIncomplete', { duration: Infinity },
+        ));
+        expect(toast.warning).toHaveBeenCalledWith('restoreZone.toasts.migrationsPending', { duration: Infinity });
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
     it('takes a session replaced with the accounts for a success', async () => {
         vi.mocked(waitForBackupJob).mockRejectedValue(new ApiError(401, 'Unauthorized'));
         await confirmRestore();
