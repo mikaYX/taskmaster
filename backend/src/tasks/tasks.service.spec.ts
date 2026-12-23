@@ -49,6 +49,7 @@ describe('TasksService', () => {
         taskAssignment: { deleteMany: jest.fn() },
         taskGroupAssignment: { deleteMany: jest.fn() },
         taskDelegation: { deleteMany: jest.fn() },
+        taskEvidence: { findMany: jest.fn().mockResolvedValue([]) },
         $transaction: jest.fn(),
       },
       getCurrentSiteId: jest.fn().mockReturnValue(1),

@@ -1,3 +1,6 @@
+import { unlink } from 'fs/promises';
+import { join } from 'path';
+import { getEvidenceStorageDir } from '../config/app-paths';
 import { prepareExecutionRecord } from './execution-record';
 import { photoIdsOf } from './photo-answer';
 import { resolveNewValidation } from './corrective-validator';
@@ -929,6 +932,12 @@ export class TasksService {
       );
     }
 
+    // Read before the rows go with the task.
+    const photos = await this.prisma.client.taskEvidence.findMany({
+      where: { taskId },
+      select: { id: true },
+    });
+
     await this.prisma.client.$transaction([
       this.prisma.client.status.deleteMany({ where: { taskId } }),
       this.prisma.client.taskAssignment.deleteMany({ where: { taskId } }),
@@ -937,7 +946,22 @@ export class TasksService {
       this.prisma.client.task.delete({ where: { id: taskId } }),
     ]);
 
+    // After the transaction: a task that stays keeps its photos.
+    await this.removeEvidenceFiles(photos.map((photo) => photo.id));
+
     this.logger.log(`Task ${taskId} permanently deleted`);
+  }
+
+  private async removeEvidenceFiles(ids: string[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        await unlink(join(getEvidenceStorageDir(), id));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          this.logger.warn(`Could not remove the evidence file ${id}`);
+        }
+      }
+    }
   }
 
   /** Reactivate task (clear activeUntil). */
