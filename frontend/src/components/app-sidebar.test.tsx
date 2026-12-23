@@ -1,7 +1,7 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { AppSidebar } from './app-sidebar';
 
 const auth = vi.hoisted(() => ({ role: 'USER' as string | null, kanban: true }));
@@ -63,6 +63,20 @@ describe('sidebar entries by role', () => {
         expect(menuTargets('GUEST')).not.toContain('/kanban');
         auth.kanban = false;
         expect(menuTargets('USER')).not.toContain('/kanban');
+    });
+
+    it('closes on a phone once a page is chosen', async () => {
+        const width = window.innerWidth;
+        window.innerWidth = 390;
+        render(
+            <MemoryRouter>
+                <SidebarProvider><SidebarTrigger data-testid="menu" /><AppSidebar /></SidebarProvider>
+            </MemoryRouter>,
+        );
+        fireEvent.click(screen.getByTestId('menu'));
+        fireEvent.click(await screen.findByRole('link', { name: /nav.analytics/ }));
+        await waitFor(() => expect(screen.queryByRole('link', { name: /nav.analytics/ })).toBeNull());
+        window.innerWidth = width;
     });
 
     it('never has a Users entry: users are managed in Settings > Security', () => {

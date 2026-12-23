@@ -96,8 +96,7 @@ describe('PasskeysManageDialog', () => {
 
         await waitFor(() => screen.getByText('Old Key'));
 
-        // Assuming there is a delete button (Trash icon) per passkey
-        const deleteButton = screen.getByRole('button', { name: '' });
+        const deleteButton = screen.getByRole('button', { name: 'Delete' });
         fireEvent.click(deleteButton);
 
         // Delete confirmation

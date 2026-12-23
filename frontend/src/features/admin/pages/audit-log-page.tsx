@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { getDateLocale } from "@/lib/date-locale";
 import { useTranslation } from "react-i18next";
+import { LoadError } from '@/components/load-error';
 
 const CATEGORIES = ["AUTH", "USER", "GROUP", "TASK", "SETTINGS", "SYSTEM"] as const;
 
@@ -26,7 +27,7 @@ export function AuditLogPage() {
     const [category, setCategory] = useState<string>("ALL");
     const [date, setDate] = useState<Date | undefined>(undefined);
 
-    const { data, isLoading, refetch, isRefetching } = useQuery({
+    const { data, isLoading, isLoadingError, refetch, isRefetching } = useQuery({
         queryKey: ['audit-logs', page, limit, category, date],
         queryFn: () => auditApi.getLogs({
             skip: (page - 1) * limit,
@@ -112,11 +113,11 @@ export function AuditLogPage() {
 
             {/* ========== LIST ========== */}
             <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-                <AuditLogTable
+                {isLoadingError ? <LoadError className="m-4" onRetry={refetch} /> : <AuditLogTable
                     logs={data?.data || []}
                     isLoading={isLoading}
                     onViewDetails={setSelectedLog}
-                />
+                />}
 
                 {data && data.total > 0 && (
                     <div className="flex flex-col items-center justify-between gap-3 border-t bg-muted/30 px-5 py-3 sm:flex-row">

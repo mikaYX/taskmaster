@@ -219,6 +219,13 @@ describe('TasksPage - Delegations Tooltip', () => {
             expect(screen.getByTestId('bulk-dialog')).toHaveTextContent('Task 1,Task 3');
         });
 
+        it('offers a user nothing the API would refuse', () => {
+            show('USER');
+            expect(screen.queryByRole('button', { name: /Nouvelle tâche|Ajouter/ })).toBeNull();
+            expect(screen.queryByRole('checkbox')).toBeNull();
+            expect(screen.getByRole('button', { name: /Archive/ })).toBeInTheDocument();
+        });
+
         it('selects every listed task from the header checkbox', () => {
             show('MANAGER');
             fireEvent.click(screen.getByRole('checkbox', { name: 'Tout sélectionner' }));

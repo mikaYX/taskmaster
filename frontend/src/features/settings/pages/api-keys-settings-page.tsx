@@ -32,6 +32,8 @@ import {
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/api/http';
 import { DateInput } from '@/components/ui/date-input';
+import { LoadError } from '@/components/load-error';
+import { copyText } from '@/lib/copy-text';
 
 /** Labels live in the locale files under `apiKeys.scopes.<scope with ":" replaced by "_">`. */
 const AVAILABLE_SCOPES = [
@@ -55,6 +57,7 @@ export function ApiKeysSettingsPage() {
     const scopeLabel = (scope: string) => t(scopeKey(scope), { defaultValue: scope });
     const [keys, setKeys] = useState<ApiKey[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
 
     // Create Form State
@@ -75,8 +78,10 @@ export function ApiKeysSettingsPage() {
         try {
             const data = await apiKeys.getAll();
             setKeys(data);
+            setLoadFailed(false);
         } catch {
             // Called from an effect on mount: the global instance keeps this callback free of component dependencies.
+            setLoadFailed(true);
             toast.error(i18n.t('apiKeys.toasts.loadFailed'));
         } finally {
             setLoading(false);
@@ -152,10 +157,13 @@ export function ApiKeysSettingsPage() {
         }));
     };
 
-    const copyKey = () => {
-        if (newKey) {
-            navigator.clipboard.writeText(newKey);
+    const copyKey = async () => {
+        if (!newKey) return;
+        try {
+            await copyText(newKey);
             toast.success(t('apiKeys.toasts.copied'));
+        } catch {
+            toast.error(t('common.copyFailed'));
         }
     };
 
@@ -263,7 +271,7 @@ export function ApiKeysSettingsPage() {
                                     <code className="flex-1 font-mono text-sm break-all font-bold tracking-wider">
                                         {newKey}
                                     </code>
-                                    <Button size="icon" variant="secondary" onClick={copyKey}>
+                                    <Button size="icon" variant="secondary" onClick={copyKey} aria-label={t('common.copy')}>
                                         <Copy className="h-4 w-4" />
                                     </Button>
                                 </div>
@@ -305,7 +313,9 @@ export function ApiKeysSettingsPage() {
                     </Select>
                 </div>
 
-            {filteredKeys.length === 0 ? (
+            {loadFailed && keys.length === 0 ? (
+                <LoadError onRetry={fetchKeys} />
+            ) : filteredKeys.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center">
                     <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
                         <KeyRound className="h-6 w-6 text-muted-foreground" />

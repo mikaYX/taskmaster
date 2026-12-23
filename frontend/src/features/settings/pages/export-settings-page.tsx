@@ -58,12 +58,13 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useTranslation } from 'react-i18next';
+import { LoadError } from '@/components/load-error';
 
 type RangeMode = 'rolling' | 'fixed';
 
 export function ExportSettingsPage() {
     const { t } = useTranslation();
-    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading, isUpdating, emailConfigStatus } = useSettings();
+    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading, loadFailed, reload, isUpdating, emailConfigStatus } = useSettings();
     // Full folder on the server, as the backend resolves it (a relative path is relative to the data folder).
     const { data: backupStatus } = useQuery({
         queryKey: ['backup-status', getSetting('export.path')],
@@ -350,6 +351,8 @@ export function ExportSettingsPage() {
         if (!exportFiles) return [];
         return exportFiles.slice(0, 10); // Last 10 exports
     }, [exportFiles]);
+
+    if (loadFailed) return <LoadError onRetry={reload} />;
 
     if (isLoading) {
         return (
@@ -972,7 +975,7 @@ export function ExportSettingsPage() {
                                                         size="sm"
                                                         asChild
                                                     >
-                                                        <a href={exportApi.getDownloadUrl(file.filename)} download>
+                                                        <a href={exportApi.getDownloadUrl(file.filename)} download aria-label={t('common.download')}>
                                                             <Download className="h-4 w-4" />
                                                         </a>
                                                     </Button>

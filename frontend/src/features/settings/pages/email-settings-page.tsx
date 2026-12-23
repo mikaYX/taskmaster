@@ -30,10 +30,11 @@ import {
 } from "@/components/ui/form";
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
+import { LoadError } from '@/components/load-error';
 
 export function EmailSettingsPage() {
     const { t } = useTranslation();
-    const { settings, getSetting, updateSettings, isLoading, isUpdating, testEmail, isTestingEmail } = useSettings();
+    const { settings, getSetting, updateSettings, isLoading, loadFailed, reload, isUpdating, testEmail, isTestingEmail } = useSettings();
     const [isTestDialogOpen, setIsTestDialogOpen] = useState(false);
     const [testEmailTo, setTestEmailTo] = useState('');
     const isInitialized = useRef(false);
@@ -133,6 +134,8 @@ export function EmailSettingsPage() {
         }
         testEmail({ to: [testEmailTo] });
     };
+
+    if (loadFailed) return <LoadError onRetry={reload} />;
 
     if (isLoading) return <div className="flex justify-center h-64 items-center"><Loader2 className="animate-spin" /></div>;
 

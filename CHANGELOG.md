@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`POST /status` and `DELETE /status`** follow the rules of the board: assigned people only, and a completed status is changed by an administrator.
 - **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC.
 - **Recurrence from the last completion:** the occurrence is due within the time window of its day, and skips weekends and holidays when the task does. It was missed as soon as it appeared.
+- **Plain users** no longer see the buttons that create, edit, run, assign, deactivate or delete a task: the server refused them.
+- **After signing in,** you come back to the page you had asked for, for example the task of an e-mail link.
 
 ### Fixed
 
@@ -42,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Skipped or moved occurrence:** a weekly or monthly one no longer comes back on the days after, and a moved one with a checklist can be validated on its new day.
 - **Two delegations of a task at the same time** are both recognised.
 - **Task details:** the grace period was shown in hours, it is in minutes.
+- **Editing a task** no longer changes its recurrence mode, nor removes its notifications, when they could not be read. What is being typed stays when the data is read again.
+- **Task wizard:** a second click while the notifications or the file are being sent no longer creates the task twice.
+- **Pages left open past midnight:** the board, the TV screens and the analytics move to the new day. Dates picked by hand stay.
+- **Server that does not answer:** lists and settings pages say so and offer to try again. They looked empty, and a settings page could be saved with default values. A page opened during a restart goes on by itself.
+- **Remembered site:** it is forgotten when the account can no longer open it, and when signing out. Every request was refused until the browser data was cleared.
+- **Execution report being typed:** it stays open when the board is refreshed.
+- **Copy buttons** work when the application is opened over plain HTTP, and say so when nothing was copied.
+- **Error page:** opening another page is enough to leave it.
+- **On a phone,** the menu closes once a page is chosen. The todo button is no longer shown on TV screens.
+- **Screen readers:** the page announces its real language, and buttons with only an icon have a name.
 
 ### Security
 

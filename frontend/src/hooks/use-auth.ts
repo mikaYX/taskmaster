@@ -2,7 +2,8 @@ import { ApiError } from '@/api/http';
 import { assertPasskeyOrigin } from '@/lib/passkeys';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api';
-import { useAuthStore } from '@/stores';
+import { useAuthStore, useSiteStore } from '@/stores';
+import { retryWhileUnavailable } from '@/lib/query-retry';
 import type { LoginDto, Session, UserRole, UserSite, VerifyMfaLoginDto, GuestViewName } from '@/api/types';
 
 /**
@@ -79,6 +80,8 @@ function normalizeSession(session: Session): { id: number; role: UserRole; group
 function storeSession(session: Session): boolean {
     const normalized = normalizeSession(session);
     if (!normalized) return false;
+    // Before anything is read with it: a site that is no longer ours would refuse every request.
+    useSiteStore.getState().keepOnly(normalized.sites);
     useAuthStore.getState().setSession(normalized.id, normalized.role, normalized.groups, normalized.permissions, normalized.sites, normalized.passkeysEnabled, normalized.passkeyPolicy, normalized.hasPasskey, normalized.mustChangePassword, normalized.guestView, normalized.mfaPolicy, normalized.hasMfa);
     return true;
 }
@@ -109,6 +112,7 @@ export function useSession(enabled: boolean = true) {
         },
         enabled,
         retry: false,
+        refetchInterval: retryWhileUnavailable,
         refetchOnWindowFocus: 'always',
         staleTime: 5 * 60 * 1000, // 5 minutes
     });
@@ -182,13 +186,10 @@ export function useLogout() {
 
     return useMutation({
         mutationFn: () => authApi.logout(),
-        onSuccess: () => {
+        // Clear session even on error
+        onSettled: () => {
             clearSession();
-            queryClient.clear();
-        },
-        onError: () => {
-            // Clear session even on error
-            clearSession();
+            useSiteStore.getState().setCurrentSiteId(null);
             queryClient.clear();
         },
     });

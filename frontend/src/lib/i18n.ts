@@ -32,6 +32,13 @@ i18n
         },
     });
 
+/** Tells browsers and screen readers which language the page is really in. */
+const announceLanguage = () => {
+    document.documentElement.lang = i18n.resolvedLanguage ?? 'en';
+};
+announceLanguage();
+i18n.on('languageChanged', announceLanguage);
+
 export default i18n;
 
 /**

@@ -42,6 +42,7 @@ import {
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { LoadError } from '@/components/load-error';
 
 const WEEK_START_BY_COUNTRY: Record<string, 'monday' | 'sunday'> = {
     FR: 'monday',
@@ -58,7 +59,7 @@ const WEEK_START_BY_COUNTRY: Record<string, 'monday' | 'sunday'> = {
 
 export function GeneralSettingsPage() {
     const { t, i18n } = useTranslation();
-    const { settings, getSetting, getSettingAsBool, updateSetting, isLoading } = useSettings();
+    const { settings, getSetting, getSettingAsBool, updateSetting, isLoading, loadFailed, reload } = useSettings();
 
     // Auto-save settings
     const [language, setLanguage] = useState('en');
@@ -158,6 +159,8 @@ export function GeneralSettingsPage() {
             toast.error(t('generalSettings.endTimeAfterStart'));
         }
     };
+
+    if (loadFailed) return <LoadError onRetry={reload} />;
 
     if (isLoading) {
         return (
@@ -316,6 +319,7 @@ export function GeneralSettingsPage() {
                             <Button
                                 size="icon"
                                 variant="outline"
+                                aria-label={t('common.previous')}
                                 onClick={() => setSelectedYear(selectedYear - 1)}
                             >
                                 <ChevronLeft className="h-4 w-4" />
@@ -324,6 +328,7 @@ export function GeneralSettingsPage() {
                             <Button
                                 size="icon"
                                 variant="outline"
+                                aria-label={t('common.next')}
                                 onClick={() => setSelectedYear(selectedYear + 1)}
                             >
                                 <ChevronRight className="h-4 w-4" />

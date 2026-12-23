@@ -17,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { authApi } from '@/api/auth';
 import { ApiError } from '@/api/http';
 import { useLogout } from '@/hooks/use-auth';
+import { copyText } from '@/lib/copy-text';
 
 interface MfaSetupDialogProps {
     open: boolean;
@@ -48,19 +49,20 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa,
     const [qrCodeUrl, setQrCodeUrl] = useState('');
     const [backupCodes, setBackupCodes] = useState<string[]>([]);
 
-    const handleCopySecret = () => {
-        navigator.clipboard.writeText(totpSecret);
-        setCopiedSecret(true);
-        toast.success(t('mfaSetup.toasts.secretCopied'));
-        setTimeout(() => setCopiedSecret(false), 2000);
+    const copy = async (text: string, setCopied: (copied: boolean) => void, message: string) => {
+        try {
+            await copyText(text);
+        } catch {
+            toast.error(t('common.copyFailed'));
+            return;
+        }
+        setCopied(true);
+        toast.success(message);
+        setTimeout(() => setCopied(false), 2000);
     };
+    const handleCopySecret = () => copy(totpSecret, setCopiedSecret, t('mfaSetup.toasts.secretCopied'));
 
-    const handleCopyBackupCodes = () => {
-        navigator.clipboard.writeText(backupCodes.join('\n'));
-        setCopiedBackupCodes(true);
-        toast.success(t('mfaSetup.toasts.codesCopied'));
-        setTimeout(() => setCopiedBackupCodes(false), 2000);
-    };
+    const handleCopyBackupCodes = () => copy(backupCodes.join('\n'), setCopiedBackupCodes, t('mfaSetup.toasts.codesCopied'));
 
     const handleGenerateTOTP = async () => {
         setIsLoading(true);
@@ -206,6 +208,7 @@ export function MfaSetupDialog({ open, onOpenChange, isEnforced, hasExistingMfa,
                                     size="icon"
                                     variant="outline"
                                     onClick={handleCopySecret}
+                                    aria-label={t('common.copy')}
                                 >
                                     {copiedSecret ? (
                                         <Check className="h-4 w-4" />

@@ -111,7 +111,7 @@ export function AppLayout({ titleKey, subtitleKey }: AppLayoutProps) {
                 </main>
             </SidebarInset>
 
-            {showTodos && !isBlocked && <TodoFab />}
+            {showTodos && showChrome && !isBlocked && <TodoFab />}
             {showTodos && showChrome && !isBlocked && <TodoOpenReminder />}
 
             <ChangePasswordDialog

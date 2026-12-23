@@ -32,6 +32,8 @@ import { cn } from '@/lib/utils';
 import { periodicityTone } from './task-style';
 import { TaskAssignmentsSheet } from './components/task-assignments-sheet';
 import { TaskDelegationsSheet } from './components/task-delegations-sheet';
+import { LoadError } from '@/components/load-error';
+import { isUnavailable } from '@/lib/query-retry';
 
 /** One block of the overview: an icon, a title, and what is set. */
 function InfoCard({
@@ -72,8 +74,8 @@ export function TaskDetailsPage() {
     const [delegationsOpen, setDelegationsOpen] = useState(false);
 
     // Hooks
-    const { data: task, isLoading } = useTask(taskId);
-    const { data: taskNotifications } = useTaskNotifications(taskId);
+    const { data: task, isLoading, error, refetch } = useTask(taskId);
+    const { data: taskNotifications, isLoadingError: notificationsFailed, refetch: refetchNotifications } = useTaskNotifications(taskId);
     const { data: allChannels } = useChannels();
 
     const runMutation = useMutation({
@@ -102,6 +104,8 @@ export function TaskDetailsPage() {
             </div>
         );
     }
+
+    if (!task && isUnavailable(error)) return <LoadError className="mx-auto my-6 max-w-6xl" onRetry={refetch} />;
 
     if (!task) {
         return (
@@ -163,21 +167,23 @@ export function TaskDetailsPage() {
                             </p>
                         </div>
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button
-                            variant="outline"
-                            className="gap-2"
-                            onClick={() => runMutation.mutate(taskId)}
-                            disabled={runMutation.isPending}
-                        >
-                            <Play className="h-4 w-4" />
-                            {t('taskDetails.runNow')}
-                        </Button>
-                        <Button className="gap-2 shadow-sm" onClick={() => navigate(`/task-definitions/${taskId}/edit`)}>
-                            <Pencil className="h-4 w-4" />
-                            {t('tasks.editTask')}
-                        </Button>
-                    </div>
+                    {isManager && (
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                            <Button
+                                variant="outline"
+                                className="gap-2"
+                                onClick={() => runMutation.mutate(taskId)}
+                                disabled={runMutation.isPending}
+                            >
+                                <Play className="h-4 w-4" />
+                                {t('taskDetails.runNow')}
+                            </Button>
+                            <Button className="gap-2 shadow-sm" onClick={() => navigate(`/task-definitions/${taskId}/edit`)}>
+                                <Pencil className="h-4 w-4" />
+                                {t('tasks.editTask')}
+                            </Button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -255,7 +261,7 @@ export function TaskDetailsPage() {
                 </InfoCard>
 
                 <InfoCard icon={Bell} title={t('taskDetails.notifications')} tone="bg-amber-500/10 text-amber-700 dark:text-amber-400">
-                    {!taskNotifications || taskNotifications.length === 0 ? (
+                    {isManager && notificationsFailed ? <LoadError onRetry={refetchNotifications} /> : !taskNotifications || taskNotifications.length === 0 ? (
                         <p className="text-muted-foreground">{t('taskDetails.noChannels')}</p>
                     ) : (
                         <ul className="space-y-2">

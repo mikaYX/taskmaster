@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { Trans, useTranslation } from 'react-i18next';
 import { getErrorMessage } from '@/api/http';
 import { getDateLocale } from '@/lib/date-locale';
+import { LoadError } from '@/components/load-error';
 
 interface TaskDelegationsSheetProps {
     task: Task | undefined;
@@ -42,7 +43,7 @@ export function TaskDelegationsSheet({ task, open, onOpenChange }: TaskDelegatio
     const { data: allUsers } = useUsers();
     const { data: allGroups } = useGroups();
 
-    const { data: delegations, isLoading: delegationsLoading } = useTaskDelegations(task?.id || 0);
+    const { data: delegations, isLoading: delegationsLoading, isLoadingError: delegationsFailed, refetch: refetchDelegations } = useTaskDelegations(task?.id || 0);
     const createDelegation = useCreateDelegation();
     const deleteDelegation = useDeleteDelegation();
 
@@ -255,6 +256,8 @@ export function TaskDelegationsSheet({ task, open, onOpenChange }: TaskDelegatio
                                 <Loader2 className="h-4 w-4 animate-spin" />
                                 {t('taskDelegations.loading')}
                             </div>
+                        ) : delegationsFailed ? (
+                            <LoadError onRetry={refetchDelegations} />
                         ) : delegations?.length === 0 ? (
                             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center">
                                 <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">

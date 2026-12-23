@@ -22,12 +22,14 @@ import { BackupHistoryTable } from '../components/backup-history';
 import { RestoreZone } from '../components/restore-zone';
 import type { RestoreZoneRef } from '../components/restore-zone';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/load-error';
 
 export function BackupSettingsPage() {
     const { t } = useTranslation();
-    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading: isSettingsLoading, isUpdating } = useSettings();
+    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading: isSettingsLoading, loadFailed, reload, isUpdating } = useSettings();
     const [backups, setBackups] = useState<BackupFile[]>([]);
     const [isHistoryLoading, setIsHistoryLoading] = useState(true);
+    const [historyFailed, setHistoryFailed] = useState(false);
     const [statusData, setStatusData] = useState<{ storagePath?: string; encryptionKeyPresent: boolean; encryptionKeyIsDefault: boolean; timezone: string; nextRunAt: string | null } | null>(null);
 
     // Restore zone state
@@ -65,8 +67,10 @@ export function BackupSettingsPage() {
             ]);
             setBackups(listRes);
             setStatusData(statusRes);
+            setHistoryFailed(false);
         } catch (e) {
             console.error('Failed to load backup data', e);
+            setHistoryFailed(true);
         } finally {
             setIsHistoryLoading(false);
         }
@@ -151,6 +155,8 @@ export function BackupSettingsPage() {
         nextRunAt: statusData?.nextRunAt ? new Date(statusData.nextRunAt) : null,
     };
 
+    if (loadFailed) return <LoadError onRetry={reload} />;
+
     if (isSettingsLoading) {
         return <div className="flex justify-center p-8"><Loader2 className="animate-spin" /></div>;
     }
@@ -211,7 +217,7 @@ export function BackupSettingsPage() {
                     </Alert>
                 )}
 
-                <div>
+                {historyFailed && !statusData ? <LoadError onRetry={fetchBackups} /> : <div>
                     <BackupHistoryTable
                         backups={backups}
                         onRefresh={handleRefresh}
@@ -219,7 +225,7 @@ export function BackupSettingsPage() {
                         isDirty={isDirty}
                         onRestore={handleRestoreBackup}
                     />
-                </div>
+                </div>}
             </section>
 
             {/* ZONE D: Restore */}

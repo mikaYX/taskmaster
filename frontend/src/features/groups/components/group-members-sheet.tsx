@@ -13,6 +13,7 @@ import { useIsSuperAdmin } from '@/stores/auth-store';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/features/todos/person-avatar';
 import { matchesSearch, personName } from '@/features/directory/text';
+import { LoadError } from '@/components/load-error';
 
 interface GroupMembersSheetProps {
     group: Group | undefined;
@@ -37,7 +38,7 @@ function MembersPanel({ group }: { group: Group }) {
     const { t } = useTranslation();
     const isSuperAdmin = useIsSuperAdmin();
     const [search, setSearch] = useState('');
-    const { data: members = [], isLoading } = useGroupMembers(group.id);
+    const { data: members = [], isLoading, isLoadingError, refetch } = useGroupMembers(group.id);
     const { data: users = [] } = useUsers(false, true);
     const addMembers = useAddGroupMembers();
     const removeMembers = useRemoveGroupMembers();
@@ -99,6 +100,8 @@ function MembersPanel({ group }: { group: Group }) {
                 <PeopleSection title={t('groupMgmt.members.current')} count={current.length}>
                     {isLoading ? (
                         <Note>{t('groupMgmt.members.loading')}</Note>
+                    ) : isLoadingError ? (
+                        <LoadError onRetry={refetch} />
                     ) : current.length === 0 ? (
                         <Note>{search ? t('directory.noMatch') : t('groupMgmt.members.empty')}</Note>
                     ) : (

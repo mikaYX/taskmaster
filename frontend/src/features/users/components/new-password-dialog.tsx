@@ -12,6 +12,7 @@ import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { Trans, useTranslation } from 'react-i18next';
 import type { CredentialsEmailStatus } from '@/api/types';
+import { copyText } from '@/lib/copy-text';
 
 interface NewPasswordDialogProps {
     open: boolean;
@@ -45,8 +46,12 @@ export function NewPasswordDialog({
         : null;
 
     const handleCopy = async () => {
-        await navigator.clipboard.writeText(password);
-        toast.success(t('userMgmt.newPassword.copied'));
+        try {
+            await copyText(password);
+            toast.success(t('userMgmt.newPassword.copied'));
+        } catch {
+            toast.error(t('common.copyFailed'));
+        }
     };
 
     const handleClose = () => {

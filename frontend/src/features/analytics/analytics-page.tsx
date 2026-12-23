@@ -7,6 +7,8 @@ import {
     FileSpreadsheet, FileText, BarChart2, BarChart3, Copy, Package, ArrowUpDown, Settings2, Plus, Minus,
     Monitor, Search, ChevronRight,
 } from 'lucide-react';
+import { format, parseISO, subDays } from 'date-fns';
+import { useToday } from '@/hooks/use-today';
 import { useUIStore } from '@/stores/ui-store';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -49,6 +51,8 @@ import {
     DEFAULT_THRESHOLDS, LEVEL_STYLES, STATUS_COLORS, getComplianceLevel, type ComplianceThresholds,
 } from './analytics-levels';
 import { AnalyticsTv } from './analytics-tv';
+import { LoadError } from '@/components/load-error';
+import { copyText } from '@/lib/copy-text';
 
 export type { ComplianceThresholds } from './analytics-levels';
 
@@ -94,15 +98,11 @@ function getComplianceColor(rate: number, t: ComplianceThresholds = DEFAULT_THRE
 }
 
 function useDateRange(period: PeriodKey) {
-    return useMemo(() => {
-        const end = new Date();
-        const start = new Date();
-        start.setDate(end.getDate() - (Number(period) - 1));
-        return {
-            startDate: start.toISOString().split('T')[0],
-            endDate: end.toISOString().split('T')[0],
-        };
-    }, [period]);
+    const today = useToday();
+    return useMemo(() => ({
+        startDate: format(subDays(parseISO(today), Number(period) - 1), 'yyyy-MM-dd'),
+        endDate: today,
+    }), [period, today]);
 }
 
 const panel = 'rounded-2xl border bg-card shadow-sm';
@@ -317,11 +317,12 @@ function OverviewTab({ period, thresholds, onSwitchTab }: { period: PeriodKey; t
     const dateRange = useDateRange(period);
     const groupBy: 'day' | 'week' = Number(period) > 14 ? 'week' : 'day';
 
-    const { data: overview, isLoading: overviewLoading } = useAnalyticsOverview(dateRange);
+    const { data: overview, isLoading: overviewLoading, isLoadingError: overviewFailed, refetch: refetchOverview } = useAnalyticsOverview(dateRange);
     const { data: trend, isLoading: trendLoading } = useAnalyticsTrend({ ...dateRange, groupBy });
     const { data: byTask } = useAnalyticsByTask({ ...dateRange, limit: 50 });
 
     if (overviewLoading) return <OverviewSkeleton />;
+    if (overviewFailed) return <LoadError onRetry={refetchOverview} />;
 
     const total = overview?.total ?? 0;
     const level = getComplianceLevel(overview?.complianceRate ?? 0, thresholds);
@@ -488,7 +489,7 @@ function CountChip({ value, tone }: { value: number; tone: 'failed' | 'success' 
 function ByTaskTab({ period, thresholds }: { period: PeriodKey; thresholds: ComplianceThresholds }) {
     const { t } = useTranslation();
     const dateRange = useDateRange(period);
-    const { data, isLoading } = useAnalyticsByTask({ ...dateRange, limit: 50 });
+    const { data, isLoading, isLoadingError, refetch } = useAnalyticsByTask({ ...dateRange, limit: 50 });
     const [query, setQuery] = useState('');
 
     const sorted = useMemo(() => {
@@ -516,6 +517,8 @@ function ByTaskTab({ period, thresholds }: { period: PeriodKey; thresholds: Comp
         >
             {isLoading ? (
                 <TableSkeleton />
+            ) : isLoadingError ? (
+                <LoadError onRetry={refetch} />
             ) : sorted.length === 0 ? (
                 <EmptyState icon={ListChecks} text={t('analytics.noDataPeriod')} />
             ) : (
@@ -553,7 +556,7 @@ function ByTaskTab({ period, thresholds }: { period: PeriodKey; thresholds: Comp
 function ByUserTab({ period, thresholds }: { period: PeriodKey; thresholds: ComplianceThresholds }) {
     const { t } = useTranslation();
     const dateRange = useDateRange(period);
-    const { data, isLoading } = useAnalyticsByUser(dateRange);
+    const { data, isLoading, isLoadingError, refetch } = useAnalyticsByUser(dateRange);
 
     const sorted = useMemo(
         () => (data ? [...data].sort((a, b) => a.complianceRate - b.complianceRate) : []),
@@ -564,6 +567,8 @@ function ByUserTab({ period, thresholds }: { period: PeriodKey; thresholds: Comp
         <Panel title={t('analytics.byUser.title')} description={t('analytics.byUser.description')}>
             {isLoading ? (
                 <TableSkeleton />
+            ) : isLoadingError ? (
+                <LoadError onRetry={refetch} />
             ) : sorted.length === 0 ? (
                 <EmptyState icon={Users} text={t('analytics.noDataPeriod')} />
             ) : (
@@ -733,9 +738,10 @@ function SummaryDialog({ open, onOpenChange, overview, byTask, dateRange }: Summ
             failed: overview?.failed ?? 0,
             missing: overview?.missing ?? 0,
         });
-        navigator.clipboard.writeText(text).then(() => {
-            toast.success(t('analytics.summaryDialog.copied'));
-        });
+        copyText(text).then(
+            () => toast.success(t('analytics.summaryDialog.copied')),
+            () => toast.error(t('common.copyFailed')),
+        );
     }, [overview, dateRange, t]);
 
     const delta = (overviewB?.complianceRate ?? 0) - (overviewA?.complianceRate ?? 0);
@@ -982,7 +988,7 @@ function ThresholdDialog({ open, onOpenChange, thresholds, onSave }: ThresholdDi
                     <div className="space-y-2">
                         <Label htmlFor="threshold-warning">{t('analytics.thresholds.warning')}</Label>
                         <div className="flex items-center gap-2">
-                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setWarning((v) => Math.max(0, v - 1))}>
+                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label={t('common.decrease')} onClick={() => setWarning((v) => Math.max(0, v - 1))}>
                                 <Minus className="h-4 w-4" />
                             </Button>
                             <Input
@@ -994,7 +1000,7 @@ function ThresholdDialog({ open, onOpenChange, thresholds, onSave }: ThresholdDi
                                 onChange={(e) => setWarning(Number(e.target.value))}
                                 className="text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
-                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setWarning((v) => Math.min(100, v + 1))}>
+                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label={t('common.increase')} onClick={() => setWarning((v) => Math.min(100, v + 1))}>
                                 <Plus className="h-4 w-4" />
                             </Button>
                         </div>
@@ -1003,7 +1009,7 @@ function ThresholdDialog({ open, onOpenChange, thresholds, onSave }: ThresholdDi
                     <div className="space-y-2">
                         <Label htmlFor="threshold-critical">{t('analytics.thresholds.critical')}</Label>
                         <div className="flex items-center gap-2">
-                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setCritical((v) => Math.max(0, v - 1))}>
+                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label={t('common.decrease')} onClick={() => setCritical((v) => Math.max(0, v - 1))}>
                                 <Minus className="h-4 w-4" />
                             </Button>
                             <Input
@@ -1015,7 +1021,7 @@ function ThresholdDialog({ open, onOpenChange, thresholds, onSave }: ThresholdDi
                                 onChange={(e) => setCritical(Number(e.target.value))}
                                 className="text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
-                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setCritical((v) => Math.min(100, v + 1))}>
+                            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label={t('common.increase')} onClick={() => setCritical((v) => Math.min(100, v + 1))}>
                                 <Plus className="h-4 w-4" />
                             </Button>
                         </div>

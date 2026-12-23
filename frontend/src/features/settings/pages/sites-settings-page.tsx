@@ -39,6 +39,7 @@ import { COMMON_TIMEZONES } from '@/lib/timezones';
 import { SettingsSection } from '../components/settings-section';
 import { useSettings } from '../hooks/use-settings';
 import { toast } from 'sonner';
+import { LoadError } from '@/components/load-error';
 
 const SITE_COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES', 'RO', 'TN', 'CH', 'TR'] as const;
 // Radix Select forbids an empty value, so "inherit the global country" needs a sentinel.
@@ -53,7 +54,7 @@ export function SitesSettingsPage() {
     const { getSetting } = useSettings();
     const globalCountry = getSetting('app.country') || 'FR';
 
-    const { data: sites = [], isLoading } = useQuery({
+    const { data: sites = [], isLoading, isLoadingError, refetch } = useQuery({
         queryKey: ['sites'],
         queryFn: () => sitesApi.findAll(),
     });
@@ -116,6 +117,8 @@ export function SitesSettingsPage() {
                     <Skeleton className="h-32 rounded-xl" />
                     <Skeleton className="h-32 rounded-xl" />
                 </div>
+            ) : isLoadingError ? (
+                <LoadError onRetry={refetch} />
             ) : sites.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center">
                     <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">

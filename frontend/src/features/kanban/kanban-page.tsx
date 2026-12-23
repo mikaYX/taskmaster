@@ -12,13 +12,14 @@ import { cn } from '@/lib/utils';
 import { BoardView } from './kanban-board';
 import { KanbanTrashDialog } from './kanban-dialogs';
 import { NewBoardDialog } from './new-board-dialog';
+import { LoadError } from '@/components/load-error';
 
 const SCOPE_ICON = { PRIVATE: Lock, TEAM: Users, SITE: Building2 } as const;
 
 function BoardsPage() {
     const { t } = useTranslation();
     const [params, setParams] = useSearchParams();
-    const { data: boards = [], isLoading } = useBoards();
+    const { data: boards = [], isLoading, isLoadingError, refetch } = useBoards();
     const createBoard = useCreateBoard();
     const role = useAuthStore((state) => state.role);
     const sites = useAuthStore((state) => state.sites) ?? [];
@@ -57,6 +58,8 @@ function BoardsPage() {
                 <div className="flex h-64 items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
+            ) : isLoadingError ? (
+                <LoadError onRetry={refetch} />
             ) : !current ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/20 px-6 py-16 text-center">
                     <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">

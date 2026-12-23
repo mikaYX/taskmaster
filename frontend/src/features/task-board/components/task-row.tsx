@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Check, X, ExternalLink, Users, Building2, FileText, AlertTriangle, Loader2, ClipboardList } from 'lucide-react';
@@ -7,17 +6,20 @@ import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { tasksApi } from "@/api/tasks";
 import { useMutation } from "@tanstack/react-query";
-import { ExecutionDialog } from './execution-dialog';
 import { UrgentBadge } from './urgent-badge';
 import { isClosingSoon } from '../lib/task-board-utils';
 import { format, parseISO, isPast, isSameDay } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import type { Locale } from 'date-fns';
 
+/** What the execution dialog is opened for. */
+export type ExecutionMode = 'SUCCESS' | 'FAILED' | 'REPORT';
+
 interface TaskRowProps {
     item: BoardItem;
     onStatusChange: (data: { taskId: number; date: string; status: TaskStatusValue; comment?: string }) => void;
     onAdminAction?: (item: BoardItem) => void;
+    onExecute?: (item: BoardItem, mode: ExecutionMode) => void;
     readonly?: boolean;
     isUpdating?: boolean;
     compact?: boolean;
@@ -88,10 +90,9 @@ function formatDateTimeRange(startStr: string, endStr: string, locale: Locale): 
     return `${format(start, fmt, { locale })} – ${format(end, fmt, { locale })}`;
 }
 
-export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdating = false, compact = false }: TaskRowProps) {
+export function TaskRow({ item, onStatusChange, onAdminAction, onExecute, readonly, isUpdating = false, compact = false }: TaskRowProps) {
     const { t, i18n } = useTranslation();
     const locale = i18n.resolvedLanguage?.startsWith('fr') ? fr : enUS;
-    const [executionStatus, setExecutionStatus] = useState<'SUCCESS' | 'FAILED' | 'REPORT' | null>(null);
     const { role } = useAuthStore();
     const isRunning = item.status === 'RUNNING';
     // Only a super admin may change a finished status (the API refuses anyone else).
@@ -253,7 +254,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                                     className="h-8 w-8 rounded-lg text-emerald-500 hover:text-emerald-400 hover:bg-emerald-500/10"
                                     disabled={isUpdating}
                                     aria-label={t('taskBoard.validateTask', { name: item.taskName })}
-                                    onClick={() => item.executionChecklist?.length ? setExecutionStatus('SUCCESS') : onStatusChange({ taskId: item.taskId, date: item.instanceDate, status: 'SUCCESS' })}
+                                    onClick={() => item.executionChecklist?.length ? onExecute?.(item, 'SUCCESS') : onStatusChange({ taskId: item.taskId, date: item.instanceDate, status: 'SUCCESS' })}
                                 >
                                     <>{isUpdating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</>
                                 </Button>
@@ -263,7 +264,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                                     className="h-8 w-8 rounded-lg text-rose-500 hover:text-rose-400 hover:bg-rose-500/10"
                                     disabled={isUpdating}
                                     aria-label={t('taskBoard.failTask', { name: item.taskName })}
-                                    onClick={() => setExecutionStatus('FAILED')}
+                                    onClick={() => onExecute?.(item, 'FAILED')}
                                 >
                                     <X className="h-4 w-4" />
                                 </Button>
@@ -277,7 +278,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                                 className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"
                                 aria-label={t('execution.report')}
                                 title={t('execution.report')}
-                                onClick={() => setExecutionStatus('REPORT')}
+                                onClick={() => onExecute?.(item, 'REPORT')}
                             >
                                 <ClipboardList className="h-4 w-4" />
                             </Button>
@@ -314,8 +315,6 @@ export function TaskRow({ item, onStatusChange, onAdminAction, readonly, isUpdat
                     </div>
                 )}
             </div>
-
-            {executionStatus && <ExecutionDialog item={item} status={executionStatus === 'FAILED' ? 'FAILED' : 'SUCCESS'} readOnly={executionStatus === 'REPORT'} onClose={() => setExecutionStatus(null)} />}
 
         </>
     );

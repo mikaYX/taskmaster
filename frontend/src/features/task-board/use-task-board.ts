@@ -1,13 +1,15 @@
 import { useAuthStore } from '@/stores/auth-store';
 import { useSiteStore } from '@/stores/site-store';
 import { useState, useCallback, useRef } from 'react';
-import { isBefore, startOfDay } from 'date-fns';
+import { isBefore, parseISO, startOfDay } from 'date-fns';
 import { useQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { tasksApi } from '@/api/tasks';
 import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { ApiError } from '@/api/http';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import { useToday } from '@/hooks/use-today';
+import { resolveViewRange, snapshotViewRange } from './lib/board-views';
 import { bucketOf, clampDateRange, loadTaskBoardPreferences, saveTaskBoardPreferences } from './lib/task-board-utils';
 
 export function useTaskBoard(filters: { filterUserId?: number; filterGroupId?: number; searchQuery?: string; refetchInterval?: number } = {}) {
@@ -25,6 +27,14 @@ export function useTaskBoard(filters: { filterUserId?: number; filterGroupId?: n
     const [prefs] = useState(() => loadTaskBoardPreferences());
 
     const [dateRange, setDateRangeInternal] = useState(prefs.dateRange);
+
+    // A new day started: "today" and "last N days" follow it, dates picked by hand stay.
+    const today = useToday();
+    const [rangeDay, setRangeDay] = useState(today);
+    if (rangeDay !== today) {
+        setRangeDay(today);
+        setDateRangeInternal(resolveViewRange(snapshotViewRange(dateRange, parseISO(rangeDay))));
+    }
     const [showCompleted, setShowCompletedInternal] = useState(prefs.showCompleted);
 
     // Track manual preference separately to handle "return from history" scenario

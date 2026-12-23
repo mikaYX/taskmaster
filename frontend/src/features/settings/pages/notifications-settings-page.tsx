@@ -18,6 +18,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
 import type { NotificationChannel } from "@/api/notifications";
+import { LoadError } from '@/components/load-error';
 
 const createChannelSchema = (t: (key: string) => string) => z.object({
     name: z.string().min(1, t('settings.notifications.validation.nameRequired')),
@@ -31,7 +32,7 @@ type ChannelFormValues = z.infer<ReturnType<typeof createChannelSchema>>;
 export function NotificationsSettingsPage() {
     const { t } = useTranslation();
     const channelSchema = createChannelSchema(t);
-    const { data: channels, isLoading } = useChannels();
+    const { data: channels, isLoading, isLoadingError, refetch } = useChannels();
     const createMutation = useCreateChannel();
     const updateMutation = useUpdateChannel();
     const deleteMutation = useDeleteChannel();
@@ -184,6 +185,7 @@ export function NotificationsSettingsPage() {
                     </Button>
                 }
             >
+            {isLoadingError && <LoadError onRetry={refetch} />}
             {channels && channels.length === 0 && (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center">
                     <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">

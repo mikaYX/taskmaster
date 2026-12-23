@@ -31,6 +31,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+import { LoadError } from '@/components/load-error';
 
 type AuthCapabilities = Record<string, { implemented: boolean; configured: boolean; enabled: boolean; effectiveEnabled: boolean }> | null;
 type AuthTestResults = Record<string, { status: 'idle' | 'testing' | 'success' | 'error' | 'timeout'; message?: string }>;
@@ -121,7 +122,7 @@ function ProviderStatus({ enabled, valid }: { enabled: boolean; valid: boolean }
 export function AuthSettingsPage() {
     const { t } = useTranslation();
 
-    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading, isUpdating, emailConfigStatus } = useSettings();
+    const { settings, getSetting, getSettingAsBool, updateSettings, isLoading, loadFailed, reload, isUpdating, emailConfigStatus } = useSettings();
     const isInitialized = useRef(false);
     const [providerTab, setProviderTab] = useState('azure');
     const [activeTab, setActiveTab] = useState('auth');
@@ -444,6 +445,8 @@ export function AuthSettingsPage() {
         // But for UX, we show toast.
         toast.success(t('authPage.settingsUpdated'));
     };
+
+    if (loadFailed) return <LoadError onRetry={reload} />;
 
     if (isLoading || isLoadingCaps) {
         return (
@@ -1550,6 +1553,7 @@ export function AuthSettingsPage() {
                                                                 type="button"
                                                                 variant="outline"
                                                                 size="icon"
+                                                                aria-label={t('common.decrease')}
                                                                 className="h-10 w-10 shrink-0"
                                                                 onClick={() => {
                                                                     const val = parseInt(String(field.value) || '0', 10);
@@ -1572,6 +1576,7 @@ export function AuthSettingsPage() {
                                                                 type="button"
                                                                 variant="outline"
                                                                 size="icon"
+                                                                aria-label={t('common.increase')}
                                                                 className="h-10 w-10 shrink-0"
                                                                 onClick={() => {
                                                                     const val = parseInt(String(field.value) || '0', 10);

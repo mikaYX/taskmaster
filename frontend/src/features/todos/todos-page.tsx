@@ -72,6 +72,7 @@ import { useUndoableDelete } from './use-undoable-delete';
 import { DeleteTodoDialog } from './delete-todo-dialog';
 import { toast } from 'sonner';
 import { DateInput } from '@/components/ui/date-input';
+import { LoadError } from '@/components/load-error';
 
 type TodoScope = 'PRIVATE' | 'COLLECTIVE';
 type DueFilter = 'all' | 'overdue' | 'today' | 'week';
@@ -133,10 +134,11 @@ function TodosPageContent() {
     const isManager = role === 'MANAGER' || role === 'ADMIN' || role === 'SUPER_ADMIN';
     const canManage = activeTab === 'PRIVATE' || isManager;
 
-    const { data: privateTodos, isLoading: loadingPrivate } = useTodos('PRIVATE');
-    const { data: collectiveTodos, isLoading: loadingCollective } = useTodos('COLLECTIVE');
-    const todos = activeTab === 'PRIVATE' ? privateTodos : collectiveTodos;
-    const isLoading = activeTab === 'PRIVATE' ? loadingPrivate : loadingCollective;
+    const privateList = useTodos('PRIVATE');
+    const collectiveList = useTodos('COLLECTIVE');
+    const { data: privateTodos } = privateList;
+    const { data: collectiveTodos } = collectiveList;
+    const { data: todos, isLoading, isLoadingError, refetch } = activeTab === 'PRIVATE' ? privateList : collectiveList;
     // The todolist gathers every site of the person; the header only says where a new todo goes.
     const sites = useAuthStore((state) => state.sites) ?? [];
     const headerSiteId = useSiteStore((state) => state.currentSiteId);
@@ -785,6 +787,8 @@ function TodosPageContent() {
                 <Skeleton className="h-16 w-full rounded-xl" />
                 <Skeleton className="h-16 w-full rounded-xl" />
             </div>
+        ) : isLoadingError ? (
+            <LoadError onRetry={refetch} />
         ) : (
             <div className="space-y-6">
                 {visible.active.length === 0 && visible.completed.length === 0 ? (

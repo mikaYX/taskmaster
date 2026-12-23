@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/stores';
-import { AnalyticsGuard, BoardGate } from './auth-guard';
+import { AnalyticsGuard, AuthGuard, BoardGate, GuestGuard } from './auth-guard';
+import { readReturnPath, saveReturnPath } from '@/lib/return-path';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
@@ -74,5 +75,35 @@ describe('TV screens only open their own page', () => {
         signedInAs(role);
         open('/analytics');
         expect(screen.getByText('ANALYTICS')).toBeDefined();
+    });
+});
+
+describe('login', () => {
+    beforeEach(() => {
+        sessionStorage.clear();
+        useAuthStore.getState().clearSession();
+    });
+    const openLogin = () => render(
+        <MemoryRouter initialEntries={['/login']}>
+            <Routes>
+                <Route path="/login" element={<GuestGuard><div>LOGIN</div></GuestGuard>} />
+                <Route path="/" element={<AuthGuard><div>HOME</div></AuthGuard>} />
+                <Route path="/task-definitions/:id" element={<AuthGuard><div>TASK</div></AuthGuard>} />
+            </Routes>
+        </MemoryRouter>,
+    );
+
+    it('leads to the page that asked for it, once', () => {
+        saveReturnPath('/task-definitions/5');
+        signedInAs('USER');
+        openLogin();
+        expect(screen.getByText('TASK')).toBeDefined();
+        expect(readReturnPath()).toBe('/');
+    });
+
+    it('leads to the home page otherwise', () => {
+        signedInAs('USER');
+        openLogin();
+        expect(screen.getByText('HOME')).toBeDefined();
     });
 });

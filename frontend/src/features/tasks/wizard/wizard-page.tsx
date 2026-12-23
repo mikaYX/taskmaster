@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { useForm, FormProvider } from "react-hook-form";
@@ -60,6 +60,11 @@ export default function WizardPage() {
 
     const { trigger, getValues } = methods;
 
+    // Held until everything is saved: the task exists before its notifications and its
+    // file are sent, so a second click would create it again.
+    const sending = useRef(false);
+    const [isSending, setIsSending] = useState(false);
+
 
 
     const handleNext = async () => {
@@ -87,7 +92,7 @@ export default function WizardPage() {
         } else if (currentStep === 3) {
             valid = true;
         } else {
-            onSubmit();
+            void submitOnce();
             return;
         }
 
@@ -98,6 +103,18 @@ export default function WizardPage() {
 
     const handleBack = () => {
         setCurrentStep(prev => Math.max(0, prev - 1));
+    };
+
+    const submitOnce = async () => {
+        if (sending.current) return;
+        sending.current = true;
+        setIsSending(true);
+        try {
+            await onSubmit();
+        } finally {
+            sending.current = false;
+            setIsSending(false);
+        }
     };
 
     const onSubmit = async () => {
@@ -224,7 +241,7 @@ export default function WizardPage() {
                     onNext={handleNext}
                     onBack={handleBack}
                     canNext={true}
-                    isSubmitting={createTaskMutation.isPending}
+                    isSubmitting={isSending}
                     nextLabel={currentStep === 4 ? t('taskWizard.createButton') : t('common.next')}
                 >
                     <div className="min-h-[300px]">

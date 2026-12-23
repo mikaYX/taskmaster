@@ -18,6 +18,7 @@ import { UserActions } from './components/user-actions';
 import { UserFormDialog } from './components/user-form-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
 import { GuestLinkDialog } from './components/guest-link-dialog';
+import { LoadError } from '@/components/load-error';
 
 /** Pill colour per role. */
 const ROLE_TONE: Record<string, string> = {
@@ -36,7 +37,7 @@ export function UsersList() {
     const [search, setSearch] = useState('');
     const [site, setSite] = useState('all');
     const [role, setRole] = useState('all');
-    const { data: users = [], isLoading } = useUsers(showDeleted, true);
+    const { data: users = [], isLoading, isLoadingError, refetch } = useUsers(showDeleted, true);
     const { data: sites = [] } = useSites();
     const showSites = sites.length > 1;
 
@@ -131,6 +132,8 @@ export function UsersList() {
                             </div>
                         ))}
                     </div>
+                ) : isLoadingError ? (
+                    <LoadError className="m-4" onRetry={refetch} />
                 ) : shown.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                         {users.length === 0 ? (

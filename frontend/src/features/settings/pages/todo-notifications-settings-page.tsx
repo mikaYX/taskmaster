@@ -6,6 +6,7 @@ import { useChannels } from '@/hooks/use-notifications';
 import { SettingsSection } from '../components/settings-section';
 import { CHANNEL_ICON, CHANNEL_TONE, TODO_CHANNELS_SETTING } from '../components/channel-style';
 import { useSettings } from '../hooks/use-settings';
+import { LoadError } from '@/components/load-error';
 
 /** What a channel does for a todo: email and push reach each person, the others the whole team. */
 const reachKey = (type: string) =>
@@ -19,8 +20,8 @@ const reachKey = (type: string) =>
  */
 export function TodoNotificationsSettingsPage() {
     const { t } = useTranslation();
-    const { data: channels, isLoading } = useChannels();
-    const { getSetting, updateSetting } = useSettings();
+    const { data: channels, isLoading, isLoadingError, refetch } = useChannels();
+    const { getSetting, updateSetting, isLoading: settingsLoading, loadFailed, reload } = useSettings();
 
     const raw = getSetting<unknown>(TODO_CHANNELS_SETTING);
     const selected = Array.isArray(raw) ? (raw as number[]) : [];
@@ -30,7 +31,10 @@ export function TodoNotificationsSettingsPage() {
         updateSetting({ key: TODO_CHANNELS_SETTING, value: next });
     };
 
-    if (isLoading) {
+    if (loadFailed) return <LoadError onRetry={reload} />;
+    if (isLoadingError) return <LoadError onRetry={refetch} />;
+
+    if (isLoading || settingsLoading) {
         return <div className="flex justify-center p-8"><Loader2 className="animate-spin" /></div>;
     }
 

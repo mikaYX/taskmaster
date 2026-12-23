@@ -16,13 +16,14 @@ import type { Group, User } from '@/api/types';
 import { GroupActions } from './components/group-actions';
 import { GroupFormDialog } from './components/group-form-dialog';
 import { GroupMembersSheet } from './components/group-members-sheet';
+import { LoadError } from '@/components/load-error';
 
 const FACES = 4;
 
 /** Groups of every site the caller manages, with the people in them. */
 export function GroupsList() {
     const { t } = useTranslation();
-    const { data: groups = [], isLoading } = useGroups(true, true);
+    const { data: groups = [], isLoading, isLoadingError, refetch } = useGroups(true, true);
     const { data: sites = [] } = useSites();
     const { data: users } = useUsers();
     const showSites = sites.length > 1;
@@ -77,6 +78,8 @@ export function GroupsList() {
                             </div>
                         ))}
                     </div>
+                ) : isLoadingError ? (
+                    <LoadError className="m-4" onRetry={refetch} />
                 ) : shown.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                         {groups.length === 0 ? (

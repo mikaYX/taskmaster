@@ -57,7 +57,7 @@ import { Label } from '@/components/ui/label';
 import { useTasks } from '@/hooks/use-tasks';
 import { useUsers } from '@/hooks/use-users';
 import { useGroups } from '@/hooks/use-groups';
-import { useIsAdminOrManager, useIsGuest } from '@/stores/auth-store';
+import { useIsAdminOrManager } from '@/stores/auth-store';
 import { TaskActions } from './components/task-actions';
 // import { TaskFormDialog } from './components/task-form-dialog'; // REMOVED
 import { BulkDelegationDialog } from './components/bulk-delegation-dialog';
@@ -71,6 +71,7 @@ import { TaskDelegationsSheet } from './components/task-delegations-sheet';
 import type { Task } from '@/api/types';
 
 import { PERIODICITY_TONE } from './task-style';
+import { LoadError } from '@/components/load-error';
 
 
 
@@ -87,13 +88,12 @@ import { PERIODICITY_TONE } from './task-style';
 export function TasksPage() {
     const { t } = useTranslation();
     const isManager = useIsAdminOrManager();
-    const isGuest = useIsGuest();
 
     const [showInactive, setShowInactive] = useState(false);
     const [filterUserId, setFilterUserId] = useState<number | undefined>(undefined);
     const [filterGroupId, setFilterGroupId] = useState<number | undefined>(undefined);
 
-    const { data: tasks, isLoading } = useTasks(showInactive, filterUserId, filterGroupId);
+    const { data: tasks, isLoading, isLoadingError, refetch } = useTasks(showInactive, filterUserId, filterGroupId);
 
     const { data: users } = useUsers();
     const { data: groups } = useGroups();
@@ -174,7 +174,7 @@ export function TasksPage() {
 
     // Count stats
     // Selection only counts what is still listed: a filter or a search must not delegate hidden tasks.
-    const selectable = isManager && !isGuest;
+    const selectable = isManager;
     const selectedTasks = (processedTasks ?? []).filter(task => selectedIds.has(task.id));
     const allSelected = !!processedTasks?.length && selectedTasks.length === processedTasks.length;
     const activeSelected = selectedTasks.filter(task => task.isActive);
@@ -324,24 +324,24 @@ export function TasksPage() {
                         <p className="text-sm text-muted-foreground">{t('tasks.description')}</p>
                     </div>
                 </div>
-                {!isGuest && (
-                    <div className="flex gap-2">
-                        <Button variant="outline" className="gap-2" onClick={() => navigate('/task-definitions/archive')}>
-                            <Archive className="h-4 w-4" />
-                            {t('taskList.archiveLink')}
-                        </Button>
-                        {isManager && (
+                <div className="flex gap-2">
+                    <Button variant="outline" className="gap-2" onClick={() => navigate('/task-definitions/archive')}>
+                        <Archive className="h-4 w-4" />
+                        {t('taskList.archiveLink')}
+                    </Button>
+                    {isManager && (
+                        <>
                             <Button variant="outline" className="gap-2" onClick={() => navigate('/task-definitions/templates')}>
                                 <Copy className="h-4 w-4" />
                                 {t('taskTemplates.link')}
                             </Button>
-                        )}
-                        <Button onClick={handleCreate} className="gap-2 shadow-sm">
-                            <Plus className="h-4 w-4" />
-                            {t('tasks.addTask')}
-                        </Button>
-                    </div>
-                )}
+                            <Button onClick={handleCreate} className="gap-2 shadow-sm">
+                                <Plus className="h-4 w-4" />
+                                {t('tasks.addTask')}
+                            </Button>
+                        </>
+                    )}
+                </div>
             </div>
 
             {/* ========== STATS ========== */}
@@ -353,7 +353,7 @@ export function TasksPage() {
                         </span>
                         <span className="min-w-0">
                             <span className="block text-xl font-semibold leading-none tabular-nums">
-                                {isLoading ? '–' : value}
+                                {isLoading || isLoadingError ? '–' : value}
                             </span>
                             <span className="mt-1 block truncate text-xs text-muted-foreground">{t(`taskList.stats.${key}`)}</span>
                         </span>
@@ -504,6 +504,8 @@ export function TasksPage() {
                             </div>
                         ))}
                     </div>
+                ) : isLoadingError ? (
+                    <LoadError className="m-4" onRetry={refetch} />
                 ) : tasks?.length === 0 ? (
                     /* ========== EMPTY STATE ========== */
                     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
@@ -514,7 +516,7 @@ export function TasksPage() {
                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                             {t('taskList.emptyBody')}
                         </p>
-                        {!isGuest && (
+                        {isManager && (
                             <Button className="mt-6 gap-2" onClick={handleCreate}>
                                 <Plus className="h-4 w-4" />
                                 {t('tasks.addTask')}
@@ -651,7 +653,7 @@ export function TasksPage() {
                                             {renderDelegations(task)}
                                         </TableCell>
                                         <TableCell className="py-3.5 pr-4 text-right">
-                                            {!isGuest && (
+                                            {isManager && (
                                                 <TaskActions
                                                     task={task}
                                                     onEdit={handleEdit}

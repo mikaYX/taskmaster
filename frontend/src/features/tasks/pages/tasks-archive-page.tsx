@@ -10,12 +10,15 @@ import { useTranslation } from "react-i18next";
 import { getDateLocale } from "@/lib/date-locale";
 
 import type { Task } from "@/api/types";
+import { LoadError } from '@/components/load-error';
+import { useIsAdminOrManager } from '@/stores/auth-store';
 
 export function TasksArchivePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const isManager = useIsAdminOrManager();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isLoadingError, refetch } = useQuery({
     queryKey: ["tasks", "archived"],
     queryFn: () => tasksApi.getArchivedTasks(),
   });
@@ -49,6 +52,8 @@ export function TasksArchivePage() {
         <div className="text-center py-12 text-muted-foreground animate-pulse">
           {t("taskArchive.loading")}
         </div>
+      ) : isLoadingError ? (
+        <LoadError onRetry={refetch} />
       ) : data?.length === 0 ? (
         <div className="text-center py-12 border rounded-lg bg-muted/20">
           <Archive className="mx-auto h-12 w-12 text-muted-foreground mb-4 opacity-50" />
@@ -85,15 +90,17 @@ export function TasksArchivePage() {
                     )}
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleRestore(task.id)}
-                  className="shrink-0"
-                >
-                  <RotateCcw className="mr-2 h-4 w-4" />
-                  {t("taskArchive.restore")}
-                </Button>
+                {isManager && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleRestore(task.id)}
+                    className="shrink-0"
+                  >
+                    <RotateCcw className="mr-2 h-4 w-4" />
+                    {t("taskArchive.restore")}
+                  </Button>
+                )}
               </div>
             </Card>
           ))}

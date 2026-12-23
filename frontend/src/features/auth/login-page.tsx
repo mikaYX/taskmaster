@@ -13,6 +13,7 @@ import { ClipboardCheck, Fingerprint } from 'lucide-react';
 import { useLogin, useVerifyMfaLogin, usePasskeyLogin } from '@/hooks';
 import { settingsApi } from '@/api/settings';
 import { authApi } from '@/api/auth';
+import { readReturnPath } from '@/lib/return-path';
 
 function parseLoginSearch(search: string) {
     const params = new URLSearchParams(search);
@@ -54,7 +55,7 @@ export function LoginPage() {
     useEffect(() => {
         if (ssoTicket) {
             authApi.exchangeSsoTicket(ssoTicket).then(() => {
-                window.location.replace('/');
+                window.location.replace(readReturnPath());
             }).catch(() => {
                 toast.error(t('auth.ssoFailed'));
             });

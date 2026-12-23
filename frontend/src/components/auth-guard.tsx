@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useIsAuthenticated, useAuthLoading, useAuthStore } from '@/stores';
 import { Skeleton } from '@/components/ui/skeleton';
+import { clearReturnPath, readReturnPath } from '@/lib/return-path';
 
 interface AuthGuardProps {
     children: React.ReactNode;
@@ -18,7 +20,11 @@ interface AuthGuardProps {
 export function AuthGuard({ children }: AuthGuardProps) {
     const isAuthenticated = useIsAuthenticated();
     const isLoading = useAuthLoading();
-    const location = useLocation();
+
+    // Signed in and on a page: the one asked for before the login has been served.
+    useEffect(() => {
+        if (isAuthenticated && !isLoading) clearReturnPath();
+    }, [isAuthenticated, isLoading]);
 
     if (isLoading) {
         return (
@@ -33,7 +39,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
 
     if (!isAuthenticated) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        return <Navigate to="/login" replace />;
     }
 
     return <>{children}</>;
@@ -42,7 +48,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
 /**
  * Guest Guard.
  * 
- * Redirects authenticated users away from login page.
+ * Redirects authenticated users away from login page, to the page they had asked for.
  */
 export function GuestGuard({ children }: AuthGuardProps) {
     const isAuthenticated = useIsAuthenticated();
@@ -57,7 +63,7 @@ export function GuestGuard({ children }: AuthGuardProps) {
     }
 
     if (isAuthenticated) {
-        return <Navigate to="/" replace />;
+        return <Navigate to={readReturnPath()} replace />;
     }
 
     return <>{children}</>;

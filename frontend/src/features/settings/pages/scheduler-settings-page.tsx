@@ -15,11 +15,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { getDateLocale } from '@/lib/date-locale';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/load-error';
 
 export function SchedulerSettingsPage() {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
-    const { settings, getSetting, isLoading } = useSettings();
+    const { settings, getSetting, isLoading, loadFailed, reload } = useSettings();
     // `enabled` is derived from `settings` during render (not synced via effect);
     // `enabledOverride` holds the optimistic value between a toggle click and the
     // settings query re-fetch, and is only ever reset back on failure.
@@ -30,7 +31,7 @@ export function SchedulerSettingsPage() {
     const [togglingJobName, setTogglingJobName] = useState<string | null>(null);
 
     // Fetch Jobs Status
-    const { data: jobs, isLoading: isLoadingJobs } = useQuery({
+    const { data: jobs, isLoading: isLoadingJobs, isLoadingError: jobsFailed, refetch: refetchJobs } = useQuery({
         queryKey: ['system-jobs'],
         queryFn: schedulerApi.getJobs,
         refetchInterval: 30000,
@@ -101,6 +102,8 @@ export function SchedulerSettingsPage() {
         }
     };
 
+    if (loadFailed) return <LoadError onRetry={reload} />;
+
     if (isLoading) {
         return (
             <div className="flex items-center justify-center h-64">
@@ -156,6 +159,8 @@ export function SchedulerSettingsPage() {
                         <Skeleton className="h-16 rounded-xl" />
                         <Skeleton className="h-16 rounded-xl" />
                     </div>
+                ) : jobsFailed ? (
+                    <LoadError onRetry={refetchJobs} />
                 ) : !jobs || jobs.length === 0 ? (
                     <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">{t('schedulerSettings.noJobs')}</p>
                 ) : (

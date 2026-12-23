@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/alert';
 import type { GuestViewName, User } from '@/api/types';
 import { getDateLocale } from '@/lib/date-locale';
+import { copyText } from '@/lib/copy-text';
 
 interface GuestLinkDialogProps {
     open: boolean;
@@ -109,7 +110,7 @@ export function GuestLinkDialog({ open, onOpenChange }: GuestLinkDialogProps) {
 
     const copyLink = async (link: IssuedLink) => {
         try {
-            await navigator.clipboard.writeText(link.url);
+            await copyText(link.url);
             toast.success(t('userMgmt.guest.toasts.copied'));
         } catch {
             toast.error(t('userMgmt.guest.toasts.copyFailed'));

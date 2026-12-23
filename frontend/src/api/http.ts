@@ -1,4 +1,5 @@
 import { useSiteStore } from '@/stores/site-store';
+import { saveReturnPath } from '@/lib/return-path';
 
 /**
  * API Error class for typed error handling.
@@ -171,6 +172,7 @@ async function handleTokenRefresh(): Promise<RefreshResult> {
 function handleAuthFailure(): void {
     // Only redirect if not already on login page
     if (!window.location.pathname.includes('/login')) {
+        saveReturnPath(window.location.pathname + window.location.search);
         window.location.href = '/login';
     }
 }

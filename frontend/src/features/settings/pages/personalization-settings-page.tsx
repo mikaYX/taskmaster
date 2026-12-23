@@ -19,6 +19,7 @@ import {
 } from '@/features/auth/login-card-style';
 import { accentContrastRatio, accentForeground, isValidAccentColor } from '@/lib/accent-color';
 import { toast } from 'sonner';
+import { LoadError } from '@/components/load-error';
 const THEME_COLORS = {
     default: '#3b82f6',
     blue: '#0ea5e9',
@@ -111,7 +112,7 @@ function AlignmentToggle({ value, onChange, options, labelledBy }: AlignmentTogg
 export function PersonalizationSettingsPage() {
     const { t } = useTranslation();
     const { setTheme: setSystemTheme } = useTheme();
-    const { settings, getSetting, updateSetting, isLoading, isUpdating } = useSettings();
+    const { settings, getSetting, updateSetting, isLoading, loadFailed, reload, isUpdating } = useSettings();
 
     // Auto-save settings (appearance)
     const [displayMode, setDisplayMode] = useState<'light' | 'dark' | 'system'>('system');
@@ -488,6 +489,8 @@ export function PersonalizationSettingsPage() {
 
     const getThemeColorLabel = (themeName: string) => t(`generalSettings.themeColors.${themeName}`);
 
+    if (loadFailed) return <LoadError onRetry={reload} />;
+
     if (isLoading) {
         return (
             <div className="flex items-center justify-center h-64">
@@ -580,6 +583,7 @@ export function PersonalizationSettingsPage() {
                                         <Button
                                             size="icon"
                                             variant="destructive"
+                                            aria-label={t('common.remove')}
                                             className="absolute top-2 right-2 h-6 w-6"
                                             onClick={handleResetLogo}
                                         >
@@ -616,6 +620,7 @@ export function PersonalizationSettingsPage() {
                                         <Button
                                             size="icon"
                                             variant="destructive"
+                                            aria-label={t('common.remove')}
                                             className="absolute top-2 right-2 h-6 w-6"
                                             onClick={handleRemoveLogoDark}
                                         >
@@ -652,6 +657,7 @@ export function PersonalizationSettingsPage() {
                                         <Button
                                             size="icon"
                                             variant="destructive"
+                                            aria-label={t('common.remove')}
                                             className="absolute top-2 right-2 h-6 w-6"
                                             onClick={handleResetFavicon}
                                         >
@@ -715,6 +721,7 @@ export function PersonalizationSettingsPage() {
                                         <Button
                                             size="icon"
                                             variant="destructive"
+                                            aria-label={t('common.remove')}
                                             className="absolute top-2 right-2 h-6 w-6"
                                             onClick={handleResetWallpaper}
                                         >

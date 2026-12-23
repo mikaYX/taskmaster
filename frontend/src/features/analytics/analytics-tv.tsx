@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAnalyticsByTask, useAnalyticsOverview, useAnalyticsTrend } from '@/hooks/use-analytics';
 import { AttentionList, ComplianceGauge, DistributionBar, EmptyState, StatusPill, TrendChart } from './analytics-visuals';
 import { STATUS_COLORS, getComplianceLevel, type ComplianceThresholds } from './analytics-levels';
+import { LoadError } from '@/components/load-error';
 
 const REFRESH_MS = 30_000;
 
@@ -33,7 +34,7 @@ export function AnalyticsTv({ dateRange, periodLabel, groupBy, thresholds, canEx
     const { t, i18n } = useTranslation();
     const now = useClock();
 
-    const { data: overview, isLoading, dataUpdatedAt } = useAnalyticsOverview(dateRange, REFRESH_MS);
+    const { data: overview, isLoading, isLoadingError, refetch, dataUpdatedAt } = useAnalyticsOverview(dateRange, REFRESH_MS);
     const { data: trend } = useAnalyticsTrend({ ...dateRange, groupBy }, REFRESH_MS);
     const { data: byTask } = useAnalyticsByTask({ ...dateRange, limit: 50 }, REFRESH_MS);
 
@@ -89,6 +90,8 @@ export function AnalyticsTv({ dateRange, periodLabel, groupBy, thresholds, canEx
                     <Skeleton className="h-[420px] rounded-3xl" />
                     <Skeleton className="h-[420px] rounded-3xl xl:col-span-2" />
                 </div>
+            ) : isLoadingError ? (
+                <LoadError onRetry={refetch} />
             ) : (
                 <>
                     {/* Hero + KPIs */}

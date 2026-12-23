@@ -11,6 +11,8 @@ interface Props {
   variant?: ErrorFallbackVariant;
   /** Nom du contexte affiché dans le fallback (ex: "Tableau de bord") */
   context?: string;
+  /** Quand cette valeur change, l'erreur affichée est effacée */
+  resetKey?: string;
   /** Callback optionnel pour reporter l'erreur vers un service externe */
   onError?: (error: Error, info: ErrorInfo) => void;
 }
@@ -29,9 +31,9 @@ interface State {
  *   </ErrorBoundary>
  *
  * Usage par feature (App.tsx) :
- *   <ErrorBoundary variant="section" context="Tableau de bord">
+ *   <PageErrorBoundary context="Tableau de bord">
  *     <TaskBoardPage />
- *   </ErrorBoundary>
+ *   </PageErrorBoundary>
  */
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
@@ -48,6 +50,10 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error(`[ErrorBoundary:${context}] Uncaught error:`, error, info.componentStack);
 
     this.props.onError?.(error, info);
+  }
+
+  componentDidUpdate(previous: Props): void {
+    if (this.state.hasError && previous.resetKey !== this.props.resetKey) this.handleReset();
   }
 
   handleReset = (): void => {

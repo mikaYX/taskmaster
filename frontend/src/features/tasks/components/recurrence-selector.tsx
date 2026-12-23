@@ -139,7 +139,7 @@ export function RecurrenceSelector({ fcEnabled, withoutTimezone = false }: Recur
                                 <FormLabel>{t('taskWizard.recurrence.dueOffset')}</FormLabel>
                                 <Popover>
                                     <PopoverTrigger asChild>
-                                        <button type="button" className="text-blue-500 hover:text-blue-600">
+                                        <button type="button" aria-label={t('taskWizard.recurrence.offsetHelpTitle')} className="text-blue-500 hover:text-blue-600">
                                             <Info className="h-4 w-4 text-blue-500" />
                                         </button>
                                     </PopoverTrigger>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ChevronDown, CheckCircle2, CircleSlash } from 'lucide-react';
 import type { BoardItem, TaskStatusValue } from '@/api/types';
-import { TaskRow } from './task-row';
+import { TaskRow, type ExecutionMode } from './task-row';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
@@ -11,12 +11,13 @@ interface TaskListSectionProps {
     emptyMessage?: string;
     onStatusChange: (data: { taskId: number; date: string; status: TaskStatusValue; comment?: string }) => void;
     onAdminAction?: (item: BoardItem) => void;
+    onExecute?: (item: BoardItem, mode: ExecutionMode) => void;
     readonly?: boolean;
     compact?: boolean;
     tone?: 'completed' | 'missed';
 }
 
-export function TaskListSection({ title, items, emptyMessage, onStatusChange, onAdminAction, readonly, compact, tone = 'completed' }: TaskListSectionProps) {
+export function TaskListSection({ title, items, emptyMessage, onStatusChange, onAdminAction, onExecute, readonly, compact, tone = 'completed' }: TaskListSectionProps) {
     const slug = title.toLowerCase().replace(/[^a-z0-0]/g, '-');
     const storageKey = `taskboard-section-expanded-${slug}`;
 
@@ -76,6 +77,7 @@ export function TaskListSection({ title, items, emptyMessage, onStatusChange, on
                                     key={`${item.taskId}-${item.instanceDate}`}
                                     item={item}
                                     onStatusChange={onStatusChange}
+                                    onExecute={onExecute}
                                     onAdminAction={onAdminAction}
                                     compact={compact}
                                     readonly={readonly}

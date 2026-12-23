@@ -1,7 +1,7 @@
 import { useSaveTaskEscalation, useTaskEscalation } from '@/hooks/use-escalation';
 import { useSaveTaskActionValidation, useTaskActionValidation } from '@/hooks/use-action-validation';
 import { validatorChoice } from '@/lib/validator-choice';
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,13 +18,15 @@ import { normalizeNotifications } from "./utils/normalize-notifications";
 import { useTaskNotifications, useSaveTaskNotifications } from "@/hooks/use-notifications";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadError } from "@/components/load-error";
 import { restoreRecurrence } from "./utils/rrule-parser";
 import { generateRRuleFromForm } from "./utils/rrule-utils";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Save, ArrowLeft, Bell, CalendarClock, FileText, Loader2, Pencil, Users } from "lucide-react";
-import type { UpdateTaskDto } from "@/api/types";
+import type { Task, UpdateTaskDto } from "@/api/types";
 import { tasksApi } from "@/api/tasks";
+import { isUnavailable } from "@/lib/query-retry";
 
 /** `yyyy-MM-dd` of a date picked in the form, or undefined when it is still the saved one. */
 function changedDay(picked: Date | undefined, saved: string | Date | null | undefined): string | undefined {
@@ -33,113 +35,138 @@ function changedDay(picked: Date | undefined, saved: string | Date | null | unde
     return saved && format(new Date(saved), 'yyyy-MM-dd') === day ? undefined : day;
 }
 
+/** Form values of a saved task. */
+function formValuesOf(task: Task): CreateTaskFormValues {
+    const isUpload = task.procedureUrl && task.procedureUrl.startsWith('local:');
+    const values: Partial<CreateTaskFormValues> = {
+        name: task.name,
+        description: task.description || '',
+        executionChecklist: task.executionChecklist ?? [],
+        priority: task.priority ?? 'MEDIUM',
+        procedureMode: isUpload ? 'UPLOAD' : 'URL',
+        procedureUrl: isUpload ? undefined : (task.procedureUrl || undefined),
+        periodicity: (task.periodicity as "daily" | "weekly" | "monthly" | "yearly" | "custom") || 'daily',
+        startDate: new Date(task.startDate),
+        endDate: task.endDate ? new Date(task.endDate) : undefined,
+
+        recurrenceMode: (task.recurrenceMode as "ON_SCHEDULE" | "FROM_COMPLETION") || 'ON_SCHEDULE',
+
+        // Scheduling Windows
+        useGlobalWindowDefaults: task.useGlobalWindowDefaults ?? true,
+        windowStartTime: task.windowStartTime || undefined,
+        windowEndTime: task.windowEndTime || undefined,
+
+        timezone: task.timezone || undefined,
+        dueOffset: task.dueOffset || undefined,
+
+        skipWeekends: task.skipWeekends,
+        skipHolidays: task.skipHolidays,
+        skipClosures: task.skipClosures ?? true,
+        excludeFromAnalytics: task.excludeFromAnalytics ?? false,
+
+        userIds: task.assignedUserIds || [],
+        groupIds: task.assignedGroupIds || [],
+
+        // Interval, weekdays... read back from the saved rule
+        ...restoreRecurrence(task.periodicity, task.rrule),
+    };
+    return values as CreateTaskFormValues;
+}
+
+/**
+ * First up-to-date answer of a query, then never replaced: reading the data again
+ * must not undo what is being typed.
+ */
+function useFirstAnswer<T>({ data, isFetching }: { data: T | undefined; isFetching: boolean }): T | undefined {
+    const [first, setFirst] = useState<T>();
+    if (first === undefined && data !== undefined && !isFetching) setFirst(() => data);
+    return first;
+}
+
 export function EditTaskPage() {
-    const { t } = useTranslation();
     const { id } = useParams<{ id: string }>();
-    const taskId = parseInt(id || '0', 10);
+    return <TaskLoader key={id} taskId={parseInt(id || '0', 10)} />;
+}
+
+function TaskLoader({ taskId }: { taskId: number }) {
+    const { t } = useTranslation();
+    const query = useTask(taskId);
+    const task = useFirstAnswer(query);
+
+    if (task) return <EditTaskForm task={task} />;
+    if (query.isLoading || query.data) {
+        return (
+            <div className="mx-auto w-full max-w-6xl space-y-6 py-6">
+                <Skeleton className="h-12 w-80 rounded-xl" />
+                <Skeleton className="h-[420px] w-full rounded-xl" />
+            </div>
+        );
+    }
+    if (isUnavailable(query.error)) return <LoadError className="mx-auto my-6 max-w-6xl" onRetry={query.refetch} />;
+    return <div className="mx-auto max-w-md py-20 text-center text-lg font-semibold">{t('taskEdit.notFound')}</div>;
+}
+
+function EditTaskForm({ task }: { task: Task }) {
+    const { t } = useTranslation();
+    const taskId = task.id;
     const navigate = useNavigate();
 
     // Hooks
-    const { data: task, isLoading } = useTask(taskId);
     const updateTaskMutation = useUpdateTask();
     const saveNotificationsMutation = useSaveTaskNotifications();
-    const { data: existingNotifications } = useTaskNotifications(taskId);
+    const notificationsQuery = useTaskNotifications(taskId);
     const { getSettingAsBool } = useSettings();
-    const { data: existingEscalation } = useTaskEscalation(taskId);
+    const escalationQuery = useTaskEscalation(taskId);
     const saveEscalationMutation = useSaveTaskEscalation();
-    const { data: existingValidation } = useTaskActionValidation(taskId);
+    const validationQuery = useTaskActionValidation(taskId);
     const saveValidationMutation = useSaveTaskActionValidation();
     const fcEnabled = getSettingAsBool('FROM_COMPLETION_ENABLED');
 
+    const savedNotifications = useFirstAnswer(notificationsQuery);
+    const savedEscalation = useFirstAnswer(escalationQuery);
+    const savedValidation = useFirstAnswer(validationQuery);
+
     // A task that already started in the past must stay editable.
     const editSchema = buildEditTaskSchema({
-        startDate: task?.startDate ? new Date(task.startDate) : undefined,
-        endDate: task?.endDate ? new Date(task.endDate) : undefined,
+        startDate: task.startDate ? new Date(task.startDate) : undefined,
+        endDate: task.endDate ? new Date(task.endDate) : undefined,
     });
 
     const methods = useForm<CreateTaskFormValues>({
         // @ts-expect-error - Discriminated union type mismatch with RHF resolver
         resolver: zodResolver(editSchema),
         mode: "onChange",
-        defaultValues: {
-            periodicity: 'daily',
-            priority: 'MEDIUM',
-            recurrenceMode: 'ON_SCHEDULE',
-            skipWeekends: false,
-            skipHolidays: false,
-            skipClosures: true,
-            userIds: [],
-            groupIds: [],
-        }
+        defaultValues: formValuesOf(task),
     });
 
-    const { reset, handleSubmit, getValues } = methods;
+    const { setValue, handleSubmit, getValues } = methods;
 
-    // Load Task Data
+    // These parts are read apart from the task: each joins the form once it is known.
     useEffect(() => {
-        if (task) {
-            // Parse V2 fields if available
-            // If mode is FROM_COMPLETION, we also rely on rrule, but specific parsing might differ if not standard rrule
-            // For now assuming existing parser works or we just take raw values if needed
-            const v2Values = restoreRecurrence(task.periodicity, task.rrule);
+        if (savedNotifications) setValue('notifications', normalizeNotifications(savedNotifications));
+    }, [savedNotifications, setValue]);
 
-            // Map Backend Task to Form Values
-            const isUpload = task.procedureUrl && task.procedureUrl.startsWith('local:');
-            const formValues: Partial<CreateTaskFormValues> = {
-                name: task.name,
-                description: task.description || '',
-                executionChecklist: task.executionChecklist ?? [],
-                priority: task.priority ?? 'MEDIUM',
-                procedureMode: isUpload ? 'UPLOAD' : 'URL',
-                procedureUrl: isUpload ? undefined : (task.procedureUrl || undefined),
-                periodicity: (task.periodicity as "daily" | "weekly" | "monthly" | "yearly" | "custom") || 'daily',
-                startDate: new Date(task.startDate),
-                endDate: task.endDate ? new Date(task.endDate) : undefined,
+    useEffect(() => {
+        if (savedEscalation) setValue('escalation', savedEscalation);
+    }, [savedEscalation, setValue]);
 
-                recurrenceMode: (task.recurrenceMode as "ON_SCHEDULE" | "FROM_COMPLETION") || 'ON_SCHEDULE',
-
-                // Scheduling Windows
-                useGlobalWindowDefaults: task.useGlobalWindowDefaults ?? true,
-                windowStartTime: task.windowStartTime || undefined,
-                windowEndTime: task.windowEndTime || undefined,
-
-                timezone: task.timezone || undefined,
-                dueOffset: task.dueOffset || undefined,
-
-                skipWeekends: task.skipWeekends,
-                skipHolidays: task.skipHolidays,
-                skipClosures: task.skipClosures ?? true,
-                excludeFromAnalytics: task.excludeFromAnalytics ?? false,
-
-                userIds: task.assignedUserIds || [],
-                groupIds: task.assignedGroupIds || [],
-
-
-
-                notifications: normalizeNotifications(existingNotifications),
-                escalation: existingEscalation,
-                actionValidation: existingValidation && {
-                    enabled: !!existingValidation.imposed,
-                    target: existingValidation.imposed?.validatorGroupId ? `group:${existingValidation.imposed.validatorGroupId}`
-                        : existingValidation.imposed?.validatorId ? `user:${existingValidation.imposed.validatorId}` : '',
-                },
-
-                // Merge V2 parsed values (interval, byWeekday, etc.)
-                ...v2Values,
-            };
-
-            reset(formValues as CreateTaskFormValues);
-        }
-    }, [task, existingNotifications, existingEscalation, existingValidation, reset]);
+    useEffect(() => {
+        if (!savedValidation) return;
+        const { imposed } = savedValidation;
+        setValue('actionValidation', {
+            enabled: !!imposed,
+            target: imposed?.validatorGroupId ? `group:${imposed.validatorGroupId}` : imposed?.validatorId ? `user:${imposed.validatorId}` : '',
+        });
+    }, [savedValidation, setValue]);
 
     // Nothing is sent while the saved escalation has not been loaded: it would be erased.
     const saveEscalation = async (escalation = getValues('escalation')) => {
-        if (existingEscalation && escalation) await saveEscalationMutation.mutateAsync({ taskId, escalation });
+        if (savedEscalation && escalation) await saveEscalationMutation.mutateAsync({ taskId, escalation });
     };
 
     // Same rule as the escalation: never overwrite a setting that has not been loaded.
     const saveActionValidation = async (value = getValues('actionValidation')) => {
-        if (!existingValidation || !value || (value.enabled && !value.target)) return;
+        if (!savedValidation || !value || (value.enabled && !value.target)) return;
         await saveValidationMutation.mutateAsync({ taskId, choice: value.enabled ? validatorChoice(value.target) : {} });
     };
 
@@ -166,8 +193,8 @@ export function EditTaskPage() {
                 periodicity: data.periodicity,
                 priority: data.priority,
                 // The API refuses a date in the past: only send a date that was changed.
-                startDate: changedDay(data.startDate, task?.startDate),
-                endDate: data.periodicity === 'yearly' ? changedDay(data.endDate, task?.endDate) : undefined,
+                startDate: changedDay(data.startDate, task.startDate),
+                endDate: data.periodicity === 'yearly' ? changedDay(data.endDate, task.endDate) : undefined,
                 procedureUrl: data.procedureMode === 'URL' ? (data.procedureUrl || '') : undefined,
 
                 skipWeekends: data.skipWeekends,
@@ -179,12 +206,8 @@ export function EditTaskPage() {
             if (data.timezone) payload.timezone = data.timezone;
             if (data.dueOffset !== undefined) payload.dueOffset = data.dueOffset;
 
-            // Handle Recurrence Mode
-            if (fcEnabled && data.recurrenceMode) {
-                payload.recurrenceMode = data.recurrenceMode;
-            } else {
-                payload.recurrenceMode = 'ON_SCHEDULE';
-            }
+            // Sent only when the form offers the choice: otherwise the task keeps its own mode.
+            if (fcEnabled) payload.recurrenceMode = data.recurrenceMode;
 
             payload.excludeFromAnalytics = data.excludeFromAnalytics === true;
 
@@ -198,7 +221,7 @@ export function EditTaskPage() {
             const rrule = generateRRuleFromForm(data);
             if (rrule) {
                 payload.rrule = rrule;
-            } else if (payload.recurrenceMode === 'FROM_COMPLETION') {
+            } else if (data.recurrenceMode === 'FROM_COMPLETION') {
                 // If from completion, we must have an RRule (or valid pattern to generate it)
                 toast.error(t('taskEdit.toasts.invalidConfig'), { description: t('taskEdit.toasts.fromCompletionNoRule') });
                 return false;
@@ -210,8 +233,8 @@ export function EditTaskPage() {
             // Explicitly cast or construct object matching useUpdateTask signature
             await updateTaskMutation.mutateAsync({ id: taskId, dto: payload });
 
-            // Save notifications
-            if (data.notifications !== undefined) {
+            // Same rule for the notifications.
+            if (savedNotifications && data.notifications !== undefined) {
                 await saveNotificationsMutation.mutateAsync({
                     taskId,
                     notifications: data.notifications,
@@ -261,17 +284,9 @@ export function EditTaskPage() {
         if (saved) navigate(`/task-definitions/${taskId}`);
     };
 
-    if (isLoading) {
-        return (
-            <div className="mx-auto w-full max-w-6xl space-y-6 py-6">
-                <Skeleton className="h-12 w-80 rounded-xl" />
-                <Skeleton className="h-[420px] w-full rounded-xl" />
-            </div>
-        );
-    }
-    if (!task) return <div className="mx-auto max-w-md py-20 text-center text-lg font-semibold">{t('taskEdit.notFound')}</div>;
-
     const saving = updateTaskMutation.isPending || saveNotificationsMutation.isPending;
+    const alertsReady = !!savedNotifications && !!savedEscalation && !!savedValidation;
+    const alertsFailed = [notificationsQuery, escalationQuery, validationQuery].filter(query => query.isError);
     const sections = [
         { value: 'definition', icon: FileText, title: t('taskWizard.steps.definition.title'), description: t('taskEdit.sections.definition') },
         { value: 'scheduling', icon: CalendarClock, title: t('taskWizard.steps.scheduling.title'), description: t('taskEdit.sections.scheduling') },
@@ -340,7 +355,7 @@ export function EditTaskPage() {
                                             variant="outline"
                                             className="gap-2"
                                             onClick={() => { void saveNotifications(); }}
-                                            disabled={saveNotificationsMutation.isPending}
+                                            disabled={!alertsReady || saveNotificationsMutation.isPending}
                                         >
                                             <Save className="h-4 w-4" />
                                             {t('taskEdit.saveNotifications')}
@@ -351,7 +366,9 @@ export function EditTaskPage() {
                                     {value === 'definition' && <StepDefinition />}
                                     {value === 'scheduling' && <StepScheduling fcEnabled={fcEnabled} />}
                                     {value === 'assignment' && <StepAssignment />}
-                                    {value === 'notifications' && <StepNotifications />}
+                                    {value === 'notifications' && (alertsReady ? <StepNotifications />
+                                        : alertsFailed.length > 0 ? <LoadError onRetry={() => alertsFailed.forEach(query => void query.refetch())} />
+                                            : <Skeleton className="h-40 w-full rounded-xl" />)}
                                 </div>
                                 <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-6 py-4">
                                     <Button variant="outline" onClick={() => navigate(`/task-definitions/${taskId}`)}>

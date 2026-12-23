@@ -173,6 +173,7 @@ export function PasskeysManageDialog({
                                             <Button
                                                 size="icon"
                                                 variant="ghost"
+                                                aria-label={t('common.delete')}
                                                 onClick={() => setPasskeyToDelete(passkey.id)}
                                                 disabled={isEnforced && passkeys.length === 1}
                                             >

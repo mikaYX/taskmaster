@@ -1,4 +1,5 @@
 import { initialsOf } from '@/lib/initials';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     BarChart3,
@@ -34,6 +35,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { resolveAvatarSrc } from '@/lib/avatar';
@@ -89,6 +91,9 @@ export function AppSidebar() {
     const { t } = useTranslation();
     const location = useLocation();
     const logout = useLogout();
+    // On a phone the menu covers the page it has just opened.
+    const { setOpenMobile } = useSidebar();
+    useEffect(() => setOpenMobile(false), [location.pathname, setOpenMobile]);
     const role = useAuthStore(state => state.role);
     const isGuest = role === 'GUEST';
     const visibleAdminItems = adminNavItems.filter(item =>

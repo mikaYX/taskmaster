@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { Minus, Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ export interface NumberInputProps
 
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     ({ className, min, max, value, onChange, disabled, placeholder, ...props }, ref) => {
+        const { t } = useTranslation()
         const displayValue = value === undefined || Number.isNaN(value) ? "" : value
 
         const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -70,6 +72,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
                     size="icon"
                     className="h-9 w-9 shrink-0"
                     onClick={decrement}
+                    aria-label={t('common.decrease')}
                     disabled={minusDisabled}
                     tabIndex={-1}
                 >
@@ -94,6 +97,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
                     size="icon"
                     className="h-9 w-9 shrink-0"
                     onClick={increment}
+                    aria-label={t('common.increase')}
                     disabled={plusDisabled}
                     tabIndex={-1}
                 >

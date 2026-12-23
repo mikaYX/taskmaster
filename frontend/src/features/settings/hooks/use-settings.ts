@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { settingsApi } from '@/api/settings';
-import { getErrorMessage } from '@/api/http';
+import { ApiError, getErrorMessage } from '@/api/http';
 import type { SetSettingDto } from '@/api/types';
 import { useIsAuthenticated } from '@/stores/auth-store';
 
@@ -132,6 +132,12 @@ export function useSettings() {
     return {
         settings,
         isLoading,
+        /**
+         * The settings could not be read: a page must not offer to save, it would replace
+         * them with its own defaults. A role that may not read them at all is not concerned.
+         */
+        loadFailed: query.isLoadingError && !(error instanceof ApiError && error.status === 403),
+        reload: query.refetch,
         error,
         getSetting,
         getSettingAsBool,

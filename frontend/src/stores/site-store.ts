@@ -3,35 +3,25 @@ import { persist } from 'zustand/middleware';
 import type { UserSite } from '@/api/types';
 
 interface SiteState {
+    /** Site chosen in the header; null for all the sites of the account. */
     currentSiteId: number | null;
-    availableSites: UserSite[];
 
     setCurrentSiteId: (siteId: number | null) => void;
-    initFromUserSites: (sites: UserSite[]) => void;
-    reset: () => void;
+    /** Forgets a remembered site that the account may no longer open. */
+    keepOnly: (sites: UserSite[]) => void;
 }
 
 export const useSiteStore = create<SiteState>()(
     persist(
         (set, get) => ({
             currentSiteId: null,
-            availableSites: [],
 
             setCurrentSiteId: (siteId) => set({ currentSiteId: siteId }),
 
-            initFromUserSites: (sites) => {
+            keepOnly: (sites) => {
                 const current = get().currentSiteId;
-                const validIds = sites.map((s) => s.siteId);
-
-                set({ availableSites: sites });
-
-                if (current && validIds.includes(current)) return;
-
-                const defaultSite = sites.find((s) => s.isDefault);
-                set({ currentSiteId: defaultSite?.siteId || sites[0]?.siteId || null });
+                if (current !== null && !sites.some((site) => site.siteId === current)) set({ currentSiteId: null });
             },
-
-            reset: () => set({ currentSiteId: null, availableSites: [] }),
         }),
         {
             name: 'taskmaster-site',

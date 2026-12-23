@@ -13,7 +13,8 @@ import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useUIStore } from '@/stores/ui-store';
 import { useTaskBoard } from './use-task-board';
 import { TaskListSection } from './components/task-list-section';
-import { TaskRow } from './components/task-row';
+import { TaskRow, type ExecutionMode } from './components/task-row';
+import { ExecutionDialog } from './components/execution-dialog';
 import { ProgressRing } from './components/progress-ring';
 import { PulseDot } from './components/urgent-badge';
 import { AdminStatusDialog } from './components/admin-status-dialog';
@@ -37,10 +38,24 @@ export default function TaskBoardPage() {
     const userId = useAuthStore(state => state.userId);
     const siteId = useSiteStore(state => state.currentSiteId);
     const scope = boardWorkspaceKey(userId, siteId);
-    return <TaskBoardWorkspace key={scope} scope={scope} />;
+    // Held here, not in the row: a refresh can move or remove the row while the report is being typed.
+    const [execution, setExecution] = useState<{ item: BoardItem; mode: ExecutionMode } | null>(null);
+    return (
+        <>
+            <TaskBoardWorkspace key={scope} scope={scope} onExecute={(item, mode) => setExecution({ item, mode })} />
+            {execution && (
+                <ExecutionDialog
+                    item={execution.item}
+                    status={execution.mode === 'FAILED' ? 'FAILED' : 'SUCCESS'}
+                    readOnly={execution.mode === 'REPORT'}
+                    onClose={() => setExecution(null)}
+                />
+            )}
+        </>
+    );
 }
 
-function TaskBoardWorkspace({ scope }: { scope: string }) {
+function TaskBoardWorkspace({ scope, onExecute }: { scope: string; onExecute: (item: BoardItem, mode: ExecutionMode) => void }) {
     const { t, i18n } = useTranslation();
     const locale = i18n.resolvedLanguage?.startsWith('fr') ? fr : enUS;
     const { isOnline } = useNetworkStatus();
@@ -355,6 +370,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                                         item={item}
                                         onStatusChange={handleStatusChange}
                                         onAdminAction={setAdminDialogItem}
+                                        onExecute={onExecute}
                                         compact={compact}
                                         readonly={isTvMode || isGuest}
                                         isUpdating={isItemUpdating(item.taskId, item.instanceDate)}
@@ -373,6 +389,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                             items={buckets.missed}
                             onStatusChange={handleStatusChange}
                             onAdminAction={setAdminDialogItem}
+                            onExecute={onExecute}
                             readonly
                         />
                     )}
@@ -384,6 +401,7 @@ function TaskBoardWorkspace({ scope }: { scope: string }) {
                             items={buckets.completed}
                             onStatusChange={handleStatusChange}
                             onAdminAction={setAdminDialogItem}
+                            onExecute={onExecute}
                             readonly
                         />
                     )}
