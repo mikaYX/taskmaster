@@ -62,7 +62,7 @@ export default defineConfig({
           if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react-vendor';
           if (/node_modules[\\/](@radix-ui|lucide-react|class-variance-authority|clsx|tailwind-merge)[\\/]/.test(id)) return 'ui-vendor';
           if (/node_modules[\\/]@tanstack[\\/](react-query|query-core)[\\/]/.test(id)) return 'query-vendor';
-          if (/node_modules[\\/](date-fns|date-fns-tz|rrule|cron-parser)[\\/]/.test(id)) return 'date-vendor';
+          if (/node_modules[\\/](date-fns|rrule)[\\/]/.test(id)) return 'date-vendor';
         },
       },
     },
