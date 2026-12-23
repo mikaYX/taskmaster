@@ -2,17 +2,21 @@ import { JobRunner } from '../job-runner.service';
 import { JOB_DEFINITIONS } from '../job-definitions';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import cronParser from 'cron-parser';
 import type { SchedulerJob } from '../scheduler.interface';
 import { BackupService } from '../../backup';
 import { SettingsService } from '../../settings';
+import {
+  previousCronSlot,
+  previousSlot,
+  ScheduledSlotService,
+} from '../scheduled-slot.service';
 
 /**
  * Auto Backup Job.
  *
  * Runs a system backup based on configured schedule.
  * Since the schedule is dynamic (user configured), this job runs every minute
- * and checks if it matches the user's configuration.
+ * and checks if a backup became due since the last one.
  */
 const DEF = JOB_DEFINITIONS['auto-backup'];
 
@@ -27,6 +31,7 @@ export class AutoBackupJob implements SchedulerJob {
     private readonly backupService: BackupService,
     private readonly settings: SettingsService,
     private readonly runner: JobRunner,
+    private readonly slots: ScheduledSlotService,
   ) {
     this.runner.register(DEF, () => this.execute());
   }
@@ -39,7 +44,10 @@ export class AutoBackupJob implements SchedulerJob {
   async execute(): Promise<void> {
     // 1. Check if enabled
     const enabled = await this.settings.getRawValue('backup.enabled');
-    if (!enabled) return;
+    if (!enabled) {
+      await this.slots.forget(this.name);
+      return;
+    }
 
     // 2. Get Schedule Config
     const scheduleType =
@@ -50,22 +58,25 @@ export class AutoBackupJob implements SchedulerJob {
     const dayOfWeek =
       (await this.settings.getRawValue('backup.dayOfWeek')) ?? 1; // 0=Sunday, 1=Monday...
 
-    // 3. Compare with Current Time
+    // 3. The last time one was due, now or while the server was stopped
     const now = new Date();
-    const currentDay = now.getDay(); // 0-6
-    const currentHours = now.getHours().toString().padStart(2, '0');
-    const currentMinutes = now.getMinutes().toString().padStart(2, '0');
-    const currentTime = `${currentHours}:${currentMinutes}`;
-
-    if (scheduleType === 'custom') {
-      if (!this.shouldRunCustomCron(customCron, now)) return;
-    } else {
-      // Normalize time comparison (simple string equality is fine for HH:mm)
-      if (time !== currentTime) return;
-
-      // Check Day if weekly
-      if (scheduleType === 'weekly' && dayOfWeek !== currentDay) return;
+    const slot =
+      scheduleType === 'custom'
+        ? previousCronSlot(now, customCron)
+        : previousSlot(
+            now,
+            time,
+            (day) => scheduleType !== 'weekly' || day.getDay() === dayOfWeek,
+          );
+    if (!slot) {
+      this.logger.error(`[${this.name}] Invalid backup schedule`);
+      return;
     }
+    const schedule =
+      scheduleType === 'custom'
+        ? customCron
+        : [scheduleType, time, scheduleType === 'weekly' && dayOfWeek].join();
+    if (!(await this.slots.claim(this.name, schedule, slot, now))) return;
 
     // 4. Run Backup
     this.logger.log(
@@ -86,21 +97,6 @@ export class AutoBackupJob implements SchedulerJob {
       const duration = Date.now() - start;
       this.logger.error(`[${this.name}] Job failed after ${duration}ms`, error);
       throw error;
-    }
-  }
-
-  private shouldRunCustomCron(expression: string, now: Date): boolean {
-    try {
-      const interval = cronParser.parse(expression);
-      const previous = interval.prev();
-      const previousDate = previous.toDate();
-      const diff = Math.abs(now.getTime() - previousDate.getTime());
-      return diff < 60_000;
-    } catch {
-      this.logger.error(
-        `[${this.name}] Invalid backup cron expression: ${expression}`,
-      );
-      return false;
     }
   }
 }

@@ -72,6 +72,24 @@ export class UniqueDelivery {
     }
   }
 
+  /** Which of these reminders (`<notificationId>:<date>`) already left, whatever the deadline was. */
+  async reminderReceipts(
+    reminders: { taskId: number; notificationId: number; date: string }[],
+  ): Promise<Set<string>> {
+    if (!reminders.length) return new Set();
+    const prefix = 'reminder:';
+    const receipts = await this.client.notification.findMany({
+      where: {
+        taskId: { in: [...new Set(reminders.map((r) => r.taskId))] },
+        kind: {
+          in: reminders.map((r) => `${prefix}${r.notificationId}:${r.date}`),
+        },
+      },
+      select: { kind: true },
+    });
+    return new Set(receipts.map((r) => r.kind.slice(prefix.length)));
+  }
+
   /** Batch reads preserve the audit's query cost regardless of the number of occurrences. */
   async auditReceipts(taskIds: number[]): Promise<Set<string>> {
     const receipts = await this.client.notification.findMany({

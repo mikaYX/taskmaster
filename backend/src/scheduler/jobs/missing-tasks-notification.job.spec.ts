@@ -125,6 +125,19 @@ describe('MissingTasksNotificationJob', () => {
     expect(notifications.dispatchTaskNotifications).toHaveBeenCalledTimes(2);
   });
 
+  it('still alerts about the other tasks when one delivery fails', async () => {
+    client.status.findMany.mockResolvedValue([overdue(1), overdue(2)]);
+    client.notification.findMany.mockResolvedValue([]);
+    notifications.dispatchTaskNotifications.mockRejectedValueOnce(
+      new Error('offline'),
+    );
+
+    await expect(job.execute()).rejects.toThrow('offline');
+    expect(
+      notifications.dispatchTaskNotifications.mock.calls.map(([id]) => id),
+    ).toEqual([1, 2]);
+  });
+
   it('bounds the scan and skips archived tasks', async () => {
     client.status.findMany.mockResolvedValue([]);
     await job.execute();

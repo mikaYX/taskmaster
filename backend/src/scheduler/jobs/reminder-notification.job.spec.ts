@@ -13,7 +13,7 @@ describe('ReminderNotificationJob', () => {
     closure: { findMany: () => Promise.resolve([]) },
     config: { findUnique: () => Promise.resolve(null) },
     site: { findMany: jest.fn() },
-    notification: { create: jest.fn(), delete: jest.fn() },
+    notification: { create: jest.fn(), delete: jest.fn(), findMany: jest.fn() },
   };
   const settings = { getRawValue: jest.fn() };
   const notifications = { dispatchTaskNotifications: jest.fn() };
@@ -30,6 +30,7 @@ describe('ReminderNotificationJob', () => {
     id,
     taskId,
     reminderOffsetMinutes: offset,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
     task: { id: taskId, siteId: null, rrule: 'FREQ=DAILY', ...task },
   });
   const occurrence = (deadline: number, date = new Date(deadline)) => ({
@@ -59,7 +60,23 @@ describe('ReminderNotificationJob', () => {
         claimed.add(key);
       },
     );
-    client.notification.delete.mockResolvedValue(undefined);
+    client.notification.delete.mockImplementation(
+      async ({
+        where: { taskId_kind_sentAt: key },
+      }: {
+        where: {
+          taskId_kind_sentAt: { taskId: number; kind: string; sentAt: Date };
+        };
+      }) => {
+        claimed.delete(`${key.taskId}|${key.kind}|${key.sentAt.getTime()}`);
+      },
+    );
+    client.notification.findMany.mockImplementation(
+      async ({ where }: { where: { kind: { in: string[] } } }) =>
+        [...claimed]
+          .map((key) => ({ kind: key.split('|')[1] }))
+          .filter(({ kind }) => where.kind.in.includes(kind)),
+    );
     instances.computeInstances.mockReturnValue([]);
   });
 
@@ -85,6 +102,15 @@ describe('ReminderNotificationJob', () => {
       row(11, 1, 180),
     ]);
     instances.computeInstances.mockReturnValue([occurrence(deadline)]);
+    // The one asked three hours before left two hours ago.
+    const day = format(new Date(deadline), 'yyyy-MM-dd');
+    await client.notification.create({
+      data: {
+        taskId: 1,
+        kind: `reminder:11:${day}`,
+        sentAt: new Date(deadline),
+      },
+    });
 
     await job.execute();
 
@@ -217,5 +243,56 @@ describe('ReminderNotificationJob', () => {
     await job.execute();
 
     expect(client.notification.delete).toHaveBeenCalledTimes(1);
+
+    // The next run sends it, and the one after leaves it alone.
+    notifications.dispatchTaskNotifications.mockClear();
+    jest.setSystemTime(NOW.getTime() + 15 * MINUTE);
+    await job.execute();
+    expect(notifications.dispatchTaskNotifications).toHaveBeenCalledTimes(1);
+    jest.setSystemTime(NOW.getTime() + 30 * MINUTE);
+    await job.execute();
+    expect(notifications.dispatchTaskNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  describe('that should have left while the server was stopped', () => {
+    const lateBy = (minutes: number) => TICK + (60 - minutes) * MINUTE;
+    const remind = async (deadline: number, given: object = {}) => {
+      client.taskNotification.findMany.mockResolvedValue([
+        { ...row(10, 1, 60), ...given },
+      ]);
+      instances.computeInstances.mockReturnValue([occurrence(deadline)]);
+      await job.execute();
+      return notifications.dispatchTaskNotifications.mock.calls.length;
+    };
+
+    it('leaves as soon as it can', async () => {
+      expect(await remind(lateBy(40))).toBe(1);
+    });
+
+    it('is dropped once the deadline is over', async () => {
+      expect(await remind(lateBy(56))).toBe(0);
+      expect(await remind(lateBy(300))).toBe(0);
+    });
+
+    it('is not sent when nobody had asked for it yet', async () => {
+      const createdAt = new Date(TICK - 30 * MINUTE);
+      expect(await remind(lateBy(40), { createdAt })).toBe(0);
+    });
+
+    it('is not sent for a task put back in service since', async () => {
+      const { task } = row(10, 1);
+      const plannedSince = new Date(TICK - 30 * MINUTE);
+      expect(
+        await remind(lateBy(40), { task: { ...task, plannedSince } }),
+      ).toBe(0);
+    });
+
+    it('is not sent again when the deadline has moved since', async () => {
+      const kind = `reminder:10:${format(new Date(lateBy(40)), 'yyyy-MM-dd')}`;
+      await client.notification.create({
+        data: { taskId: 1, kind, sentAt: new Date(lateBy(60)) },
+      });
+      expect(await remind(lateBy(40))).toBe(0);
+    });
   });
 });

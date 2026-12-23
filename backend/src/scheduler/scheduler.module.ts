@@ -17,6 +17,7 @@ import {
   TaskEscalationJob,
 } from './jobs';
 import { JobRunnerModule } from './job-runner.module';
+import { ScheduledSlotService } from './scheduled-slot.service';
 import { SettingsModule } from '../settings';
 import { BackupModule } from '../backup';
 import { AuditScheduler } from './audit.scheduler';
@@ -48,6 +49,7 @@ import { DelegationsModule } from '../modules/delegations/delegations.module';
   controllers: [JobsController],
   providers: [
     SchedulerService,
+    ScheduledSlotService,
     CleanupExportsJob,
     CleanupBackupsJob,
     CleanupAuditLogsJob,

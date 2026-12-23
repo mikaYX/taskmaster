@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Error page:** opening another page is enough to leave it.
 - **On a phone,** the menu closes once a page is chosen. The todo button is no longer shown on TV screens.
 - **Screen readers:** the page announces its real language, and buttons with only an icon have a name.
+- A backup, an export or a reminder missed while the server was stopped or busy is made as soon as it is back, once. A reminder is still sent as long as the deadline is ahead.
+- One notification channel that fails no longer stops the hourly alerts of the other tasks.
 
 ### Performance
 

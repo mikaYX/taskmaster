@@ -7,6 +7,7 @@ import {
   occurrenceDay,
 } from '../../tasks/instance.service';
 import { dayOfColumn } from '../../common/utils/date.utils';
+import { letOthersRun } from '../../common/utils/yield.util';
 import { SettingsService } from '../../settings/settings.service';
 import { loadPlanningContext } from '../../tasks/planning-context';
 import { Injectable, Logger } from '@nestjs/common';
@@ -65,6 +66,7 @@ export class MissingTasksNotificationJob implements SchedulerJob {
     const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
       await loadPlanningContext(this.prisma.client, this.settings);
     for (const status of runningStatuses) {
+      await letOthersRun();
       const task = status.task;
       const day = dayOfColumn(status.instanceDate);
       const { start: rangeStart, end: rangeEnd } = dayBounds(
@@ -94,22 +96,30 @@ export class MissingTasksNotificationJob implements SchedulerJob {
 
     const delivery = new UniqueDelivery(this.prisma.client);
     const recentlyNotified = await delivery.recentOverdue([...overdueTaskIds]);
+    const failures: unknown[] = [];
     for (const taskId of overdueTaskIds) {
       if (recentlyNotified.has(taskId)) continue;
-      await delivery.run(
-        taskId,
-        { type: 'overdue' },
-        () =>
-          this.notificationsService.dispatchTaskNotifications(
-            taskId,
-            'OVERDUE',
-            {
-              deliveryKey: 'hourly',
-            },
-          ),
-        true,
-      );
+      // One unreachable channel must not keep the alerts of the other tasks from leaving.
+      try {
+        await delivery.run(
+          taskId,
+          { type: 'overdue' },
+          () =>
+            this.notificationsService.dispatchTaskNotifications(
+              taskId,
+              'OVERDUE',
+              {
+                deliveryKey: 'hourly',
+              },
+            ),
+          true,
+        );
+      } catch (error) {
+        this.logger.error(`Failed to alert about task ${taskId}`, error);
+        failures.push(error);
+      }
     }
+    if (failures.length) throw failures[0];
 
     if (overdueTaskIds.size > 0) {
       this.logger.log(`Dispatched OVERDUE notifications for missing tasks`);

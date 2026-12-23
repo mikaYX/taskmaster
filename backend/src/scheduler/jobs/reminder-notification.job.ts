@@ -8,8 +8,13 @@ import type { SchedulerJob } from '../scheduler.interface';
 import { PrismaService } from '../../prisma';
 import { SettingsService } from '../../settings/settings.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { InstanceService, occurrenceDay } from '../../tasks/instance.service';
+import {
+  InstanceService,
+  occurrenceDay,
+  plannedSince,
+} from '../../tasks/instance.service';
 import { dayOfColumn } from '../../common/utils/date.utils';
+import { letOthersRun } from '../../common/utils/yield.util';
 import { loadPlanningContext } from '../../tasks/planning-context';
 
 const INTERVAL_MS = 15 * 60_000; // match cron interval
@@ -51,6 +56,7 @@ export class ReminderNotificationJob implements SchedulerJob {
         id: true,
         taskId: true,
         reminderOffsetMinutes: true,
+        createdAt: true,
         task: { include: { overrides: true } },
       },
     });
@@ -89,6 +95,7 @@ export class ReminderNotificationJob implements SchedulerJob {
     // Same schedule as the audit, so the reminder and the missed-task alert agree on the deadline.
     const openByTask = new Map<number, { date: string; deadline: Date }[]>();
     for (const [taskId, task] of tasks) {
+      await letOthersRun();
       const fromCompletionCtx = await fromCompletion(
         task,
         rangeStart,
@@ -113,44 +120,66 @@ export class ReminderNotificationJob implements SchedulerJob {
       openByTask.set(taskId, open);
     }
 
-    const delivery = new UniqueDelivery(this.prisma.client);
-    let dispatched = 0;
-    for (const row of rows) {
+    const due = rows.flatMap((row) => {
       const windowEnd = tick + row.reminderOffsetMinutes * 60_000;
       const windowStart = windowEnd - INTERVAL_MS;
+      // Reminders that should have left earlier (server stopped, channel down) still do
+      // while the deadline is ahead, unless nobody had asked for them at that time.
+      const askedSince = Math.max(
+        +row.createdAt,
+        +(plannedSince(row.task) ?? 0),
+      );
+      return (openByTask.get(row.taskId) ?? [])
+        .filter(({ deadline }) => +deadline <= windowEnd)
+        .map((open) => ({ row, ...open, late: +open.deadline <= windowStart }))
+        .filter(
+          ({ deadline, late }) =>
+            !late ||
+            (deadline > now &&
+              +deadline - row.reminderOffsetMinutes * 60_000 >= askedSince),
+        );
+    });
 
-      for (const { date, deadline } of openByTask.get(row.taskId) ?? []) {
-        const time = deadline.getTime();
-        if (time <= windowStart || time > windowEnd) continue;
-
-        try {
-          const sent = await delivery.run(
-            row.taskId,
-            {
-              type: 'reminder',
-              notificationId: row.id,
-              date,
-              deadline,
-            },
-            () =>
-              this.notificationsService.dispatchTaskNotifications(
-                row.taskId,
-                'REMINDER',
-                {
-                  notificationId: row.id,
-                  instanceDate: date,
-                  deadline,
-                  awaitDelivery: true,
-                },
-              ),
-          );
-          if (sent) dispatched++;
-        } catch (err: unknown) {
-          this.logger.error(
-            `Failed to dispatch REMINDER notification for task ${row.taskId}`,
-            err,
-          );
-        }
+    const delivery = new UniqueDelivery(this.prisma.client);
+    const alreadySent = await delivery.reminderReceipts(
+      due
+        .filter(({ late }) => late)
+        .map(({ row, date }) => ({
+          taskId: row.taskId,
+          notificationId: row.id,
+          date,
+        })),
+    );
+    let dispatched = 0;
+    for (const { row, date, deadline, late } of due) {
+      if (late && alreadySent.has(`${row.id}:${date}`)) continue;
+      try {
+        const sent = await delivery.run(
+          row.taskId,
+          {
+            type: 'reminder',
+            notificationId: row.id,
+            date,
+            deadline,
+          },
+          () =>
+            this.notificationsService.dispatchTaskNotifications(
+              row.taskId,
+              'REMINDER',
+              {
+                notificationId: row.id,
+                instanceDate: date,
+                deadline,
+                awaitDelivery: true,
+              },
+            ),
+        );
+        if (sent) dispatched++;
+      } catch (err: unknown) {
+        this.logger.error(
+          `Failed to dispatch REMINDER notification for task ${row.taskId}`,
+          err,
+        );
       }
     }
 

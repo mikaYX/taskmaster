@@ -3,13 +3,17 @@ import { JobRunner } from '../job-runner.service';
 import { JOB_DEFINITIONS } from '../job-definitions';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import cronParser from 'cron-parser';
 import type { SchedulerJob } from '../scheduler.interface';
 import { ReportExportService } from '../../backup/report-export.service';
 import { SettingsService } from '../../settings';
 import { AuditService } from '../../audit/audit.service';
 import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  previousCronSlot,
+  previousSlot,
+  ScheduledSlotService,
+} from '../scheduled-slot.service';
 import {
   AuditAction,
   AuditCategory,
@@ -21,7 +25,7 @@ import {
  *
  * Runs a business data export based on configured schedule.
  * Since the schedule is dynamic (user configured), this job runs every minute
- * and checks if it matches the user's configuration.
+ * and checks if an export became due since the last one.
  */
 const DEF = JOB_DEFINITIONS['auto-export'];
 
@@ -39,6 +43,7 @@ export class AutoExportJob implements SchedulerJob {
     private readonly emailService: EmailService,
     private readonly prisma: PrismaService,
     private readonly runner: JobRunner,
+    private readonly slots: ScheduledSlotService,
   ) {
     this.runner.register(DEF, () => this.execute());
   }
@@ -59,7 +64,10 @@ export class AutoExportJob implements SchedulerJob {
         enabled = true;
       }
     }
-    if (!enabled) return;
+    if (!enabled) {
+      await this.slots.forget(this.name);
+      return;
+    }
 
     // 2. Get Schedule Config
     const scheduleType =
@@ -79,37 +87,35 @@ export class AutoExportJob implements SchedulerJob {
       (await this.settings.getRawValue('export.autoExport.cron')) ||
       '0 0 * * *';
 
-    // 3. Compare with Current Time
+    // 3. The last time one was due, now or while the server was stopped.
+    // There is no 'export.autoExport.time' in the registry: always at midnight.
     const now = new Date();
-    const currentHours = now.getHours().toString().padStart(2, '0');
-    const currentMinutes = now.getMinutes().toString().padStart(2, '0');
-
-    let shouldRun = false;
-
-    if (scheduleType === 'custom') {
-      shouldRun = this.shouldRunCustomCron(rawCustomCron, now);
-    } else {
-      // Standard Schedules: Daily, Weekly, Monthly
-      // We need a reference time. Since there is no 'export.autoExport.time' in registry, we default to 00:00 (Midnight).
-      // FIXME(Prod V1) : Le système est forcé chaque jour à Minuit (00h00) mais nous recommandons d'exécuter l'export auto en fin de cycle, via une interface Configuration.
-      if (currentHours === '00' && currentMinutes === '00') {
-        if (scheduleType === 'daily') {
-          shouldRun = true;
-        } else if (scheduleType === 'weekly') {
-          if (now.getDay() === dayOfWeek) shouldRun = true;
-        } else if (scheduleType === 'monthly') {
-          shouldRun = this.isMonthlyScheduleMatch({
-            now,
-            monthMode,
-            dayOfMonth,
-            dayOfWeek,
-            weekOrdinal,
-          });
-        }
-      }
+    const isScheduledOn = (day: Date): boolean => {
+      if (scheduleType === 'daily') return true;
+      if (scheduleType === 'weekly') return day.getDay() === dayOfWeek;
+      return this.isMonthlyScheduleMatch({
+        now: day,
+        monthMode,
+        dayOfMonth,
+        dayOfWeek,
+        weekOrdinal,
+      });
+    };
+    const slot =
+      scheduleType === 'custom'
+        ? previousCronSlot(now, rawCustomCron)
+        : previousSlot(now, '00:00', isScheduledOn);
+    if (!slot) {
+      this.logger.error(`[${this.name}] Invalid export schedule`);
+      return;
     }
-
-    if (!shouldRun) return;
+    const schedule = JSON.stringify([
+      scheduleType,
+      scheduleType === 'custom'
+        ? rawCustomCron
+        : [dayOfWeek, monthMode, dayOfMonth, weekOrdinal],
+    ]);
+    if (!(await this.slots.claim(this.name, schedule, slot, now))) return;
 
     // 4. Run Export
     this.logger.log(
@@ -207,21 +213,6 @@ export class AutoExportJob implements SchedulerJob {
         severity: AuditSeverity.ERROR,
       });
       throw error;
-    }
-  }
-
-  private shouldRunCustomCron(expression: string, now: Date): boolean {
-    try {
-      const interval = cronParser.parse(expression);
-      const previous = interval.prev();
-      const previousDate = previous.toDate();
-      const diff = Math.abs(now.getTime() - previousDate.getTime());
-      return diff < 60_000;
-    } catch {
-      this.logger.error(
-        `[${this.name}] Invalid cron expression: ${expression}`,
-      );
-      return false;
     }
   }
 
