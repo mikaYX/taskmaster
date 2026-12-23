@@ -6,6 +6,7 @@ import { EncryptionService } from './encryption.service';
 import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { getPgBinaryPath } from '../config/app-paths';
 
 describe('Backup Docker fallback', () => {
   let service: BackupLogicService;
@@ -122,6 +123,9 @@ describe('Backup Docker fallback', () => {
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
     const restore = () => (service as any).restoreDatabase(dump);
+    // A full path where PostgreSQL is installed, as on Windows.
+    const pgRestore = getPgBinaryPath('pg_restore');
+    const hostPsql = getPgBinaryPath('psql');
     const tooOld = new Error(
       'pg_restore: error: unsupported version (1.16) in file header',
     );
@@ -136,7 +140,7 @@ describe('Backup Docker fallback', () => {
 
       expect(run).toHaveBeenCalledTimes(2);
       const [[restoreTool, restoreArgs], [psql, psqlArgs]] = run.mock.calls;
-      expect(restoreTool).toBe('pg_restore');
+      expect(restoreTool).toBe(pgRestore);
       expect(restoreArgs).toEqual([
         '--no-owner',
         '--exit-on-error',
@@ -146,7 +150,7 @@ describe('Backup Docker fallback', () => {
         `${dump}.sql`,
         dump,
       ]);
-      expect(psql).toBe('psql');
+      expect(psql).toBe(hostPsql);
       expect(psqlArgs).toEqual(
         expect.arrayContaining(['ON_ERROR_STOP=1', 'BEGIN', `${dump}.sql`]),
       );
@@ -212,7 +216,7 @@ describe('Backup Docker fallback', () => {
 
     it('also falls back when the client is missing', async () => {
       run
-        .mockRejectedValueOnce(missing('pg_restore'))
+        .mockRejectedValueOnce(missing(pgRestore))
         .mockResolvedValue(undefined);
 
       await expect(restore()).resolves.toBeUndefined();
@@ -222,12 +226,12 @@ describe('Backup Docker fallback', () => {
     it('still restores, in one transaction, on a server without psql', async () => {
       run
         .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(missing('psql'))
+        .mockRejectedValueOnce(missing(hostPsql))
         .mockResolvedValueOnce(undefined);
 
       await restore();
 
-      expect(run.mock.calls[2][0]).toBe('pg_restore');
+      expect(run.mock.calls[2][0]).toBe(pgRestore);
       expect(run.mock.calls[2][1]).toEqual(
         expect.arrayContaining(['--clean', '--single-transaction', dump]),
       );
