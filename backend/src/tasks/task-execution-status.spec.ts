@@ -132,6 +132,24 @@ describe('checklist status submission', () => {
     expect(client.status.upsert).not.toHaveBeenCalled();
   });
 
+  it('keeps the answers already recorded when a status is corrected without any', async () => {
+    const { service, task, client } = fixture();
+    task.executionChecklist[0].required = false;
+    client.status.findUnique.mockResolvedValue({
+      status: 'SUCCESS',
+      executionRecord: [{ id: 'check', label: 'Inspect', value: true }],
+    });
+    await service.setStatus(
+      1,
+      { date: '2026-10-16', status: 'SUCCESS', comment: 'checked again' },
+      1,
+      'SUPER_ADMIN',
+    );
+    expect(client.status.upsert.mock.calls[0][0].update).not.toHaveProperty(
+      'executionRecord',
+    );
+  });
+
   it('rejects evidence copied from another occurrence', async () => {
     const { service, task, client } = fixture();
     task.executionChecklist[0].kind = 'PHOTO';

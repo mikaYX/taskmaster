@@ -25,7 +25,7 @@ interface AdminStatusDialogProps {
 
 export function AdminStatusDialog({ item, open, onOpenChange, onConfirm }: AdminStatusDialogProps) {
     const { t } = useTranslation();
-    const [status, setStatus] = useState<TaskStatusValue>('RUNNING');
+    const [status, setStatus] = useState<TaskStatusValue>(item?.status ?? 'RUNNING');
     const [comment, setComment] = useState('');
 
     if (!item) return null;

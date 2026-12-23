@@ -1436,7 +1436,11 @@ export class TasksService {
       comment: dto.comment,
       updatedByUserId: userId,
       updatedByUsername: user?.username ?? 'unknown',
-      ...(record !== undefined
+      // A correction sent without answers keeps those already recorded.
+      ...(record !== undefined &&
+      (dto.executionAnswers !== undefined ||
+        dto.problemStepIds?.length ||
+        !existing?.executionRecord)
         ? { executionRecord: record as unknown as Prisma.InputJsonValue }
         : {}),
     };

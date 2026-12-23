@@ -42,7 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Interface details:** the screen shown when a page fails names it in the language of the screen; a procedure that cannot be downloaded says so; the backup file to import can be chosen with the keyboard; on touch screens the Edit button of a finished status is visible; the review step of a new task names the recurrence mode.
+- **Interface details:** the screen shown when a page fails names it in the language of the screen; a procedure that cannot be downloaded says so; the backup file to import can be chosen with the keyboard; on tablets the Edit button of a finished status shows without hovering; the review step of a new task names the recurrence mode.
+- **Correcting a finished status:** the Edit button of a validated, failed or missed occurrence did not appear on the task board; super administrators have it again, and the dialog starts from the status of the occurrence.
+- **Checklist answers** already recorded are kept when a status is corrected without new ones.
 - **The same request sent twice at the same moment** with an idempotency key is carried out once.
 - **Readability:** the badges of the task board are darker in the light theme, and red text has its own shade in both themes. Buttons keep their colours.
 - **Outgoing requests** (webhooks, SSO, update check) check the address of every redirect, and refuse more reserved ranges, among them `100.64.0.0/10`. Branding images over the size limit are refused while they upload, and a refused sign-in takes as long whatever the name.

@@ -390,7 +390,7 @@ function TaskBoardWorkspace({ scope, onExecute }: { scope: string; onExecute: (i
                             onStatusChange={handleStatusChange}
                             onAdminAction={setAdminDialogItem}
                             onExecute={onExecute}
-                            readonly
+                            readonly={isTvMode || isGuest}
                         />
                     )}
 
@@ -402,7 +402,7 @@ function TaskBoardWorkspace({ scope, onExecute }: { scope: string; onExecute: (i
                             onStatusChange={handleStatusChange}
                             onAdminAction={setAdminDialogItem}
                             onExecute={onExecute}
-                            readonly
+                            readonly={isTvMode || isGuest}
                         />
                     )}
 
@@ -427,6 +427,8 @@ function TaskBoardWorkspace({ scope, onExecute }: { scope: string; onExecute: (i
 
             {/* Admin Dialog */}
             <AdminStatusDialog
+                // Remounted per occurrence: it starts from that one's status, with an empty comment.
+                key={adminDialogItem ? `${adminDialogItem.taskId}-${adminDialogItem.instanceDate}` : 'closed'}
                 item={adminDialogItem}
                 open={!!adminDialogItem}
                 onOpenChange={(open) => { if (!open) setAdminDialogItem(null); }}
