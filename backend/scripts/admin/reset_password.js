@@ -10,6 +10,7 @@
  *   CONFIRM_RESET=yes ADMIN_NEW_PASSWORD='...' node backend/scripts/admin/reset_password.js
  */
 const { PrismaClient } = require('@prisma/client');
+const { PrismaPg } = require('@prisma/adapter-pg');
 const bcrypt = require('bcrypt');
 require('dotenv').config();
 
@@ -24,7 +25,9 @@ if (!newPassword || newPassword.length < 12) {
     process.exit(1);
 }
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 async function main() {
     try {

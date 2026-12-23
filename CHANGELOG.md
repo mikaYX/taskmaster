@@ -63,6 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A slow mail server no longer makes the same alert leave several times, and a service asking to wait no longer holds up the audit.
 - When the LDAP directory does not answer, the sign-in page says so and the attempts no longer lock anybody out. Signing in with a short LDAP name works again after the first time.
 - **Docker Compose:** the application answers when `PORT` is changed in `.env`, and the logs of the containers no longer fill the disk.
+- **Interface:** the messages at the top right follow the theme chosen in Taskmaster, not the theme of the computer.
+- **Administration tools:** `backend/scripts/admin/reset_password.js` and `clear.ts` work again.
 
 ### Performance
 

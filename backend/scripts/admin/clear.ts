@@ -5,8 +5,10 @@
  * Refuse to run unless `CONFIRM_CLEAR=yes` is set, to avoid accidental wipes.
  *
  * Usage:
- *   CONFIRM_CLEAR=yes npx tsx backend/scripts/admin/clear.ts
+ *   CONFIRM_CLEAR=yes npx ts-node -T backend/scripts/admin/clear.ts
  */
+import "dotenv/config";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 if (process.env.CONFIRM_CLEAR !== "yes") {
@@ -16,7 +18,9 @@ if (process.env.CONFIRM_CLEAR !== "yes") {
   process.exit(1);
 }
 
-const p = new PrismaClient();
+const p = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 Promise.all([
   p.config.deleteMany({ where: { key: { startsWith: "auth.azureAd" } } }),
   p.config.deleteMany({ where: { key: { startsWith: "auth.google" } } })
