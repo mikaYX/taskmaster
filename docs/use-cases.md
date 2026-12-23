@@ -43,6 +43,8 @@ Example: a walkthrough defined for the "North warehouse" site only appears to th
 
 ## Delegations
 
+A task is delegated once at a time: a new delegation cannot cover a period already planned for it. Name several people or teams in the same delegation instead.
+
 **Leave or long absence.** On the task, create a delegation from the first to the last day of absence, to one or more colleagues, with the reason "Annual leave".
 
 **Temporary transfer.** The same mechanism hands a task to another team for a while.

@@ -20,7 +20,7 @@ import { useGroups } from '@/hooks/use-groups';
 import { useTaskDelegations, useCreateDelegation, useDeleteDelegation } from '@/hooks/use-tasks';
 import { toast } from 'sonner';
 import { Trans, useTranslation } from 'react-i18next';
-import { getErrorMessage } from '@/api/http';
+import { ApiError, getErrorMessage } from '@/api/http';
 import { getDateLocale } from '@/lib/date-locale';
 import { LoadError } from '@/components/load-error';
 
@@ -117,7 +117,9 @@ export function TaskDelegationsSheet({ task, open, onOpenChange }: TaskDelegatio
                     resetForm();
                 },
                 onError: (error: unknown) => {
-                    toast.error(getErrorMessage(error, t('taskDelegations.toasts.createFailed')));
+                    toast.error(error instanceof ApiError && error.status === 409
+                        ? t('taskDelegations.toasts.overlap')
+                        : getErrorMessage(error, t('taskDelegations.toasts.createFailed')));
                 },
             }
         );

@@ -19,6 +19,8 @@ describe('DelegationsService', () => {
         update: jest.fn(),
         delete: jest.fn(),
         count: jest.fn(),
+        // No other delegation covers the period.
+        findFirst: jest.fn().mockResolvedValue(null),
       },
       taskDelegationTargetUser: {
         deleteMany: jest.fn(),
@@ -45,6 +47,7 @@ describe('DelegationsService', () => {
         findUnique: jest.fn().mockResolvedValue({ siteId: 1 }),
       },
       $transaction: jest.fn((callback) => callback(mockPrismaService.client)),
+      $queryRaw: jest.fn(),
     },
     buildSiteFilter: jest.fn().mockReturnValue({ siteId: 1 }),
     isSuperAdmin: jest.fn().mockReturnValue(false),

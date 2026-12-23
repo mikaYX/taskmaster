@@ -36,6 +36,33 @@ export class DelegationsService {
     return task.siteId;
   }
 
+  /**
+   * Refuses a period that another delegation of the task already covers. The task is
+   * locked, so that two requests made at the same moment cannot both pass.
+   */
+  private async assertPeriodFree(
+    tx: Prisma.TransactionClient,
+    taskId: number,
+    period: { startAt: Date; endAt: Date },
+    except?: number,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM "tasks" WHERE "id" = ${taskId} FOR NO KEY UPDATE`;
+    const other = await tx.taskDelegation.findFirst({
+      where: {
+        taskId,
+        ...(except !== undefined && { id: { not: except } }),
+        startAt: { lt: period.endAt },
+        endAt: { gt: period.startAt },
+      },
+      select: { id: true },
+    });
+    if (other) {
+      throw new ConflictException(
+        'Une délégation existe déjà sur cette période pour cette tâche.',
+      );
+    }
+  }
+
   async create(taskId: number, dto: CreateDelegationDto, adminId: number) {
     const siteId = await this.assertTaskReachable(taskId);
     return this.createOn({ id: taskId, siteId }, dto, adminId);
@@ -67,24 +94,30 @@ export class DelegationsService {
         groupIds: targetGroupIds,
       });
 
-      const delegation = await this.prisma.client.taskDelegation.create({
-        data: {
-          taskId,
-          delegatedById: adminId,
-          startAt: new Date(dto.startAt),
-          endAt: new Date(dto.endAt),
-          reason: dto.reason,
-          targetUsers: {
-            create: targetUserIds.map((userId) => ({ userId })),
+      const period = {
+        startAt: new Date(dto.startAt),
+        endAt: new Date(dto.endAt),
+      };
+      const delegation = await this.prisma.client.$transaction(async (tx) => {
+        await this.assertPeriodFree(tx, taskId, period);
+        return tx.taskDelegation.create({
+          data: {
+            taskId,
+            delegatedById: adminId,
+            ...period,
+            reason: dto.reason,
+            targetUsers: {
+              create: targetUserIds.map((userId) => ({ userId })),
+            },
+            targetGroups: {
+              create: targetGroupIds.map((groupId) => ({ groupId })),
+            },
           },
-          targetGroups: {
-            create: targetGroupIds.map((groupId) => ({ groupId })),
+          include: {
+            targetUsers: true,
+            targetGroups: true,
           },
-        },
-        include: {
-          targetUsers: true,
-          targetGroups: true,
-        },
+        });
       });
 
       // Log action
@@ -146,6 +179,7 @@ export class DelegationsService {
       taskId: number;
       taskName: string | null;
       reason: string;
+      code?: 'OVERLAP';
     }[] = [];
     let first: Awaited<ReturnType<DelegationsService['create']>> | undefined;
     for (const taskId of taskIds) {
@@ -165,6 +199,10 @@ export class DelegationsService {
           taskId,
           taskName: task.name,
           reason: error instanceof Error ? error.message : 'Unknown error',
+          // The screen words this one in the language of the reader.
+          ...(error instanceof ConflictException && {
+            code: 'OVERLAP' as const,
+          }),
         });
       }
     }
@@ -339,7 +377,17 @@ export class DelegationsService {
     if (dto.reason !== undefined) updateData.reason = dto.reason;
 
     try {
+      // Dates sent unchanged leave an older overlap alone.
+      const startAt = dto.startAt ? new Date(dto.startAt) : existing.startAt;
+      const endAt = dto.endAt ? new Date(dto.endAt) : existing.endAt;
+      const moved =
+        startAt?.getTime() !== existing.startAt?.getTime() ||
+        endAt?.getTime() !== existing.endAt?.getTime();
+
       const txResult = await this.prisma.client.$transaction(async (tx) => {
+        if (moved && startAt && endAt) {
+          await this.assertPeriodFree(tx, taskId, { startAt, endAt }, id);
+        }
         await tx.taskDelegation.update({
           where: { id },
           data: {

@@ -88,7 +88,7 @@ export function BulkDelegationDialog({ tasks, open, onClose }: BulkDelegationDia
                                 {result.failed.map(item => (
                                     <li key={item.taskId}>
                                         <span className="font-medium">{item.taskName ?? `#${item.taskId}`}</span>
-                                        <span className="text-muted-foreground"> · {item.reason}</span>
+                                        <span className="text-muted-foreground"> · {item.code === 'OVERLAP' ? t('taskDelegations.toasts.overlap') : item.reason}</span>
                                     </li>
                                 ))}
                             </ul>

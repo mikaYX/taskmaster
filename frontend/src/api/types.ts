@@ -365,7 +365,7 @@ export interface CreateBulkDelegationDto extends CreateDelegationDto {
 
 export interface BulkDelegationResult {
   created: { taskId: number; delegationId: number }[];
-  failed: { taskId: number; taskName: string | null; reason: string }[];
+  failed: { taskId: number; taskName: string | null; reason: string; code?: 'OVERLAP' }[];
 }
 
 export interface UpdateDelegationDto {

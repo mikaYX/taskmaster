@@ -2621,6 +2621,7 @@
             "datesRequired": "Start and End dates are required",
             "targetRequired": "You must select at least one target user or group",
             "created": "Delegation created successfully",
+            "overlap": "A delegation already covers this period for this task",
             "createFailed": "Failed to create delegation",
             "removed": "Delegation removed",
             "removeFailed": "Failed to remove delegation"

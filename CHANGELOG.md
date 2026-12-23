@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Setup wizard:** it asks for the installation secret, the value of `BOOTSTRAP_SECRET` in the `.env` file of the server. Installed servers are not concerned.
 - **Behind a reverse proxy:** sign-in limits now use the client address only when `TRUST_PROXY` covers the proxy. Set `TRUST_PROXY=1` behind a single one; otherwise everyone shares the same limit. The server says so in its log.
 - **Accounts without a site** see no task instead of the tasks of every site, and a message invites them to ask for one.
+- **Delegations:** a new delegation, or new dates, cannot cover a period already planned for the same task. Delegations that already overlap keep working.
 - **People of other sites:** only people and teams of the site of a task can be assigned or delegated to it, and a team only takes people of its site. Super administrators can be given any task. What was assigned before stays.
 - **Managers** see in the lists of people those of their sites and the super administrators, no longer everyone.
 - **Managers and shared accounts:** a manager changes the name, email or role of an account, resets its password, deletes or restores it only when they manage all its sites. Its sites and teams can still be arranged by any of its managers.

@@ -2621,6 +2621,7 @@
             "datesRequired": "Les dates de début et de fin sont requises",
             "targetRequired": "Vous devez sélectionner au moins un utilisateur ou un groupe bénéficiaire",
             "created": "Délégation créée avec succès",
+            "overlap": "Une délégation couvre déjà cette période pour cette tâche",
             "createFailed": "Échec de la création de la délégation",
             "removed": "Délégation supprimée",
             "removeFailed": "Échec de la suppression de la délégation"
