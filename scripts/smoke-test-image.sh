@@ -17,6 +17,11 @@ docker network create --internal "$name" >/dev/null
 docker run -d --name "$name-db" --network "$name" \
   -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=taskmaster postgres:18-alpine >/dev/null
 docker run -d --name "$name-redis" --network "$name" redis:8.4-alpine >/dev/null
+# As in docker-compose.yml, the application starts once the database answers.
+for _ in $(seq 60); do
+  if docker exec "$name-db" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
+  sleep 1
+done
 docker run -d --name "$name-app" --network "$name" \
   -e DATABASE_URL="postgresql://postgres:smoke@$name-db:5432/taskmaster" \
   -e REDIS_URL="redis://$name-redis:6379" \
