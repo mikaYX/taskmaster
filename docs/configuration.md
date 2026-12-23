@@ -54,7 +54,7 @@ The values in `.env.docker.example` and `.env.local.example` are public. In prod
 | `REDIS_URL` | `redis://redis:6379` | Redis connection, used for sign-in sessions and lockouts, scheduled job locks and backup status. Any Redis-compatible server. The Windows installer includes one (TaskmasterCache): nothing else to install. |
 | `TASKMASTER_STARTUP_TIMEOUT_SECONDS` | `60` | How long the server waits for PostgreSQL and Redis at startup. |
 
-The `POSTGRES_*`, `REDIS_PORT` and `*_CONTAINER_NAME` variables are only read by the Docker Compose files.
+The `POSTGRES_*`, `REDIS_PORT`, `DATA_BIND_ADDRESS` and `*_CONTAINER_NAME` variables are only read by the Docker Compose files. `DATA_BIND_ADDRESS` (`127.0.0.1`) is the address on which PostgreSQL and Redis are published: this machine only. Set it to `0.0.0.0`, or to one address of the server, to reach them from another machine, and filter them with a firewall: Redis has no password.
 
 ## Sessions and sign-in protection
 

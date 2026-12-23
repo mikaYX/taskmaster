@@ -127,7 +127,7 @@ The error `'rp.id' cannot be used with the current origin` means the browser ope
 
 ## Protection against brute force
 
-**Rate limits per IP**, on top of the global limit of 60 requests per minute:
+**Rate limits per IP**, on top of the global limit (600 reads and 60 writes per minute and per route):
 
 | Endpoint | Limit |
 | --- | --- |

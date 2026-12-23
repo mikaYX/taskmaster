@@ -69,7 +69,7 @@ While Redis is down, the app logs `Redis connection error` once and reconnects e
 
 ## Too many `429 Too Many Requests`
 
-- The API allows 60 requests per minute per IP, and less on the sign-in endpoints (see [Authentication](authentication.md#protection-against-brute-force)).
+- The API allows 600 reads and 60 writes per minute, per route and per IP, and less on the sign-in endpoints (see [Authentication](authentication.md#protection-against-brute-force)).
 - Behind a reverse proxy, set `TRUST_PROXY=1`. Without it, every user shares the proxy IP and therefore the same limit.
 - Users behind one NAT gateway can be exempted from the per-IP sign-in lockout with `AUTH_LOCKOUT_IP_WHITELIST`.
 

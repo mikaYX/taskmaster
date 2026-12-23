@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **After signing in,** you come back to the page you had asked for, for example the task of an e-mail link.
 - Reading the board, the lists or the notifications allows 600 requests per minute and per address instead of 60, so that colleagues sharing one connection no longer block each other. Writing and signing in keep their limits.
 - A recurrence more frequent than hourly is refused: occurrences are followed per day.
+- **Docker Compose:** PostgreSQL and Redis can be reached only from the server itself. To open them to other machines, set `DATA_BIND_ADDRESS` in `.env` (see docs/configuration.md).
 
 ### Fixed
 
@@ -61,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When Redis is down, a request answers in a few seconds instead of more than a minute, and work already done is no longer reported as failed.
 - A slow mail server no longer makes the same alert leave several times, and a service asking to wait no longer holds up the audit.
 - When the LDAP directory does not answer, the sign-in page says so and the attempts no longer lock anybody out. Signing in with a short LDAP name works again after the first time.
+- **Docker Compose:** the application answers when `PORT` is changed in `.env`, and the logs of the containers no longer fill the disk.
 
 ### Performance
 
