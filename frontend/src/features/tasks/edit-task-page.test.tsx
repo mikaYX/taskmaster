@@ -13,11 +13,17 @@ const api = vi.hoisted(() => ({
     getEscalation: vi.fn(), saveEscalation: vi.fn(),
     taskValidation: vi.fn(), saveTaskValidation: vi.fn(),
     getSettings: vi.fn(),
+    assignUsers: vi.fn(), unassignUsers: vi.fn(), assignGroups: vi.fn(), unassignGroups: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
-vi.mock('@/api/tasks', () => ({ tasksApi: { getById: api.getById, update: api.update, uploadProcedure: api.uploadProcedure } }));
+vi.mock('@/api/tasks', () => ({
+    tasksApi: {
+        getById: api.getById, update: api.update, uploadProcedure: api.uploadProcedure,
+        assignUsers: api.assignUsers, unassignUsers: api.unassignUsers, assignGroups: api.assignGroups, unassignGroups: api.unassignGroups,
+    },
+}));
 vi.mock('@/api/notifications', () => ({
     notificationsApi: { getChannels: api.getChannels, getTaskNotifications: api.getTaskNotifications, saveTaskNotifications: api.saveTaskNotifications },
     escalationApi: { get: api.getEscalation, save: api.saveEscalation },
@@ -37,7 +43,15 @@ vi.mock('./wizard/steps/step-definition', async () => {
     };
 });
 vi.mock('./wizard/steps/step-scheduling', () => ({ StepScheduling: () => null }));
-vi.mock('./wizard/steps/step-assignment', () => ({ StepAssignment: () => null }));
+vi.mock('./wizard/steps/step-assignment', async () => {
+    const { useFormContext } = await import('react-hook-form');
+    return {
+        StepAssignment: () => {
+            const { setValue } = useFormContext();
+            return <button type="button" onClick={() => setValue('userIds', [3])}>give it to person 3</button>;
+        },
+    };
+});
 
 const task = {
     id: 1, name: 'Ronde', description: 'Tour du site', priority: 'MEDIUM', periodicity: 'daily',
@@ -185,5 +199,45 @@ describe('EditTaskPage - keeps what it does not know', () => {
         client.setQueryData(['tasks', 'detail', 1], { ...task, name: 'Ancien nom' }, { updatedAt: Date.now() - 3_600_000 });
         open(client);
         expect((await nameField()).value).toBe('Ronde');
+    });
+});
+
+describe('EditTaskPage - assignments', () => {
+    beforeAll(async () => { await i18n.changeLanguage('fr'); });
+    beforeEach(() => {
+        vi.clearAllMocks();
+        api.getById.mockResolvedValue({ ...task, recurrenceMode: 'ON_SCHEDULE', assignedUserIds: [2], assignedGroupIds: [5] });
+        api.update.mockResolvedValue(task);
+        api.getTaskNotifications.mockResolvedValue([channelRow]);
+        api.saveTaskNotifications.mockResolvedValue([channelRow]);
+        api.getChannels.mockResolvedValue([]);
+        api.getEscalation.mockResolvedValue({ enabled: false, delayHours: 24, emailUserIds: [], emailGroupIds: [], emailCustom: [], channelIds: [] });
+        api.saveEscalation.mockResolvedValue({});
+        api.taskValidation.mockResolvedValue({ users: [], groups: [], imposed: null });
+        api.saveTaskValidation.mockResolvedValue({});
+        api.getSettings.mockResolvedValue([]);
+    });
+
+    it('saves what was changed in the assignment tab, and only that', async () => {
+        open();
+        await nameField();
+        await userEvent.click(screen.getByRole('tab', { name: /Affectation/ }));
+        await userEvent.click(screen.getByRole('button', { name: 'give it to person 3' }));
+        await save();
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(api.assignUsers).toHaveBeenCalledWith(1, { ids: [3] });
+        expect(api.unassignUsers).toHaveBeenCalledWith(1, { ids: [2] });
+        expect(api.assignGroups).not.toHaveBeenCalled();
+        expect(api.unassignGroups).not.toHaveBeenCalled();
+    });
+
+    it('leaves the assignments alone when the tab is not touched', async () => {
+        open();
+        await nameField();
+        await save();
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        for (const call of [api.assignUsers, api.unassignUsers, api.assignGroups, api.unassignGroups]) {
+            expect(call).not.toHaveBeenCalled();
+        }
     });
 });

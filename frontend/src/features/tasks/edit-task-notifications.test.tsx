@@ -33,6 +33,10 @@ vi.mock('sonner', () => ({ toast }));
 vi.mock('@/hooks/use-tasks', () => ({
     useTask: () => fixtures.taskResult,
     useUpdateTask: () => fixtures.updateTask,
+    useAssignUsers: () => ({ mutateAsync: vi.fn() }),
+    useUnassignUsers: () => ({ mutateAsync: vi.fn() }),
+    useAssignGroups: () => ({ mutateAsync: vi.fn() }),
+    useUnassignGroups: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock('@/hooks/use-notifications', () => ({
     useTaskNotifications: () => fixtures.notifications,

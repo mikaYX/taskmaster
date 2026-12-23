@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { useTask, useUpdateTask } from "@/hooks/use-tasks";
+import { useTask, useUpdateTask, useAssignUsers, useUnassignUsers, useAssignGroups, useUnassignGroups } from "@/hooks/use-tasks";
 import { buildEditTaskSchema, type CreateTaskFormValues } from "./schemas/task-creation.schema";
 import { StepDefinition } from "./wizard/steps/step-definition";
 import { StepScheduling } from "./wizard/steps/step-scheduling";
@@ -113,6 +113,12 @@ function EditTaskForm({ task }: { task: Task }) {
 
     // Hooks
     const updateTaskMutation = useUpdateTask();
+    const assignUsers = useAssignUsers();
+    const unassignUsers = useUnassignUsers();
+    const assignGroups = useAssignGroups();
+    const unassignGroups = useUnassignGroups();
+    // Who was assigned when the form was filled: only what the person changes is sent.
+    const [assigned] = useState(() => ({ users: task.assignedUserIds ?? [], groups: task.assignedGroupIds ?? [] }));
     const saveNotificationsMutation = useSaveTaskNotifications();
     const notificationsQuery = useTaskNotifications(taskId);
     const { getSettingAsBool } = useSettings();
@@ -184,6 +190,18 @@ function EditTaskForm({ task }: { task: Task }) {
             toast.error(t('taskEdit.toasts.notificationsFailed'));
         }
     };
+    const saveAssignments = async (userIds: number[] = assigned.users, groupIds: number[] = assigned.groups) => {
+        const missingFrom = (list: number[], others: number[]) => list.filter((id) => !others.includes(id));
+        for (const [mutation, ids] of [
+            [assignUsers, missingFrom(userIds, assigned.users)],
+            [unassignUsers, missingFrom(assigned.users, userIds)],
+            [assignGroups, missingFrom(groupIds, assigned.groups)],
+            [unassignGroups, missingFrom(assigned.groups, groupIds)],
+        ] as const) {
+            if (ids.length > 0) await mutation.mutateAsync({ id: taskId, dto: { ids } });
+        }
+    };
+
     const onSubmit = async (data: CreateTaskFormValues): Promise<boolean> => {
         try {
             const payload: UpdateTaskDto = {
@@ -234,6 +252,7 @@ function EditTaskForm({ task }: { task: Task }) {
 
             // Explicitly cast or construct object matching useUpdateTask signature
             await updateTaskMutation.mutateAsync({ id: taskId, dto: payload });
+            await saveAssignments(data.userIds, data.groupIds);
 
             // Same rule for the notifications.
             if (savedNotifications && data.notifications !== undefined) {

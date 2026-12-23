@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Editing a task:** the people and teams changed in its Assignment tab are saved. The tab accepted the changes and dropped them.
 - **Recovery codes:** they are accepted at sign-in. The page cut them at six characters and the server rejected them.
 - **Recovery codes on screen:** the dialog that shows them once no longer closes with Escape or a click outside.
 - **Sign-in page:** fully translated, and a failed SSO sign-in now says so.
