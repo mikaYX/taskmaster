@@ -119,6 +119,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    await service?.whenSent();
     delete process.env.TASKMASTER_DATA_DIR;
     rmSync(root, { recursive: true, force: true });
     await client?.$disconnect();
@@ -236,6 +237,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
   });
 
   it('assigns a collective todo, tells the assignee, and lets them hand it back', async () => {
+    await service.whenSent();
     sent.length = 0;
     // The browser pop-up only goes out on a channel the administrator turned on.
     const channel = await client.notificationChannel.create({
@@ -258,6 +260,10 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         } as never,
         actor(manager, 'MANAGER'),
       )
+      .then(async (created) => {
+        await withPush.whenSent();
+        return created;
+      })
       .finally(() =>
         client.notificationChannel.delete({ where: { id: channel.id } }),
       );
@@ -869,6 +875,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
     it('tells the assignee and the mentioned once, never the author, the creator or the team', async () => {
       const todo = await collective('mentions', { assigneeId: member });
       // owner is in the team and mentioned through it; the manager (creator) writes the comment
+      await service.whenSent();
       const before = (await bellFor(owner, 'todo.mention')).length;
       const bellMember = (await bellFor(member, 'todo.comment')).length;
       await service.addComment(
@@ -876,6 +883,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
         { body: 'cc team', mentions: [`group:${groupId}`, `user:${member}`] },
         actor(manager, 'MANAGER'),
       );
+      await service.whenSent();
       // member: assignee AND mentioned (directly and through the team) => one notification
       expect((await bellFor(member, 'todo.mention')).length).toBe(1);
       expect((await bellFor(member, 'todo.comment')).length).toBe(bellMember);
@@ -887,6 +895,7 @@ postgresTests('todolist against isolated PostgreSQL', () => {
       const managerBefore = (await inbox.list(manager)).items.length;
       const ownerBefore = (await inbox.list(owner)).items.length;
       await service.addComment(todo.id, { body: 'plain' }, actor(member));
+      await service.whenSent();
       expect((await inbox.list(manager)).items.length).toBe(managerBefore);
       expect((await inbox.list(owner)).items.length).toBe(ownerBefore);
       // the link opens the todo and the comment

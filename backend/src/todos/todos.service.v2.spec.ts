@@ -222,6 +222,7 @@ describe('TodosService assignment', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(todo.create.mock.calls[0][0].data.assigneeId).toBe(3);
     expect(inbox.notify).toHaveBeenCalledWith(
@@ -242,6 +243,7 @@ describe('TodosService assignment', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(inbox.notify).toHaveBeenCalledWith(
       3,
@@ -270,6 +272,7 @@ describe('TodosService assignment', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(email.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -299,6 +302,7 @@ describe('TodosService assignment', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', assigneeId: 3 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(email.send).toHaveBeenCalledTimes(1);
   });
@@ -315,6 +319,7 @@ describe('TodosService assignment', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', groupId: 4 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     const where = client.userGroupMembership.findMany.mock.calls[0][0].where;
     expect(where.userId).toEqual({ not: 1 });
@@ -330,6 +335,7 @@ describe('TodosService assignment', () => {
       { title: 'Mine', scope: 'COLLECTIVE', assigneeId: 1 } as never,
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(inbox.notify).not.toHaveBeenCalled();
   });
@@ -421,6 +427,7 @@ describe('TodosService assignment', () => {
       { groupId: 4, assigneeId: null },
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(inbox.notify.mock.calls.map(([id]) => id)).toEqual([8, 9]);
     expect(inbox.notify.mock.calls[0][1]).toEqual(
@@ -441,6 +448,7 @@ describe('TodosService assignment', () => {
       { title: 'Renamed' },
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(inbox.notify).not.toHaveBeenCalled();
   });
@@ -625,6 +633,7 @@ describe('TodosService assignment', () => {
       { assigneeId: 3 },
       actor({ userId: 1, role: 'MANAGER' }),
     );
+    await service.whenSent();
 
     expect(inbox.notify).toHaveBeenCalledWith(
       3,
@@ -647,6 +656,7 @@ describe('TodosService assignment', () => {
       { isCompleted: true },
       actor({ userId: 8, role: 'USER' }),
     );
+    await service.whenSent();
 
     const told = inbox.notify.mock.calls.map(([id]) => id).sort();
     expect(told).toEqual([3, 5]);
@@ -696,6 +706,7 @@ describe('TodosService team todos made by a member', () => {
       { title: 'Inspect line', scope: 'COLLECTIVE', groupId: 4 } as never,
       member,
     );
+    await service.whenSent();
 
     expect(todo.create.mock.calls[0][0].data).toMatchObject({
       scope: 'COLLECTIVE',
@@ -833,6 +844,7 @@ describe('TodosService.update to another site or scope', () => {
       { scope: 'COLLECTIVE', siteId: 2, assigneeId: 3 },
       boss,
     );
+    await service.whenSent();
 
     expect(todo.update.mock.calls[0][0].data).toMatchObject({
       scope: 'COLLECTIVE',
@@ -995,6 +1007,7 @@ describe('TodosService comments', () => {
     user.findMany.mockResolvedValue([person(5)]);
 
     await service.addComment(2, { body: '  Done soon  ' }, actor());
+    await service.whenSent();
 
     const data = comment.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ todoId: 2, userId: 8, body: 'Done soon' });
@@ -1036,6 +1049,7 @@ describe('TodosService comments', () => {
       { body: 'Hi', mentions: ['user:6', 'group:4', 'user:6'] },
       actor(),
     );
+    await service.whenSent();
 
     const told = inbox.notify.mock.calls.map(([id, n]) => [id, n.type]);
     expect(told.sort()).toEqual([
@@ -1074,6 +1088,7 @@ describe('TodosService comments', () => {
     await expect(
       service.addComment(2, { body: 'Hi' }, actor()),
     ).resolves.toMatchObject({ id: 11 });
+    await service.whenSent();
   });
 
   it('keeps an answer to a reply in the same thread and refuses a foreign parent', async () => {
@@ -1202,6 +1217,7 @@ describe('TodosService comments', () => {
         { body: ' Call @Marie and @Paul ', mentions: ['user:3', 'user:6'] },
         actor(),
       );
+      await service.whenSent();
 
       const { data } = comment.update.mock.calls[0][0];
       expect(data.body).toBe('Call @Marie and @Paul');
@@ -1269,6 +1285,82 @@ describe('TodosService comments', () => {
     expect(comment.delete).not.toHaveBeenCalled();
     expect(comment.update.mock.calls[0][0].data).toMatchObject({ body: '' });
     expect(comment.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('TodosService sends', () => {
+  const todoInput = {
+    title: 'Inspect line',
+    scope: 'COLLECTIVE',
+    assigneeId: 3,
+  } as never;
+  const manager = actor({ userId: 1, role: 'MANAGER' });
+
+  /** A mail server that answers only when the test lets it. */
+  const slow = () => {
+    const built = fixture([{ id: 2, type: 'EMAIL' }]);
+    built.user.findUnique.mockResolvedValue({
+      username: 'marie',
+      fullname: 'Marie Dupont',
+      email: 'marie@example.com',
+      todoReminderEmail: true,
+      todoReminderPush: true,
+    });
+    built.todo.create.mockResolvedValue({
+      ...collective,
+      assigneeId: 3,
+      userId: 1,
+    });
+    let deliver: () => void = () => {};
+    built.email.send.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        deliver = () => resolve(true);
+      }),
+    );
+    return { ...built, deliver: () => deliver() };
+  };
+
+  afterEach(() => jest.useRealTimers());
+
+  it('answers without waiting for the mail server', async () => {
+    const { service, email, deliver } = slow();
+    await expect(service.create(todoInput, manager)).resolves.toBeDefined();
+
+    let sent = false;
+    const all = service.whenSent().then(() => (sent = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(email.send).toHaveBeenCalled();
+    expect(sent).toBe(false);
+    deliver();
+    await all;
+    expect(sent).toBe(true);
+  });
+
+  it('lets what is on its way leave before the server stops', async () => {
+    const { service, deliver } = slow();
+    await service.create(todoInput, manager);
+
+    let stopped = false;
+    const stopping = service.onModuleDestroy().then(() => (stopped = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(stopped).toBe(false);
+    deliver();
+    await stopping;
+    expect(stopped).toBe(true);
+  });
+
+  it('does not hold the server back for a send that never ends', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    const { service } = slow();
+    await service.create(todoInput, manager);
+
+    let stopped = false;
+    const stopping = service.onModuleDestroy().then(() => (stopped = true));
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(stopped).toBe(false);
+    await jest.advanceTimersByTimeAsync(2_000);
+    await stopping;
+    expect(stopped).toBe(true);
   });
 });
 

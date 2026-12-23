@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
   Optional,
 } from '@nestjs/common';
 import { createReadStream, promises as fs } from 'fs';
@@ -73,6 +74,8 @@ const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 const ATTACHMENTS_PER_TODO = 10;
 const HISTORY_PAGE = 30;
 const TRASH_PAGE = 200;
+/** How long a stopping server waits for the announcements still on their way. */
+const SHUTDOWN_SEND_MS = 10_000;
 
 /** How long a deleted todo can still be restored. */
 export const TRASH_RETENTION_DAYS = 30;
@@ -111,8 +114,10 @@ interface TodoChannels {
 const NO_CHANNELS: TodoChannels = { email: false, push: false, teamIds: [] };
 
 @Injectable()
-export class TodosService {
+export class TodosService implements OnModuleDestroy {
   private readonly logger = new Logger(TodosService.name);
+  /** Announcements still on their way: their request has already been answered. */
+  private readonly sending = new Set<Promise<void>>();
 
   constructor(
     private prisma: PrismaService,
@@ -606,6 +611,50 @@ export class TodosService {
   }
 
   // ------------------------------------------------------------------
+  // Announcements
+  // ------------------------------------------------------------------
+
+  /**
+   * Sends without making the caller wait: a slow mail server or webhook must not hold
+   * the screen of the person who wrote. A failure is logged, never thrown.
+   */
+  private inBackground(what: string, send: () => Promise<unknown>): void {
+    const sent: Promise<void> = send()
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          this.logger.error(
+            `${what}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        },
+      )
+      .finally(() => this.sending.delete(sent));
+    this.sending.add(sent);
+  }
+
+  /** Resolves once nothing is on its way any more. */
+  async whenSent(): Promise<void> {
+    while (this.sending.size) await Promise.all(this.sending);
+  }
+
+  /** Runs before the database closes: what is on its way gets a few seconds to leave. */
+  async onModuleDestroy(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      this.whenSent(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SHUTDOWN_SEND_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (this.sending.size) {
+      this.logger.warn(
+        `Stopping with ${this.sending.size} todo announcement(s) not sent`,
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Create / update / delete
   // ------------------------------------------------------------------
 
@@ -658,7 +707,9 @@ export class TodosService {
       include: TODO_INCLUDE,
     });
     if (todo.scope === TodoScope.COLLECTIVE) {
-      await this.announceCreated(todo, userId);
+      this.inBackground(`Could not announce todo ${todo.id}`, () =>
+        this.announceCreated(todo, userId),
+      );
     }
     return todo;
   }
@@ -1016,12 +1067,12 @@ export class TodosService {
       await this.reopenParent(todo.parentId);
     }
 
-    if (shares) {
-      // For the others it is a new collective todo.
-      await this.announceCreated(saved, userId);
-    } else {
-      await this.notifyAfterUpdate(todo, saved, userId, justCompleted);
-    }
+    this.inBackground(`Could not announce the change of todo ${saved.id}`, () =>
+      // Shared just now: for the others it is a new collective todo.
+      shares
+        ? this.announceCreated(saved, userId)
+        : this.notifyAfterUpdate(todo, saved, userId, justCompleted),
+    );
     return saved;
   }
 
@@ -1530,13 +1581,10 @@ export class TodosService {
     });
 
     // The comment is saved: whatever happens to the notifications must not undo it.
-    try {
-      await this.notifyComment(todo, comment, mentioned);
-    } catch (error) {
-      this.logger.error(
-        `Could not notify about comment ${comment.id} on todo ${todoId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    this.inBackground(
+      `Could not notify about comment ${comment.id} on todo ${todoId}`,
+      () => this.notifyComment(todo, comment, mentioned),
+    );
     return this.presentComment(comment);
   }
 
@@ -1593,13 +1641,10 @@ export class TodosService {
     });
 
     if (added.userIds.length + added.groupIds.length > 0) {
-      try {
-        await this.notifyComment(todo, comment, added, { onlyMentioned: true });
-      } catch (error) {
-        this.logger.error(
-          `Could not notify about comment ${commentId} on todo ${todoId}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
+      this.inBackground(
+        `Could not notify about comment ${commentId} on todo ${todoId}`,
+        () => this.notifyComment(todo, comment, added, { onlyMentioned: true }),
+      );
     }
     return this.presentComment(comment);
   }
