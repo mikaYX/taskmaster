@@ -1,4 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma';
 
 export function isExecutionManager(role: string): boolean {
@@ -18,6 +19,36 @@ export function reachableSites(prisma: PrismaService): {
     return {};
   }
   return { siteId: { in: prisma.getUserSiteIds() } };
+}
+
+/**
+ * The tasks entrusted to a person: assigned to them or to one of their teams, or
+ * delegated to them (or to one of their teams) at this moment. Teams are read from
+ * the database: those of the token may be 15 minutes old.
+ */
+export function entrustedTo(
+  userId: number,
+  now = new Date(),
+): Prisma.TaskWhereInput {
+  const theirTeam = { group: { members: { some: { userId } } } };
+  return {
+    OR: [
+      { userAssignments: { some: { userId } } },
+      { groupAssignments: { some: theirTeam } },
+      {
+        delegations: {
+          some: {
+            startAt: { lte: now },
+            endAt: { gt: now },
+            OR: [
+              { targetUsers: { some: { userId } } },
+              { targetGroups: { some: theirTeam } },
+            ],
+          },
+        },
+      },
+    ],
+  };
 }
 
 export function assertExecutionSite(

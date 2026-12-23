@@ -19,7 +19,6 @@ export class DashboardController {
 
     return this.dashboardService.getStats(
       user.sub,
-      user.groupIds || [],
       user.role === 'SUPER_ADMIN' || user.role === 'MANAGER',
       fUserId && !isNaN(fUserId) ? fUserId : undefined,
       fGroupId && !isNaN(fGroupId) ? fGroupId : undefined,

@@ -99,7 +99,6 @@ describe('TasksService Timezone Drift (Non-Regression)', () => {
       new Date('2026-03-01T00:00:00Z'),
       new Date('2026-03-10T00:00:00Z'),
       1,
-      [],
       true,
     );
 
@@ -142,7 +141,6 @@ describe('TasksService Timezone Drift (Non-Regression)', () => {
       new Date('2026-03-01T00:00:00Z'),
       new Date('2026-03-10T00:00:00Z'),
       1,
-      [],
       true,
     );
 
@@ -187,7 +185,6 @@ describe('TasksService Timezone Drift (Non-Regression)', () => {
       new Date('2026-03-01T00:00:00Z'),
       new Date('2026-03-10T00:00:00Z'),
       1,
-      [],
       true,
     );
 

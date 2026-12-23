@@ -166,7 +166,6 @@ function setUp(over: Row = {}, options: { rulesSince?: string } = {}) {
         new Date(from),
         new Date(to),
         7,
-        [],
         true,
       );
       return items.map((i) => `${i.instanceDate} ${i.status}`);

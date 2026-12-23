@@ -121,7 +121,6 @@ export class TasksController {
       startDate,
       endDate,
       user!.sub,
-      user!.groupIds || [],
       isAdmin,
       isGuest
         ? undefined

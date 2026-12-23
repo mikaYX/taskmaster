@@ -5,6 +5,7 @@ import {
   assertExecutionSite,
   isExecutionManager,
   reachableSites,
+  entrustedTo,
 } from './execution-access';
 import type { SetStatusDto } from './dto/manage-status.dto';
 import {
@@ -186,7 +187,6 @@ export class TasksService {
     startDate: Date,
     endDate: Date,
     userId: number,
-    groupIds: number[],
     isAdmin: boolean,
     filterUserId?: number,
     filterGroupId?: number,
@@ -233,68 +233,10 @@ export class TasksService {
     };
 
     if (!isAdmin) {
-      whereClause.AND = [
-        {
-          OR: [
-            { userAssignments: { some: { userId } } },
-            ...(groupIds.length > 0
-              ? [{ groupAssignments: { some: { groupId: { in: groupIds } } } }]
-              : []),
-            {
-              delegations: {
-                some: {
-                  startAt: { lte: new Date() },
-                  endAt: { gt: new Date() },
-                  OR: [
-                    { targetUsers: { some: { userId } } },
-                    {
-                      targetGroups: {
-                        some: { group: { members: { some: { userId } } } },
-                      },
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-        },
-      ];
+      whereClause.AND = [entrustedTo(userId)];
     } else {
       if (filterUserId !== undefined && !isNaN(filterUserId)) {
-        whereClause.AND = [
-          {
-            OR: [
-              { userAssignments: { some: { userId: filterUserId } } },
-              {
-                groupAssignments: {
-                  some: {
-                    group: { members: { some: { userId: filterUserId } } },
-                  },
-                },
-              },
-              {
-                delegations: {
-                  some: {
-                    startAt: { lte: new Date() },
-                    endAt: { gt: new Date() },
-                    OR: [
-                      { targetUsers: { some: { userId: filterUserId } } },
-                      {
-                        targetGroups: {
-                          some: {
-                            group: {
-                              members: { some: { userId: filterUserId } },
-                            },
-                          },
-                        },
-                      },
-                    ],
-                  },
-                },
-              },
-            ],
-          },
-        ];
+        whereClause.AND = [entrustedTo(filterUserId)];
       } else if (filterGroupId !== undefined && !isNaN(filterGroupId)) {
         whereClause.AND = [
           { groupAssignments: { some: { groupId: filterGroupId } } },
@@ -513,30 +455,7 @@ export class TasksService {
       task: {
         deletedAt: null,
         ...this.prisma.buildSiteFilter(),
-        OR: [
-          { userAssignments: { some: { userId } } },
-          {
-            groupAssignments: {
-              some: { group: { members: { some: { userId } } } },
-            },
-          },
-          {
-            delegations: {
-              some: {
-                startAt: { lte: new Date() },
-                endAt: { gt: new Date() },
-                OR: [
-                  { targetUsers: { some: { userId } } },
-                  {
-                    targetGroups: {
-                      some: { group: { members: { some: { userId } } } },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
+        ...entrustedTo(userId),
       },
     };
 
@@ -575,30 +494,7 @@ export class TasksService {
       task: {
         deletedAt: null,
         ...this.prisma.buildSiteFilter(),
-        OR: [
-          { userAssignments: { some: { userId } } },
-          {
-            groupAssignments: {
-              some: { group: { members: { some: { userId } } } },
-            },
-          },
-          {
-            delegations: {
-              some: {
-                startAt: { lte: new Date() },
-                endAt: { gt: new Date() },
-                OR: [
-                  { targetUsers: { some: { userId } } },
-                  {
-                    targetGroups: {
-                      some: { group: { members: { some: { userId } } } },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
+        ...entrustedTo(userId),
       },
     };
 
@@ -635,34 +531,7 @@ export class TasksService {
     }
 
     if (user.role === 'USER' || user.role === 'GUEST') {
-      whereAnd.push({
-        OR: [
-          { userAssignments: { some: { userId: user.sub } } },
-          {
-            groupAssignments: {
-              some: { group: { members: { some: { userId: user.sub } } } },
-            },
-          },
-          {
-            delegations: {
-              some: {
-                startAt: { lte: new Date() },
-                endAt: { gt: new Date() },
-                OR: [
-                  { targetUsers: { some: { userId: user.sub } } },
-                  {
-                    targetGroups: {
-                      some: {
-                        group: { members: { some: { userId: user.sub } } },
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
-      });
+      whereAnd.push(entrustedTo(user.sub));
     } else {
       // SUPER_ADMIN / MANAGER : filtres globaux autorisés
       if (query.filterUserId) {

@@ -421,7 +421,7 @@ describe('TasksService.getBoardItems', () => {
       ][Symbol.iterator](),
     );
 
-    const result = await service.getBoardItems(start, end, 1, [], true);
+    const result = await service.getBoardItems(start, end, 1, true);
 
     expect(client.status.findMany).toHaveBeenCalledTimes(1);
     expect(client.status.findMany.mock.calls[0][0].where.taskId).toEqual({
@@ -441,7 +441,7 @@ describe('TasksService.getBoardItems', () => {
 
   it('skips the status query when no task is visible', async () => {
     client.task.findMany.mockResolvedValue([]);
-    const result = await service.getBoardItems(start, end, 1, [], false);
+    const result = await service.getBoardItems(start, end, 1, false);
     expect(client.status.findMany).not.toHaveBeenCalled();
     expect(result).toEqual({ items: [], total: 0 });
   });

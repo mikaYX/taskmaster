@@ -67,7 +67,6 @@ describe('TasksController Guest Board Filter', () => {
       expect.any(Date),
       expect.any(Date),
       1,
-      [],
       false, // isAdmin
       undefined, // filterUserId ignored
       undefined, // filterGroupId ignored
@@ -107,7 +106,6 @@ describe('TasksController Guest Board Filter', () => {
       expect.any(Date),
       expect.any(Date),
       1,
-      [],
       true, // isAdmin
       2, // filterUserId
       3, // filterGroupId

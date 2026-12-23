@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma';
+import { entrustedTo } from '../tasks/execution-access';
 import { startOfDay, endOfDay } from 'date-fns';
 
 export interface DashboardStats {
@@ -16,7 +17,6 @@ export class DashboardService {
 
   async getStats(
     userId: number,
-    groupIds: number[],
     isAdmin: boolean,
     filterUserId?: number,
     filterGroupId?: number,
@@ -30,65 +30,12 @@ export class DashboardService {
     };
 
     if (!isAdmin) {
-      whereClause.task = {
-        deletedAt: null,
-        OR: [
-          { userAssignments: { some: { userId } } },
-          ...(groupIds.length > 0
-            ? [{ groupAssignments: { some: { groupId: { in: groupIds } } } }]
-            : []),
-          {
-            delegations: {
-              some: {
-                startAt: { lte: now },
-                endAt: { gt: now },
-                OR: [
-                  { targetUsers: { some: { userId } } },
-                  {
-                    targetGroups: {
-                      some: { group: { members: { some: { userId } } } },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
-      };
+      whereClause.task = { deletedAt: null, ...entrustedTo(userId, now) };
     } else {
       if (filterUserId !== undefined) {
         whereClause.task = {
           deletedAt: null,
-          OR: [
-            { userAssignments: { some: { userId: filterUserId } } },
-            {
-              groupAssignments: {
-                some: {
-                  group: { members: { some: { userId: filterUserId } } },
-                },
-              },
-            },
-            {
-              delegations: {
-                some: {
-                  startAt: { lte: now },
-                  endAt: { gt: now },
-                  OR: [
-                    { targetUsers: { some: { userId: filterUserId } } },
-                    {
-                      targetGroups: {
-                        some: {
-                          group: {
-                            members: { some: { userId: filterUserId } },
-                          },
-                        },
-                      },
-                    },
-                  ],
-                },
-              },
-            },
-          ],
+          ...entrustedTo(filterUserId, now),
         };
       } else if (filterGroupId !== undefined) {
         whereClause.task = {
