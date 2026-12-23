@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Readability:** the badges of the task board are darker in the light theme, and red text has its own shade in both themes. Buttons keep their colours.
 - **Outgoing requests** (webhooks, SSO, update check) check the address of every redirect, and refuse more reserved ranges, among them `100.64.0.0/10`. Branding images over the size limit are refused while they upload, and a refused sign-in takes as long whatever the name.
 - **`AUTH_LOCKOUT_IP_WHITELIST`** also exempts its addresses from the lockout after repeated failures, as documented. Only the per-minute limits skipped them.
+- **Compliance PDF:** its footer gives the time in the time zone of the site (else the server's), and names it, instead of the server clock.
 - **Todos:** saving a collective todo or a comment no longer waits for the e-mails and team messages to leave.
 - **Kanban:** cards moved at the same moment on a board no longer fail for one of the two people, and a move only writes the cards that change place.
 - **Uploading a procedure** again no longer overwrites the file in use before the task has changed.

@@ -1,10 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { AnalyticsPdfService } from './analytics-pdf.service';
+import { AnalyticsPdfService, generatedAtLabel } from './analytics-pdf.service';
+import { SettingsService } from '../settings/settings.service';
 import { AnalyticsService } from './analytics.service';
 
 describe('AnalyticsPdfService', () => {
   let service: AnalyticsPdfService;
-  const analytics = { getOverview: jest.fn(), getByTask: jest.fn() };
+  const analytics = {
+    getOverview: jest.fn(),
+    getByTask: jest.fn(),
+    getSiteTimeZone: jest.fn(),
+  };
+  const settings = { getRawValue: jest.fn() };
 
   const overview = {
     success: 8,
@@ -18,11 +24,14 @@ describe('AnalyticsPdfService', () => {
   beforeEach(async () => {
     analytics.getOverview.mockReset().mockResolvedValue(overview);
     analytics.getByTask.mockReset().mockResolvedValue([]);
+    analytics.getSiteTimeZone.mockReset().mockResolvedValue(null);
+    settings.getRawValue.mockReset().mockResolvedValue('Europe/Paris');
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AnalyticsPdfService,
         { provide: AnalyticsService, useValue: analytics },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
 
@@ -37,6 +46,27 @@ describe('AnalyticsPdfService', () => {
     expect(analytics.getOverview).toHaveBeenCalledWith(
       '2026-01-01',
       '2026-01-31',
+    );
+  });
+
+  it('dates the report in the time zone of its site, else of the server', async () => {
+    analytics.getSiteTimeZone.mockResolvedValueOnce('America/New_York');
+    await service.generate('2026-01-01', '2026-01-31');
+    expect(settings.getRawValue).not.toHaveBeenCalled();
+
+    analytics.getSiteTimeZone.mockResolvedValueOnce(null);
+    await service.generate('2026-01-01', '2026-01-31');
+    expect(settings.getRawValue).toHaveBeenCalledWith('scheduler.timezone');
+  });
+
+  it('writes the time with its zone, in UTC when the zone is unknown', () => {
+    const at = new Date('2026-01-15T23:30:00Z');
+
+    expect(generatedAtLabel(at, 'Europe/Paris')).toBe(
+      '16 janvier 2026 à 00:30 (Europe/Paris)',
+    );
+    expect(generatedAtLabel(at, 'Mars/Olympus')).toBe(
+      '15 janvier 2026 à 23:30 (UTC)',
     );
   });
 

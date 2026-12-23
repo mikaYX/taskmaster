@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { AnalyticsService } from './analytics.service';
+import { SettingsService } from '../settings/settings.service';
 import type { OverviewResponse, TaskComplianceItem } from './dto';
 
 interface PdfGenerationData {
@@ -8,6 +9,7 @@ interface PdfGenerationData {
   tasks: TaskComplianceItem[];
   startDate: string;
   endDate: string;
+  timeZone: string;
 }
 
 const FONT_REGULAR = 'Body';
@@ -38,9 +40,23 @@ const WIN_ANSI_EXTRA = new Set(
   [...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'].map((c) => c.codePointAt(0)!),
 );
 
+/** "16 janvier 2026 à 00:30 (Europe/Paris)"; an unknown zone falls back to UTC. */
+export function generatedAtLabel(at: Date, timeZone: string): string {
+  const format = (zone: string) =>
+    `${at.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: zone })} (${zone})`;
+  try {
+    return format(timeZone);
+  } catch {
+    return format('UTC');
+  }
+}
+
 @Injectable()
 export class AnalyticsPdfService {
-  constructor(private readonly analyticsService: AnalyticsService) {}
+  constructor(
+    private readonly analyticsService: AnalyticsService,
+    private readonly settings: SettingsService,
+  ) {}
 
   async generate(startDate: string, endDate: string): Promise<Buffer> {
     const [overview, tasks] = await Promise.all([
@@ -48,7 +64,14 @@ export class AnalyticsPdfService {
       this.analyticsService.getByTask(startDate, endDate, 9999),
     ]);
 
-    return this.render({ overview, tasks, startDate, endDate });
+    // The same choice as the audit file: the site, else the scheduler's zone.
+    const timeZone = String(
+      (await this.analyticsService.getSiteTimeZone()) ||
+        (await this.settings.getRawValue('scheduler.timezone')) ||
+        'UTC',
+    );
+
+    return this.render({ overview, tasks, startDate, endDate, timeZone });
   }
 
   private static readonly isWinAnsi = (code: number): boolean =>
@@ -88,7 +111,7 @@ export class AnalyticsPdfService {
   }
 
   private render(data: PdfGenerationData): Promise<Buffer> {
-    const { overview, tasks, startDate, endDate } = data;
+    const { overview, tasks, startDate, endDate, timeZone } = data;
 
     const doc = new PDFDocument({
       size: 'A4',
@@ -333,12 +356,7 @@ export class AnalyticsPdfService {
     });
 
     // Footer + page numbers on every page
-    const generatedAt = safe(
-      new Date().toLocaleString('fr-FR', {
-        dateStyle: 'long',
-        timeStyle: 'short',
-      }),
-    );
+    const generatedAt = safe(generatedAtLabel(new Date(), timeZone));
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);

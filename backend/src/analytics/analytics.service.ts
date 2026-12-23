@@ -39,6 +39,17 @@ export class AnalyticsService {
     return typeof filter === 'number' ? [filter] : filter.in;
   }
 
+  /** The time zone of the site a report covers, when it covers a single one. */
+  async getSiteTimeZone(): Promise<string | null> {
+    const siteIds = this.visibleSiteIds();
+    if (siteIds?.length !== 1) return null;
+    const site = await this.prisma.client.site.findUnique({
+      where: { id: siteIds[0] },
+      select: { timezone: true },
+    });
+    return site?.timezone ?? null;
+  }
+
   private statusSiteWhere(
     siteIds: number[] | undefined,
   ): Prisma.StatusWhereInput {
