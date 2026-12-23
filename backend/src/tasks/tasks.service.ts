@@ -28,6 +28,7 @@ import {
   VirtualInstance,
 } from './instance.service';
 import { dayIn, dayOfColumn } from '../common/utils/date.utils';
+import { letOthersRun } from '../common/utils/yield.util';
 import { changesSchedule } from './schedule-change';
 import {
   CreateTaskDto,
@@ -381,6 +382,7 @@ export class TasksService {
     let boardItems: import('./dto').BoardItem[] = [];
 
     for (const task of tasks) {
+      await letOthersRun();
       const tz = task.timezone || 'UTC';
       const planned = plannedSince(task);
       // The whole last day in the time zone of the task: the occurrence of the day is

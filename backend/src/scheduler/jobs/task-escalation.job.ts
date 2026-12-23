@@ -11,6 +11,7 @@ import { NotificationsService } from '../../notifications/notifications.service'
 import { UniqueDelivery } from '../../notifications/unique-delivery';
 import { InstanceService, occurrenceDay } from '../../tasks/instance.service';
 import { dayOfColumn } from '../../common/utils/date.utils';
+import { letOthersRun } from '../../common/utils/yield.util';
 import { loadPlanningContext } from '../../tasks/planning-context';
 
 /** A yearly occurrence can start long before its deadline. */
@@ -88,6 +89,7 @@ export class TaskEscalationJob implements SchedulerJob {
       await loadPlanningContext(this.prisma.client, this.settings);
 
     for (const row of rows) {
+      await letOthersRun();
       try {
         const instances = this.instanceService.computeInstances(
           row.task,

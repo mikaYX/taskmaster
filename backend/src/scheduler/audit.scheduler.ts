@@ -15,6 +15,7 @@ import {
   plannedSince,
 } from '../tasks/instance.service';
 import { columnOfDay, dayOfColumn } from '../common/utils/date.utils';
+import { letOthersRun } from '../common/utils/yield.util';
 import { loadPlanningContext } from '../tasks/planning-context';
 import { isWithinAlertCatchUp } from './alert-catch-up';
 
@@ -127,6 +128,7 @@ export class AuditScheduler {
     } = await loadPlanningContext(this.prisma.client, this.settings);
 
     for (const task of tasks) {
+      await letOthersRun();
       const taskStart = startOf(task);
       const fromCompletionCtx = await fromCompletion(task, taskStart, auditEnd);
 

@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **On a phone,** the menu closes once a page is chosen. The todo button is no longer shown on TV screens.
 - **Screen readers:** the page announces its real language, and buttons with only an icon have a name.
 
+### Performance
+
+- The board, the audit and the reminders work out the occurrences several times faster, and an old task no longer costs more than a new one. The audit no longer holds up the other requests while it runs.
+
 ### Security
 
 - Temporary passwords, MFA and passkeys that must be set up first are now checked on every API route.

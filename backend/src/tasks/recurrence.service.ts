@@ -1,5 +1,69 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { RRule } from 'rrule';
+import { type Options, RRule } from 'rrule';
+
+/**
+ * Building a formatter costs far more than using it, and a range reads thousands of dates:
+ * one is kept per time zone. Throws on an unknown zone, which is then not kept.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function wallClockFormatter(timezone: string): Intl.DateTimeFormat {
+  let formatter = formatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+      fractionalSecondDigits: 3,
+      hour12: false,
+    });
+    formatters.set(timezone, formatter);
+  }
+  return formatter;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A later start giving the same occurrences in the range. The library walks through the
+ * rule from its start, so a task would cost more every month it lives. The start only
+ * moves by whole intervals, and stays one interval before the range.
+ */
+export function startNearRange(
+  rule: Partial<Options>,
+  start: Date,
+  rangeStart: Date,
+): Date {
+  const interval = rule.interval ?? 1;
+  // Counted from the first occurrence, or chosen by rank among them.
+  if (rule.count || rule.bysetpos || interval < 1) return start;
+
+  if (rule.freq === RRule.DAILY || rule.freq === RRule.WEEKLY) {
+    const step = interval * (rule.freq === RRule.WEEKLY ? 7 : 1) * DAY_MS;
+    const steps = Math.floor((+rangeStart - +start) / step) - 1;
+    return steps > 0 ? new Date(+start + steps * step) : start;
+  }
+
+  if (rule.freq === RRule.MONTHLY || rule.freq === RRule.YEARLY) {
+    // The 29th, 30th and 31st do not exist every month.
+    if (start.getUTCDate() > 28) return start;
+    const step = interval * (rule.freq === RRule.YEARLY ? 12 : 1);
+    const months =
+      (rangeStart.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+      (rangeStart.getUTCMonth() - start.getUTCMonth());
+    const steps = Math.floor(months / step) - 1;
+    if (steps <= 0) return start;
+    const moved = new Date(start);
+    moved.setUTCMonth(start.getUTCMonth() + steps * step);
+    return moved;
+  }
+
+  return start;
+}
 
 @Injectable()
 export class RecurrenceService {
@@ -63,7 +127,7 @@ export class RecurrenceService {
       const zonedRangeEnd = this.toZonedTimeSafe(rangeEnd, timezone);
 
       const options = RRule.parseString(rruleString);
-      options.dtstart = zonedStart;
+      options.dtstart = startNearRange(options, zonedStart, zonedRangeStart);
 
       const rule = new RRule(options);
 
@@ -78,7 +142,7 @@ export class RecurrenceService {
 
   private isValidTimezone(tz: string): boolean {
     try {
-      Intl.DateTimeFormat(undefined, { timeZone: tz });
+      wallClockFormatter(tz);
       return true;
     } catch {
       return false;
@@ -88,18 +152,7 @@ export class RecurrenceService {
   // Helper to get a UTC date whose components match the Wall Clock time in the target timezone.
   // E.g. 09:00 Paris -> 09:00 UTC
   private toZonedTimeSafe(date: Date, timezone: string): Date {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-      fractionalSecondDigits: 3,
-      hour12: false,
-    });
-    const parts = formatter.formatToParts(date);
+    const parts = wallClockFormatter(timezone).formatToParts(date);
     const p: any = {};
     parts.forEach(({ type, value }) => {
       if (type !== 'literal') p[type] = parseInt(value, 10);

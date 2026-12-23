@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { addDays } from 'date-fns';
-import { RecurrenceService } from './recurrence.service';
+import { RRule } from 'rrule';
+import { RecurrenceService, startNearRange } from './recurrence.service';
 
 describe('RecurrenceService', () => {
   let service: RecurrenceService;
@@ -37,6 +38,88 @@ describe('RecurrenceService', () => {
 
       expect(results.length).toBe(3);
     });
+  });
+
+  describe('startNearRange', () => {
+    const rules = [
+      'FREQ=DAILY',
+      'FREQ=DAILY;INTERVAL=3',
+      'FREQ=DAILY;INTERVAL=2;BYDAY=MO,TU',
+      'FREQ=WEEKLY',
+      'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU',
+      'FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU',
+      'FREQ=MONTHLY',
+      'FREQ=MONTHLY;INTERVAL=5',
+      'FREQ=MONTHLY;BYMONTHDAY=31',
+      'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1',
+      'FREQ=MONTHLY;BYDAY=5FR',
+      'FREQ=YEARLY',
+      'FREQ=YEARLY;INTERVAL=2;BYMONTH=2;BYMONTHDAY=29',
+      'FREQ=DAILY;COUNT=2000',
+      'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=400',
+      'FREQ=DAILY;UNTIL=20260310T000000Z',
+      'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1',
+    ];
+    // An ordinary day, the end of a month, a 29th of February.
+    const starts = ['2019-03-14T08:30', '2020-01-31T00:00', '2020-02-29T23:00'];
+    const ranges = [
+      ['2019-01-01', '2019-12-31'],
+      ['2026-01-29', '2026-05-02'],
+      ['2028-02-28', '2029-03-02'],
+    ];
+
+    it.each(rules)('gives the same dates for %s', (text) => {
+      const rule = RRule.parseString(text);
+      const dates = (dtstart: Date, from: Date, to: Date) =>
+        new RRule({ ...rule, dtstart }).between(from, to, true);
+
+      for (const start of starts.map((date) => new Date(`${date}:00Z`)))
+        for (const [from, to] of ranges.map((r) => r.map((d) => new Date(d))))
+          expect(dates(startNearRange(rule, start, from), from, to)).toEqual(
+            dates(start, from, to),
+          );
+    });
+
+    it('no longer walks through the years a task has lived', () => {
+      const from = new Date('2026-05-01T00:00:00Z');
+      const start = startNearRange(
+        RRule.parseString('FREQ=DAILY'),
+        new Date('2016-01-01T08:00:00Z'),
+        from,
+      );
+      expect(+from - +start).toBeLessThan(3 * 86_400_000);
+    });
+  });
+
+  it('builds one date formatter per time zone, whatever the number of dates', () => {
+    const build = jest.spyOn(Intl, 'DateTimeFormat');
+    for (const rrule of ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=MO']) {
+      service.getInstancesInRange(
+        rrule,
+        new Date('2026-01-01T09:00:00Z'),
+        new Date('2026-01-01T00:00:00Z'),
+        new Date('2026-12-31T00:00:00Z'),
+        'Pacific/Chatham',
+      );
+    }
+    expect(build.mock.calls.length).toBeLessThanOrEqual(1);
+    build.mockRestore();
+  });
+
+  it('keeps the wall clock time across a change of clocks', () => {
+    const dates = service.getInstancesInRange(
+      'FREQ=DAILY',
+      new Date('2026-03-27T08:00:00Z'),
+      new Date('2026-03-27T00:00:00Z'),
+      new Date('2026-03-30T23:00:00Z'),
+      'Europe/Paris',
+    );
+    expect(dates.map((date) => date.toISOString())).toEqual([
+      '2026-03-27T08:00:00.000Z',
+      '2026-03-28T08:00:00.000Z',
+      '2026-03-29T07:00:00.000Z',
+      '2026-03-30T07:00:00.000Z',
+    ]);
   });
 
   describe('getInstancesInRange', () => {
