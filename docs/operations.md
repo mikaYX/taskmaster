@@ -137,6 +137,7 @@ Retention jobs delete old data progressively:
 | --- | --- | --- |
 | `AUDIT_LOG_RETENTION_DAYS` | 365 | Audit log |
 | `REFRESH_TOKEN_REVOKED_RETENTION_DAYS` | 90 | Revoked sessions |
+| fixed | 400 | Delivery receipts, which keep an alert from being sent twice (`cleanup-delivery-receipts`) |
 
 After changing a retention or anonymization policy:
 - check the `cleanup-audit-logs` and `cleanup-refresh-tokens` lines in the log;

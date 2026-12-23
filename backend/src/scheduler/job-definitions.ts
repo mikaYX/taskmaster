@@ -42,6 +42,12 @@ export const JOB_DEFINITIONS = {
     description: 'Removes expired and revoked refresh tokens',
     lockTtlSeconds: 300,
   },
+  'cleanup-delivery-receipts': {
+    name: 'cleanup-delivery-receipts',
+    cron: '30 4 * * *',
+    description: 'Removes delivery receipts that are no longer consulted',
+    lockTtlSeconds: 300,
+  },
   'health-check': {
     name: 'health-check',
     cron: '*/5 * * * *',

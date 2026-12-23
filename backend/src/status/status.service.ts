@@ -18,6 +18,9 @@ import { reachableSites } from '../tasks/execution-access';
  * Idempotent upsert logic.
  * Audit trail via updatedByUserId/Username.
  */
+/** The longest period one request may read. */
+const MAX_RANGE_DAYS = 366;
+
 @Injectable()
 export class StatusService {
   private readonly logger = new Logger(StatusService.name);
@@ -141,12 +144,21 @@ export class StatusService {
     endDate: string,
     statusFilter?: TaskStatus,
   ): Promise<StatusResponseDto[]> {
+    const from = new Date(startDate);
+    const to = new Date(endDate);
+    // Refused rather than cut short: a partial answer would pass for a complete one.
+    const days = (+to - +from) / 86_400_000;
+    if (!(days <= MAX_RANGE_DAYS)) {
+      throw new BadRequestException(
+        `startDate and endDate must be dates at most ${MAX_RANGE_DAYS} days apart`,
+      );
+    }
     const siteFilter = this.prisma.buildSiteFilter();
     const statuses = await this.prisma.client.status.findMany({
       where: {
         instanceDate: {
-          gte: new Date(startDate),
-          lte: new Date(endDate),
+          gte: from,
+          lte: to,
         },
         ...(statusFilter && { status: statusFilter }),
         ...(siteFilter.siteId ? { task: { siteId: siteFilter.siteId } } : {}),
