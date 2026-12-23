@@ -65,9 +65,69 @@ export function startNearRange(
   return start;
 }
 
+/** Without a whole interval of at least one, the library never moves forward. */
+export const isStepping = ({ interval = 1 }: Partial<Options>): boolean =>
+  Number.isInteger(interval) && interval >= 1;
+
+/** Every 28 years, the same dates fall on the same days of the week. */
+const CALENDAR_CYCLE_MS = 28 * 365.25 * DAY_MS;
+
+/** The same day in one of the last years the library knows: same weekday, same leap years. */
+function nearTheLastYear(start: Date): Date {
+  for (let year = 9943; ; year++) {
+    const moved = new Date(start);
+    moved.setUTCFullYear(year);
+    if (
+      (year - start.getUTCFullYear()) % 4 === 0 &&
+      moved.getUTCDay() === start.getUTCDay()
+    )
+      return moved;
+  }
+}
+
+/**
+ * Whether a rule gives a date in the 28 years after its start. For the 30th of February,
+ * the library goes on until the year 9999, and for ever with an interval below one: the
+ * whole server waits meanwhile. So the first date is looked for from the same day of its
+ * last years, where there is little left to go through.
+ */
+export function givesDates(rule: Partial<Options>, start: Date): boolean {
+  if (!isStepping(rule)) return false;
+  const dtstart = nearTheLastYear(start);
+  const first = new RRule({
+    ...rule,
+    dtstart,
+    until: null,
+    count: null,
+  }).after(dtstart, true);
+  return !!first && +first - +dtstart < CALENDAR_CYCLE_MS;
+}
+
+const MAX_KNOWN_RULES = 5000;
+
 @Injectable()
 export class RecurrenceService {
   private readonly logger = new Logger(RecurrenceService.name);
+  /** The same rules are read again at each audit and for each board. */
+  private readonly knownRules = new Map<string, boolean>();
+
+  /** False when nothing can be scheduled before `end`: the library is then not asked. */
+  private canGiveDates(
+    rrule: string,
+    rule: Partial<Options>,
+    start: Date,
+    end = start,
+  ): boolean {
+    const key = `${+start} ${rrule}`;
+    let known = this.knownRules.get(key);
+    if (known === undefined) {
+      known = givesDates(rule, start);
+      if (this.knownRules.size >= MAX_KNOWN_RULES) this.knownRules.clear();
+      this.knownRules.set(key, known);
+    }
+    // Beyond 28 years, a very rare rule can still give one.
+    return known || (isStepping(rule) && +end - +start >= CALENDAR_CYCLE_MS);
+  }
 
   /**
    * Preview upcoming occurrences for an RRule
@@ -86,6 +146,7 @@ export class RecurrenceService {
 
       const options = RRule.parseString(rruleString);
       options.dtstart = zonedStart;
+      if (!this.canGiveDates(rruleString, options, zonedStart)) return [];
 
       const rule = new RRule(options);
 
@@ -127,7 +188,10 @@ export class RecurrenceService {
       const zonedRangeEnd = this.toZonedTimeSafe(rangeEnd, timezone);
 
       const options = RRule.parseString(rruleString);
-      options.dtstart = startNearRange(options, zonedStart, zonedRangeStart);
+      const dtstart = startNearRange(options, zonedStart, zonedRangeStart);
+      options.dtstart = dtstart;
+      if (!this.canGiveDates(rruleString, options, dtstart, zonedRangeEnd))
+        return [];
 
       const rule = new RRule(options);
 
@@ -219,6 +283,7 @@ export class RecurrenceService {
 
       const options = RRule.parseString(rruleString);
       options.dtstart = zonedAnchor;
+      if (!this.canGiveDates(rruleString, options, zonedAnchor)) return null;
 
       // If strictly from completion (isFirstRun=false), we want dates AFTER anchor.
       // But RRule.after() is exclusive? or inclusive?

@@ -1,10 +1,14 @@
 import type { Task } from '@prisma/client';
 import { dayOfColumn } from '../common/utils/date.utils';
 
-/** The parts of a rule that decide its days, whatever their order or the way it is written. */
+/**
+ * The parts of a rule that decide its days, whatever their order or the way it is written.
+ * Not its DTSTART: the start date of the task is the one that counts.
+ */
 function normalizedRule(rrule: string | null | undefined): string {
   return (rrule ?? '')
     .toUpperCase()
+    .replace(/^DTSTART[^\n]*\n/, '')
     .replace(/^RRULE:/, '')
     .split(';')
     .filter((part) => part && part !== 'INTERVAL=1')

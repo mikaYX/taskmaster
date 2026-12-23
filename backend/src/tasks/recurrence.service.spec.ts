@@ -91,6 +91,62 @@ describe('RecurrenceService', () => {
     });
   });
 
+  describe('a rule that gives no date', () => {
+    const monday = new Date('2026-01-05T09:00:00Z');
+    const tuesday = new Date('2026-01-06T09:00:00Z');
+    const dates = (
+      rrule: string,
+      start = monday,
+      [from, to] = ['2026-03-01', '2026-03-10'],
+    ) =>
+      service
+        .getInstancesInRange(
+          rrule,
+          start,
+          new Date(`${from}T00:00:00Z`),
+          new Date(`${to}T00:00:00Z`),
+          'UTC',
+        )
+        .map((date) => date.toISOString().slice(0, 10));
+
+    // The library would look for one until the year 9999, or for ever.
+    it.each([
+      'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30',
+      'FREQ=DAILY;INTERVAL=1;BYSETPOS=3;BYDAY=FR',
+      'FREQ=DAILY;BYMONTH=13',
+      'FREQ=DAILY;INTERVAL=-1',
+      'FREQ=WEEKLY;INTERVAL=0.5',
+      'FREQ=MONTHLY;INTERVAL=many',
+    ])('answers at once for %s', (rrule) => {
+      const start = performance.now();
+      expect(dates(rrule)).toEqual([]);
+      expect(
+        service.getNextFromCompletion(rrule, monday, 'UTC', false),
+      ).toBeNull();
+      expect(service.getPreview(rrule, monday, 'UTC')).toEqual([]);
+      expect(performance.now() - start).toBeLessThan(2000);
+    });
+
+    it('can depend on the first day', () => {
+      const rrule = 'FREQ=DAILY;INTERVAL=7;BYDAY=MO';
+      expect(dates(rrule, monday)).toEqual(['2026-03-02', '2026-03-09']);
+      expect(dates(rrule, tuesday)).toEqual([]);
+    });
+
+    it('is not confused with a rare one', () => {
+      const leapTuesday = 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;BYDAY=TU';
+      expect(dates(leapTuesday, monday, ['2028-02-01', '2028-03-01'])).toEqual([
+        '2028-02-29',
+      ]);
+      // Nothing in the 28 years after its start, but something later.
+      const rule = 'FREQ=YEARLY;INTERVAL=12;BYMONTH=2;BYMONTHDAY=-1;BYDAY=TH';
+      const start = new Date('2021-05-22T00:00:00Z');
+      expect(dates(rule, start, ['2069-02-01', '2069-03-02'])).toEqual([
+        '2069-02-28',
+      ]);
+    });
+  });
+
   it('builds one date formatter per time zone, whatever the number of dates', () => {
     const build = jest.spyOn(Intl, 'DateTimeFormat');
     for (const rrule of ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=MO']) {

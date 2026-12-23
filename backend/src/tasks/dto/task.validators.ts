@@ -6,6 +6,7 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { type Options, RRule } from 'rrule';
+import { givesDates, isStepping } from '../recurrence.service';
 
 @ValidatorConstraint({ async: false })
 export class IsTimezoneConstraint implements ValidatorConstraintInterface {
@@ -52,7 +53,12 @@ export class IsRRuleConstraint implements ValidatorConstraintInterface {
     try {
       if (!rruleString) return false;
       const options = RRule.parseString(rruleString);
-      return occurrencesPerDay(options) <= MAX_OCCURRENCES_PER_DAY;
+      return (
+        occurrencesPerDay(options) <= MAX_OCCURRENCES_PER_DAY &&
+        isStepping(options) &&
+        // Every seven days, on Mondays: the first day decides, and it is not known here.
+        givesDates({ ...options, interval: 1 }, new Date())
+      );
     } catch {
       return false;
     }

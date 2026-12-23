@@ -17,12 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Accounts without a site** see no task instead of the tasks of every site, and a message invites them to ask for one.
 - **Managers and shared accounts:** a manager changes the name, email or role of an account, resets its password, deletes or restores it only when they manage all its sites. Its sites and teams can still be arranged by any of its managers.
 - **`POST /status` and `DELETE /status`** follow the rules of the board: assigned people only, and a completed status is changed by an administrator.
-- **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC.
+- **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC, on the first day. A weekly or monthly task can be done until the end of its week or month, so its grace period now starts there: a monthly task with two days of grace is late two days after the end of the month, no longer on the 3rd. **Check the tasks that have a grace period**, above all those where it was used to be warned earlier.
 - **Recurrence from the last completion:** the occurrence is due within the time window of its day, and skips weekends and holidays when the task does. It was missed as soon as it appeared.
 - **Plain users** no longer see the buttons that create, edit, run, assign, deactivate or delete a task: the server refused them.
 - **After signing in,** you come back to the page you had asked for, for example the task of an e-mail link.
 - Reading the board, the lists or the notifications allows 600 requests per minute and per address instead of 60, so that colleagues sharing one connection no longer block each other. Writing and signing in keep their limits.
-- A recurrence more frequent than hourly is refused: occurrences are followed per day.
+- A recurrence by the hour or shorter (`FREQ=HOURLY`) is refused: occurrences are followed per day. So is a rule that gives no date, such as the 30th of February, or whose interval is not a whole number from 1 up.
 - **Docker Compose:** PostgreSQL and Redis can be reached only from the server itself. To open them to other machines, set `DATA_BIND_ADDRESS` in `.env` (see docs/configuration.md).
 
 ### Fixed
@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Server logs:** without an OpenTelemetry collector (`OTEL_EXPORTER_OTLP_ENDPOINT`), the server no longer prints every trace on the console. The logs keep only what the application says, and the server starts faster.
 - **Editing a task:** its recurrence is sent only when it was changed. A rule that the form cannot show in full, such as "every day, Monday to Friday" created through the API, is no longer simplified by an unrelated edit, a new start date included.
 - **Custom recurrence:** a monthly task switched to a custom rule kept its day of the month without showing it, and most of its dates disappeared. A task already saved that way keeps its rule until its recurrence is changed.
+- **Recurrence that gives no date:** it no longer slows down the whole application while a date is looked for.
 
 ### Performance
 
