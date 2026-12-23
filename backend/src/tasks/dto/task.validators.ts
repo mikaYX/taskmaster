@@ -5,7 +5,7 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
-import { RRule } from 'rrule';
+import { type Options, RRule } from 'rrule';
 
 @ValidatorConstraint({ async: false })
 export class IsTimezoneConstraint implements ValidatorConstraintInterface {
@@ -36,13 +36,23 @@ export function IsTimezone(validationOptions?: ValidationOptions) {
   };
 }
 
+/** One occurrence is followed per day: more than hourly only costs time, up to a frozen server. */
+const MAX_OCCURRENCES_PER_DAY = 24;
+
+function occurrencesPerDay(options: Partial<Options>): number {
+  if (!((options.freq ?? Infinity) <= RRule.DAILY)) return Infinity;
+  return [options.byhour, options.byminute, options.bysecond]
+    .map((values) => (Array.isArray(values) ? values.length : 1))
+    .reduce((total, count) => total * count, 1);
+}
+
 @ValidatorConstraint({ async: false })
 export class IsRRuleConstraint implements ValidatorConstraintInterface {
   validate(rruleString: string, _args: ValidationArguments) {
     try {
       if (!rruleString) return false;
-      RRule.parseString(rruleString);
-      return true;
+      const options = RRule.parseString(rruleString);
+      return occurrencesPerDay(options) <= MAX_OCCURRENCES_PER_DAY;
     } catch {
       return false;
     }

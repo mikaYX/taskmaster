@@ -25,6 +25,7 @@ import { validate } from './config';
 import { join } from 'path';
 import { AuditModule } from './audit/audit.module';
 import { getPublicDir } from './config/app-paths';
+import { REQUEST_LIMIT } from './config/request-limit';
 
 import { RedisModule } from './common/redis/redis.module';
 import { MetricsModule } from './metrics/metrics.module';
@@ -122,13 +123,7 @@ import { SystemModule } from './system';
       global: true,
       middleware: { mount: true }, // Automatically mounts ClsMiddleware
     }),
-    // Rate limiting: 60 requests per minute per IP
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000, // 1 minute in milliseconds
-        limit: 60,
-      },
-    ]),
+    ThrottlerModule.forRoot([REQUEST_LIMIT]),
     RedisModule,
     PrismaModule,
     SetupModule, // Setup must be before Auth for first-time setup

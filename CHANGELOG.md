@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Recurrence from the last completion:** the occurrence is due within the time window of its day, and skips weekends and holidays when the task does. It was missed as soon as it appeared.
 - **Plain users** no longer see the buttons that create, edit, run, assign, deactivate or delete a task: the server refused them.
 - **After signing in,** you come back to the page you had asked for, for example the task of an e-mail link.
+- Reading the board, the lists or the notifications allows 600 requests per minute and per address instead of 60, so that colleagues sharing one connection no longer block each other. Writing and signing in keep their limits.
+- A recurrence more frequent than hourly is refused: occurrences are followed per day.
 
 ### Fixed
 
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Performance
 
 - The board, the audit and the reminders work out the occurrences several times faster, and an old task no longer costs more than a new one. The audit no longer holds up the other requests while it runs.
+- Pages and data are compressed, and the browser keeps the files of the interface until the next version.
 
 ### Security
 

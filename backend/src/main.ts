@@ -2,9 +2,6 @@ import { setDefaultResultOrder } from 'dns';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'path';
-import { existsSync } from 'fs';
-import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import { buildHelmetOptions } from './config/security-headers';
 import { loadTlsOptions } from './config/tls-options';
@@ -17,6 +14,7 @@ import { getClientDir, getPublicDir } from './config/app-paths';
 import { waitForDependencies } from './config/wait-for-dependencies';
 import { findExampleSecrets } from './config/example-secrets';
 import { setPublicFileHeaders } from './config/public-files';
+import { compressResponses, serveFrontend } from './config/static-frontend';
 import { warnAboutUntrustedProxy } from './config/untrusted-proxy';
 
 // Node 18+ resolves "localhost" preferring whatever order the OS resolver
@@ -63,6 +61,8 @@ async function bootstrap(): Promise<void> {
 
   // Utilise Pino comme logger global (JSON en prod, pretty en dev)
   app.useLogger(app.get(Logger));
+
+  app.use(compressResponses());
 
   // Serve static assets (uploads, etc)
   app.useStaticAssets(getPublicDir(), {
@@ -129,20 +129,7 @@ async function bootstrap(): Promise<void> {
   });
 
   // SPA frontend (mode fullstack : un seul conteneur) — si client/index.html existe
-  const clientPath = getClientDir();
-  if (existsSync(join(clientPath, 'index.html'))) {
-    app.use(express.static(clientPath));
-    app.use((req: Request, res: Response, next: NextFunction) => {
-      if (
-        req.method === 'GET' &&
-        !req.path.startsWith('/api') &&
-        !req.path.startsWith('/public')
-      ) {
-        return res.sendFile(join(clientPath, 'index.html'));
-      }
-      next();
-    });
-  }
+  serveFrontend(app, getClientDir());
 
   await app.listen(port);
 
