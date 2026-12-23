@@ -33,7 +33,13 @@ export class ApiKeysController {
   @RequirePermission(Permission.SETTINGS_WRITE)
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateApiKeyDto) {
-    return this.apiKeysService.createKey(dto.name, dto.description, dto.scopes);
+    return this.apiKeysService.createKey(
+      dto.name,
+      dto.description,
+      dto.scopes,
+      undefined,
+      dto.siteIds,
+    );
   }
 
   @Get()

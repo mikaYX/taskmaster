@@ -52,10 +52,17 @@ describe('MFA reset by an administrator (E2E)', () => {
       data: { mfaEnabled: true, mfaSecretEncrypted: 'unused' },
     });
 
+    const site = await prisma.client.site.create({
+      data: { code: `MFA${tag}`.toUpperCase(), name: 'MFA reset' },
+    });
     const created = await http()
       .post('/api/auth/api-keys')
       .set('Cookie', cookies.admin)
-      .send({ name: `mfa-reset-${tag}`, scopes: ['task:read'] })
+      .send({
+        name: `mfa-reset-${tag}`,
+        scopes: ['task:read'],
+        siteIds: [site.id],
+      })
       .expect(201);
     apiKey = created.body.apiKey;
   }, 60_000);

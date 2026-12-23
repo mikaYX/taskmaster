@@ -8,14 +8,34 @@ export class ApiKeysService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Create a new API Key.
+   * Create a new API Key, limited to open sites.
    * Returns the raw key (only time it's visible).
    */
   async createKey(
     name: string,
-    description?: string,
-    scopes: string[] = [],
-    expiresAt?: Date,
+    description: string | undefined,
+    scopes: string[],
+    expiresAt: Date | undefined,
+    siteIds: number[],
+  ): Promise<{ apiKey: string; id: number; prefix: string }> {
+    const sites = [...new Set(siteIds)];
+    const open = await this.prisma.client.site.count({
+      where: { id: { in: sites }, isActive: true },
+    });
+    if (sites.length === 0 || open !== sites.length) {
+      throw new BadRequestException(
+        'An API key needs at least one site, and every site must be open',
+      );
+    }
+    return this.issue(name, description, scopes, expiresAt, sites);
+  }
+
+  private async issue(
+    name: string,
+    description: string | undefined,
+    scopes: string[],
+    expiresAt: Date | undefined,
+    siteIds: number[],
   ): Promise<{ apiKey: string; id: number; prefix: string }> {
     // 1. Strict Scope Validation
     const validScopes = Object.values(Permission);
@@ -43,6 +63,7 @@ export class ApiKeysService {
         hashedKey,
         scopes,
         expiresAt,
+        siteIds,
       },
     });
 
@@ -99,11 +120,13 @@ export class ApiKeysService {
       throw new BadRequestException('API Key not found or already revoked');
     }
 
-    const newKey = await this.createKey(
+    // The new key takes over the sites of the old one, whatever their state.
+    const newKey = await this.issue(
       existing.name || `Rotated ${existing.keyPrefix}`,
       existing.description,
       existing.scopes as string[],
       existing.expiresAt,
+      (existing.siteIds as number[] | null) ?? [],
     );
     await this.revoke(id);
     return newKey;
@@ -118,6 +141,7 @@ export class ApiKeysService {
         description: true,
         keyPrefix: true,
         scopes: true,
+        siteIds: true,
         lastUsedAt: true,
         createdAt: true,
         expiresAt: true,

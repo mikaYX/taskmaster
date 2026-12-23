@@ -34,6 +34,8 @@ import { getErrorMessage } from '@/api/http';
 import { DateInput } from '@/components/ui/date-input';
 import { LoadError } from '@/components/load-error';
 import { copyText } from '@/lib/copy-text';
+import { useSites } from '@/hooks/use-sites';
+import { Checklist } from '@/features/directory/checklist';
 
 /** Labels live in the locale files under `apiKeys.scopes.<scope with ":" replaced by "_">`. */
 const AVAILABLE_SCOPES = [
@@ -61,12 +63,16 @@ export function ApiKeysSettingsPage() {
     const [createOpen, setCreateOpen] = useState(false);
 
     // Create Form State
-    const [form, setForm] = useState<CreateApiKeyDto>({
+    const [form, setForm] = useState<Omit<CreateApiKeyDto, 'siteIds'> & { siteIds?: number[] }>({
         name: '',
         description: '',
         scopes: ['task:read'],
         expiresAt: '',
     });
+    const { data: sites = [] } = useSites();
+    // Until a choice is made, the only site of an installation is the obvious one.
+    const siteIds = form.siteIds ?? (sites.length === 1 ? [sites[0].id] : []);
+    const siteName = (id: number) => sites.find((site) => site.id === id)?.name ?? t('apiKeys.closedSite');
 
     // Filters
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked'>('active');
@@ -95,7 +101,7 @@ export function ApiKeysSettingsPage() {
     }, []);
 
     const handleCreate = async () => {
-        if (!form.name || form.scopes.length === 0) {
+        if (!form.name || form.scopes.length === 0 || siteIds.length === 0) {
             toast.error(t('apiKeys.toasts.required'));
             return;
         }
@@ -103,6 +109,7 @@ export function ApiKeysSettingsPage() {
         try {
             const res = await apiKeys.create({
                 ...form,
+                siteIds,
                 expiresAt: form.expiresAt || undefined
             });
             setNewKey(res.apiKey);
@@ -197,7 +204,7 @@ export function ApiKeysSettingsPage() {
                     <DialogTrigger asChild>
                         <Button className="gap-2"><Plus className="h-4 w-4" /> {t('apiKeys.generate')}</Button>
                     </DialogTrigger>
-                    <DialogContent className="sm:max-w-xl">
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                         <DialogHeader>
                             <DialogTitle>{newKey ? t('apiKeys.dialogDone') : t('apiKeys.dialogNew')}</DialogTitle>
                             <DialogDescription>
@@ -238,6 +245,14 @@ export function ApiKeysSettingsPage() {
                                         onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
                                     />
                                 </div>
+                                <Checklist
+                                    label={t('apiKeys.sites')}
+                                    hint={t('apiKeys.sitesHint')}
+                                    empty={t('apiKeys.noSite')}
+                                    sections={[{ key: 'sites', options: sites.map((site) => ({ id: site.id, label: site.name })) }]}
+                                    selected={siteIds}
+                                    onChange={(ids) => setForm(f => ({ ...f, siteIds: ids }))}
+                                />
                                 <div className="space-y-3">
                                     <Label>{t('apiKeys.scopesLabel')}</Label>
                                     <div className="grid grid-cols-2 gap-3 border rounded-lg p-4 bg-muted/30">
@@ -280,7 +295,7 @@ export function ApiKeysSettingsPage() {
 
                         <DialogFooter>
                             {!newKey ? (
-                                <Button onClick={handleCreate} disabled={!form.name || form.scopes.length === 0}>{t('apiKeys.generateKey')}</Button>
+                                <Button onClick={handleCreate} disabled={!form.name || form.scopes.length === 0 || siteIds.length === 0}>{t('apiKeys.generateKey')}</Button>
                             ) : (
                                 <Button onClick={handleCloseCreate} className="w-full">{t('apiKeys.noted')}</Button>
                             )}
@@ -344,6 +359,9 @@ export function ApiKeysSettingsPage() {
                                                 <span key={scope} className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium">{scopeLabel(scope)}</span>
                                             ))}
                                         </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {key.siteIds.length === 0 ? t('apiKeys.allSites') : key.siteIds.map(siteName).join(', ')}
+                                        </p>
                                         <p className="text-[11px] text-muted-foreground">
                                             {t('apiKeys.used', { when: key.lastUsedAt ? format(new Date(key.lastUsedAt), 'PPp', { locale: dateLocale }) : t('apiKeys.never') })}
                                             {' · '}

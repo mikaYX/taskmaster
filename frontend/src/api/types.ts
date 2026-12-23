@@ -623,6 +623,8 @@ export interface ApiKey {
   description: string | null;
   keyPrefix: string;
   scopes: string[];
+  /** Sites the key may work on. Empty: a key created before the limit, not restricted. */
+  siteIds: number[];
   lastUsedAt: string | null;
   createdAt: string;
   expiresAt: string | null;

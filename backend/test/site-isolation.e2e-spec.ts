@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { cookieNamed, createE2eApp, loginCookies } from './helpers/e2e-app';
@@ -150,6 +151,7 @@ describe('Site isolation (E2E)', () => {
       .send({
         name: `isolation-${tag}`,
         scopes: ['task:read', 'task:create', 'task:update', 'task:delete'],
+        siteIds: [siteA],
       })
       .expect(201);
     apiKey = created.body.apiKey;
@@ -437,6 +439,78 @@ describe('Site isolation (E2E)', () => {
       });
       expect(deleted!.deletedAt).not.toBeNull();
       expect(deleted!.deletedBy).toBeNull();
+    });
+  });
+
+  describe('API key limited to its sites', () => {
+    const listTasks = (key: string, site: number) =>
+      http()
+        .get('/api/tasks')
+        .set('X-API-Key', key)
+        .set('X-Site-Id', String(site));
+    const newKey = (body: object, url = '/api/auth/api-keys') =>
+      as('admin', http().post(url)).send({
+        name: 'limited',
+        scopes: ['task:read'],
+        ...body,
+      });
+
+    it('is refused on a site it was not given', async () => {
+      await withKey(http().get('/api/tasks'), siteA).expect(200);
+      await withKey(http().get('/api/tasks'), siteB).expect(403);
+    });
+
+    it.each(['/api/auth/api-keys', '/api/settings/api-keys'])(
+      'is created on open sites only (%s)',
+      async (url) => {
+        const closed = await prisma.client.site.create({
+          data: {
+            code: `C${Date.now().toString(36)}`.toUpperCase(),
+            name: 'Closed',
+            isActive: false,
+          },
+        });
+        await newKey({}, url).expect(400);
+        await newKey({ siteIds: [] }, url).expect(400);
+        await newKey({ siteIds: [siteA, 999_999] }, url).expect(400);
+        await newKey({ siteIds: [closed.id] }, url).expect(400);
+        const created = await newKey({ siteIds: [siteB] }, url).expect(201);
+        await listTasks(created.body.apiKey, siteB).expect(200);
+        await listTasks(created.body.apiKey, siteA).expect(403);
+      },
+    );
+
+    it('keeps its sites when rotated', async () => {
+      const first = await newKey({ siteIds: [siteB] }).expect(201);
+      const next = await as(
+        'admin',
+        http().post(`/api/auth/api-keys/${first.body.id}/rotate`),
+      ).expect(200);
+      await listTasks(next.body.apiKey, siteA).expect(403);
+
+      const list = await as('admin', http().get('/api/auth/api-keys')).expect(
+        200,
+      );
+      expect(
+        (list.body as { id: number; siteIds: number[] }[]).find(
+          (key) => key.id === next.body.id,
+        )?.siteIds,
+      ).toEqual([siteB]);
+    });
+
+    it('leaves a key created before the limit as it was', async () => {
+      const raw = `sk_${createHash('sha256').update(String(Date.now())).digest('hex')}`;
+      await prisma.client.apiKey.create({
+        data: {
+          name: 'older',
+          keyPrefix: raw.slice(0, 8),
+          hashedKey: createHash('sha256').update(raw).digest('hex'),
+          scopes: ['task:read'],
+        },
+      });
+      await listTasks(raw, siteA).expect(200);
+      await listTasks(raw, siteB).expect(200);
+      await http().get('/api/tasks').set('X-API-Key', raw).expect(403);
     });
   });
 

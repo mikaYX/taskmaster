@@ -7,6 +7,7 @@ export interface CreateApiKeyDto {
     name: string;
     description?: string;
     scopes: string[];
+    siteIds: number[];
     expiresAt?: string;
 }
 

@@ -5,10 +5,10 @@ API keys give another application machine-to-machine access to the Taskmaster AP
 ## Create a key
 
 1. As a super administrator, open **Settings → API Keys** and create a key.
-2. Give it a name and pick its scopes. Grant only what the integration needs.
+2. Give it a name, choose its sites and pick its scopes. Grant only what the integration needs.
 3. Copy the key, which starts with `sk_`. It is shown once and cannot be retrieved later: Taskmaster stores only its SHA-256 hash.
 
-From the same screen you can **rotate** a key (new secret, same scopes) or **revoke** it. Revocation takes effect immediately. Each key records when it was last used.
+From the same screen you can **rotate** a key (new secret, same sites and scopes) or **revoke** it. Revocation takes effect immediately. Each key records when it was last used.
 
 ## Call the API
 
@@ -19,7 +19,9 @@ X-API-KEY: sk_…
 X-Site-Id: 1
 ```
 
-`X-Site-Id` is required. A key works on one site per request and cannot reach the tasks of another site.
+`X-Site-Id` is required. A key works on one site per request, among its own: any other site is refused with `403`. To give a key more or fewer sites, create a new one. A site added later is not part of the existing keys.
+
+Keys created before sites could be chosen have no site list and still accept any `X-Site-Id`. The list shows them as “All sites”: replace them with keys limited to what their integration needs.
 
 ```bash
 curl -H "X-API-KEY: $TASKMASTER_KEY" -H "X-Site-Id: 1" \

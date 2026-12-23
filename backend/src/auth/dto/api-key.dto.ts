@@ -4,6 +4,8 @@ import {
   IsArray,
   IsEnum,
   IsDateString,
+  IsInt,
+  ArrayNotEmpty,
   MinLength,
   MaxLength,
   ArrayMaxSize,
@@ -25,6 +27,13 @@ export class CreateApiKeyDto {
   @ArrayMaxSize(50)
   @IsEnum(Permission, { each: true })
   scopes!: string[];
+
+  /** The sites the key may work on. */
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  siteIds!: number[];
 
   @IsOptional()
   @IsDateString()

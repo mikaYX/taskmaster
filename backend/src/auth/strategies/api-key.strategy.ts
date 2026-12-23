@@ -42,6 +42,7 @@ export class ApiKeyStrategy extends PassportStrategy(
         username: `API Key (${keyEntity.keyPrefix}...)`,
         role: 'API_KEY', // Special role
         permissions: keyEntity.scopes,
+        keySiteIds: (keyEntity.siteIds as number[] | null) ?? [],
         isApiKey: true,
       };
 

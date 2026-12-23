@@ -52,6 +52,7 @@ describe('ApiKeys (E2E)', () => {
           name: 'Test Key',
           description: 'Key for E2E testing',
           scopes: ['task:read'],
+          siteIds: [site.id],
         });
 
       apiKey = keyRes.body.apiKey;
@@ -88,6 +89,7 @@ describe('ApiKeys (E2E)', () => {
       .send({
         name: 'Invalid Key',
         scopes: ['INVALID_SCOPE'],
+        siteIds: [Number(SITE_ID)],
       })
       .expect(400);
   });
@@ -174,6 +176,7 @@ describe('ApiKeys (E2E)', () => {
         .send({
           name: 'Write Key',
           scopes: ['task:read', 'task:create', 'task:update', 'task:delete'],
+          siteIds: [Number(SITE_ID)],
         })
         .expect(201);
       writeKey = res.body.apiKey;

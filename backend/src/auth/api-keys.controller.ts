@@ -75,6 +75,7 @@ export class ApiKeysController {
       dto.description,
       dto.scopes,
       dto.expiresAt ? new Date(dto.expiresAt) : undefined,
+      dto.siteIds,
     );
   }
 

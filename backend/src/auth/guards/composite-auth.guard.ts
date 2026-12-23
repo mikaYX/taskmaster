@@ -23,7 +23,8 @@ import { assertGuestAllowed } from './guest-allowlist';
  *
  * Security:
  * - SUPER_ADMIN: can access any site (global access), X-Site-Id optional
- * - API_KEY: MUST provide X-Site-Id (tenant-scoped), used as filter
+ * - API_KEY: MUST provide X-Site-Id (tenant-scoped), used as filter, among the
+ *   sites of the key when it is limited to some
  * - Regular users (MANAGER, USER): can only access assigned sites
  * - Invalid or unauthorized X-Site-Id results in 403 Forbidden
  */
@@ -87,6 +88,15 @@ export class CompositeAuthGuard extends AuthGuard(['jwt', 'api-key']) {
       if (!parsed) {
         throw new ForbiddenException(
           'API keys must provide X-Site-Id header for tenant-scoped access.',
+        );
+      }
+      const limit: number[] = user.keySiteIds ?? [];
+      if (limit.length > 0 && !limit.includes(parsed)) {
+        this.logger.warn(
+          `[SECURITY] API key refused — ${user.sub}, requestedSite: ${parsed}`,
+        );
+        throw new ForbiddenException(
+          `This API key has no access to site ${parsed}.`,
         );
       }
       // Inject the site as the API key's tenant scope

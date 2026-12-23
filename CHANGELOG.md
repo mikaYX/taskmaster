@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Reset MFA:** a super administrator can remove the MFA of an account whose owner lost both the phone and the recovery codes (Users → ⋯ → Reset MFA).
+- **API keys per site:** a new key is created for chosen sites and is refused on the others ([API keys](docs/api-keys.md)). Scripts that create keys through the API must now send `siteIds`. Existing keys keep their access.
 
 ### Changed
 

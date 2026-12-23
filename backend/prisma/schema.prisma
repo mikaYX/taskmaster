@@ -449,6 +449,8 @@ model ApiKey {
   keyPrefix   String    @map("key_prefix") @db.VarChar(8)
   hashedKey   String    @map("hashed_key") @db.VarChar(255)
   scopes      String[]
+  /// Sites the key may work on. Empty: a key created before the limit, not restricted.
+  siteIds     Int[]     @default([]) @map("site_ids")
   revokedAt   DateTime? @map("revoked_at")
   expiresAt   DateTime? @map("expires_at")
   lastUsedAt  DateTime? @map("last_used_at")
