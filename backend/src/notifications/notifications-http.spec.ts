@@ -80,6 +80,37 @@ describe('notification HTTP failures', () => {
     },
   );
 
+  it('does not wait for a long Retry-After, and leaves the service alone until then', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-09T12:00:00Z'));
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '1800' }),
+    });
+    // Nothing has to be advanced for it to answer.
+    await expect(send('TEAMS')).rejects.toThrow('TEAMS: HTTP 429');
+    await expect(send('TEAMS')).rejects.toThrow('TEAMS: paused');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(new Date('2026-11-09T12:30:01Z'));
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    await expect(send('TEAMS')).resolves.toBeUndefined();
+  });
+
+  it('asks again after an hour, however long the pause asked for', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-09T12:00:00Z'));
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '99999999' }),
+    });
+    await expect(send('TEAMS')).rejects.toThrow('TEAMS: HTTP 429');
+
+    jest.setSystemTime(new Date('2026-11-09T13:00:01Z'));
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    await expect(send('TEAMS')).resolves.toBeUndefined();
+  });
+
   it.each(['SLACK', 'TEAMS', 'TELEGRAM', 'DISCORD', 'WEBHOOK'])(
     '%s accepts success',
     async (channel) => {

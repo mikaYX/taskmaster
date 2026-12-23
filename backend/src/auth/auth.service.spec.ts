@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma';
 import { JwtService } from '@nestjs/jwt';
 import { RefreshTokenService } from './refresh-token.service';
 import { MfaService } from './mfa.service';
-import { LdapService } from './ldap.service';
+import { LdapService, LdapUnavailableError } from './ldap.service';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
 import { UnauthorizedException, Logger } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
@@ -226,6 +226,101 @@ describe('AuthService', () => {
       expect(mockRedis.del).toHaveBeenCalledWith(
         expect.stringContaining('lockout'),
       );
+    });
+
+    it('finds the account again when the person types another name than the one it has', async () => {
+      const profile = {
+        username: 'sam@example.com',
+        email: 'sam@example.com',
+        fullname: 'Sam',
+      };
+      ldapService.authenticate.mockResolvedValue(profile);
+      const account = {
+        id: 8,
+        username: 'sam@example.com',
+        authProvider: 'LDAP',
+        role: 'USER',
+        groupMemberships: [],
+      };
+      prismaClient.user.findFirst.mockImplementation(
+        async ({ where }: { where: { id?: number; username?: string } }) =>
+          where.id === 8 || where.username === account.username
+            ? account
+            : null,
+      );
+      prismaClient.user.update.mockResolvedValue(account);
+
+      await expect(service.login('sam', 'pass')).resolves.toHaveProperty(
+        'accessToken',
+      );
+      expect(prismaClient.user.create).not.toHaveBeenCalled();
+    });
+
+    it('does not create again the account of a person that was deleted', async () => {
+      ldapService.authenticate.mockResolvedValue({
+        username: 'gone@example.com',
+        email: 'gone@example.com',
+        fullname: 'Gone',
+      });
+      prismaClient.user.findFirst.mockResolvedValue(null);
+      prismaClient.user.findUnique.mockResolvedValue({ id: 9 });
+
+      await expect(service.login('gone', 'pass')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(prismaClient.user.create).not.toHaveBeenCalled();
+    });
+
+    describe('when the directory does not answer', () => {
+      beforeEach(() => {
+        ldapService.authenticate.mockRejectedValue(new LdapUnavailableError());
+        mockRedis.incr.mockClear();
+      });
+
+      it.each([
+        ['an LDAP account', { id: 4, username: 'sam', authProvider: 'LDAP' }],
+        ['an unknown person', null],
+      ])('%s is not locked out', async (_case, account) => {
+        prismaClient.user.findFirst.mockResolvedValue(account);
+
+        await expect(service.login('sam', 'pass')).rejects.toMatchObject({
+          status: 503,
+          response: { code: 'DIRECTORY_UNAVAILABLE' },
+        });
+        expect(mockRedis.incr).not.toHaveBeenCalled();
+      });
+
+      it('a local account still signs in', async () => {
+        const local = {
+          id: 3,
+          username: 'admin',
+          authProvider: 'LOCAL',
+          passwordHash: 'hash',
+          groupMemberships: [],
+        };
+        prismaClient.user.findFirst.mockResolvedValue(local);
+        (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+        await expect(service.login('admin', 'pass')).resolves.toHaveProperty(
+          'accessToken',
+        );
+      });
+
+      it('a wrong local password is counted, with the same answer as the others', async () => {
+        prismaClient.user.findFirst.mockResolvedValue({
+          id: 3,
+          username: 'admin',
+          authProvider: 'LOCAL',
+          passwordHash: 'hash',
+        });
+        (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+        await expect(service.login('admin', 'bad')).rejects.toMatchObject({
+          status: 503,
+          response: { code: 'DIRECTORY_UNAVAILABLE' },
+        });
+        expect(mockRedis.incr).toHaveBeenCalledWith('lockout:id:admin');
+      });
     });
 
     it('should reject local fallback if user provider is not LOCAL', async () => {

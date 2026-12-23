@@ -13,7 +13,11 @@ import { ClipboardCheck, Fingerprint } from 'lucide-react';
 import { useLogin, useVerifyMfaLogin, usePasskeyLogin } from '@/hooks';
 import { settingsApi } from '@/api/settings';
 import { authApi } from '@/api/auth';
+import { ApiError } from '@/api/http';
 import { readReturnPath } from '@/lib/return-path';
+
+const isDirectoryDown = (error: unknown) =>
+    error instanceof ApiError && (error.data as { code?: string } | null)?.code === 'DIRECTORY_UNAVAILABLE';
 
 function parseLoginSearch(search: string) {
     const params = new URLSearchParams(search);
@@ -113,7 +117,7 @@ export function LoginPage() {
                 },
                 onError: (error: Error) => {
                     console.error('Login error:', error);
-                    toast.error(t('auth.loginFailed'));
+                    toast.error(t(isDirectoryDown(error) ? 'auth.directoryUnavailable' : 'auth.loginFailed'));
                 },
             }
         );

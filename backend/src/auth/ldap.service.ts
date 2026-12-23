@@ -3,6 +3,24 @@ import { Client } from 'ldapts';
 import { TestLdapConnectionDto } from '../settings/dto/test-ldap.dto';
 import { SettingsService } from '../settings/settings.service';
 
+/** The directory could not say whether the password is right. */
+export class LdapUnavailableError extends Error {
+  constructor() {
+    super('The LDAP directory did not answer');
+  }
+}
+
+const CLIENT_TIMEOUTS = { timeout: 5000, connectTimeout: 5000 };
+
+/** LDAP result codes `busy` and `unavailable`; the others are an answer. */
+const NO_ANSWER_CODES = [51, 52];
+
+/** The directory answered, and refused: network errors have no numeric code. */
+function isRefusal(error: unknown): boolean {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'number' && !NO_ANSWER_CODES.includes(code);
+}
+
 /** RFC 4515: these characters have a meaning in a filter and are sent as `\\hh`. */
 function escapeFilterValue(value: string): string {
   return value.replace(
@@ -31,6 +49,7 @@ export class LdapService {
    * @param username The username (often email or sAMAccountName)
    * @param password The raw password
    * @returns Profile data if successful, null if LDAP is disabled or auth fails.
+   * @throws LdapUnavailableError when the directory cannot tell.
    */
   async authenticate(
     username: string,
@@ -64,7 +83,7 @@ export class LdapService {
       return null;
     }
 
-    const client = new Client({ url, timeout: 5000 });
+    const client = new Client({ url, ...CLIENT_TIMEOUTS });
 
     try {
       // 1. Initial bind (service account or anonymous if left empty)
@@ -100,7 +119,7 @@ export class LdapService {
 
       // 3. Bind with the user's explicit DN and provided password to verify credentials
       // Note: We create a fresh client to avoid state issues or we can unbind and rebind
-      const userClient = new Client({ url, timeout: 5000 });
+      const userClient = new Client({ url, ...CLIENT_TIMEOUTS });
       try {
         await userClient.bind(userDn, password);
         await userClient.unbind();
@@ -109,6 +128,8 @@ export class LdapService {
           `LDAP bind failed for user ${username}: ${bindErr.message}`,
         );
         await userClient.unbind().catch(() => {});
+        if (!isRefusal(bindErr)) throw bindErr;
+        await client.unbind().catch(() => {});
         return null; // Password incorrect
       }
 
@@ -146,7 +167,7 @@ export class LdapService {
       } catch {
         // ignore unbind error
       }
-      return null;
+      throw new LdapUnavailableError();
     }
   }
 
@@ -157,7 +178,7 @@ export class LdapService {
     dto: TestLdapConnectionDto,
   ): Promise<{ success: boolean; message: string }> {
     const { url, bindDn, bindPassword, searchBase, searchFilter } = dto;
-    const client = new Client({ url, timeout: 5000 });
+    const client = new Client({ url, ...CLIENT_TIMEOUTS });
 
     try {
       if (bindDn && bindPassword) {

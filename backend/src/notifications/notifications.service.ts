@@ -217,6 +217,9 @@ const stringList = (value: unknown): string[] =>
 const PERSONAL_CHANNEL_TYPES: NotificationChannelType[] = ['EMAIL', 'PUSH'];
 
 const DEFAULT_REMINDER_OFFSET_MINUTES = 60;
+/** Pause asked by a service (`Retry-After`): waited for when short, remembered when long. */
+const MAX_RETRY_AFTER_WAIT_MS = 10_000;
+const MAX_RETRY_AFTER_PAUSE_MS = 3_600_000;
 const REMINDER_OFFSET_STEP_MINUTES = 15;
 const MAX_REMINDER_OFFSET_MINUTES = 24 * 60;
 
@@ -1101,10 +1104,19 @@ export class NotificationsService {
     }
   }
 
+  /** Addresses that asked for a long pause, and until when. */
+  private readonly pausedUntil = new Map<string, number>();
+
   private async sendHttp(
     channel: string,
     ...args: Parameters<typeof safeFetch>
   ): Promise<void> {
+    const address = String(args[0]);
+    if ((this.pausedUntil.get(address) ?? 0) > Date.now()) {
+      throw new Error(`${channel}: paused at the request of the service`);
+    }
+    this.pausedUntil.delete(address);
+
     let response: Awaited<ReturnType<typeof safeFetch>>;
     try {
       response = await safeFetch(...args);
@@ -1124,13 +1136,15 @@ export class NotificationsService {
         const delay = /^\d+$/.test(retryAfter)
           ? Number(retryAfter) * 1000
           : Date.parse(retryAfter) - Date.now();
-        // Delay propagation so the caller cannot retry before Retry-After.
-        // Chunk long waits to avoid Node's timer overflow.
-        const deadline = Date.now() + Math.max(0, delay);
-        while (Number.isFinite(deadline) && Date.now() < deadline) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, Math.min(deadline - Date.now(), 2_147_483_647)),
+        if (delay > MAX_RETRY_AFTER_WAIT_MS) {
+          // The audit waits for this answer: it goes on, and the next attempts stop here.
+          this.pausedUntil.set(
+            address,
+            Date.now() + Math.min(delay, MAX_RETRY_AFTER_PAUSE_MS),
           );
+        } else if (delay > 0) {
+          // Delay propagation so the caller cannot retry before Retry-After.
+          await new Promise((resolve) => setTimeout(resolve, delay));
         }
       }
     }

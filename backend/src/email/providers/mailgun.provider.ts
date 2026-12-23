@@ -35,6 +35,7 @@ export class MailgunProvider implements EmailProvider {
         username: 'api',
         key: config.apiKey,
         url,
+        timeout: 15_000,
       });
       this.domain = config.domain;
     } catch {

@@ -16,6 +16,7 @@ import { LoginPage } from './login-page';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { authApi } from '@/api/auth';
+import { ApiError } from '@/api/http';
 import { toast } from 'sonner';
 import * as webauthn from '@simplewebauthn/browser';
 
@@ -69,6 +70,20 @@ describe('LoginPage', () => {
                 </QueryClientProvider>
             </MemoryRouter>
         );
+
+    it.each([
+        ['auth.loginFailed', new ApiError(401, 'Unauthorized', { message: 'Invalid credentials' })],
+        ['auth.directoryUnavailable', new ApiError(503, 'Service Unavailable', { code: 'DIRECTORY_UNAVAILABLE' })],
+    ])('answers %s to a refused sign in', async (message, error) => {
+        vi.mocked(authApi.login).mockRejectedValue(error);
+        renderWithRouter();
+
+        fireEvent.change(screen.getByLabelText('auth.username'), { target: { value: 'sam' } });
+        fireEvent.change(screen.getByLabelText('auth.password'), { target: { value: 'secret' } });
+        fireEvent.click(screen.getByRole('button', { name: 'auth.signIn' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    });
 
     describe('Passkey login flow', () => {
         it('handles passkey login flow successfully', async () => {

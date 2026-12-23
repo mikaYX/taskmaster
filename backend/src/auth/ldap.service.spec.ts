@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { LdapService } from './ldap.service';
+import { LdapService, LdapUnavailableError } from './ldap.service';
 import { SettingsService } from '../settings/settings.service';
 import { Logger } from '@nestjs/common';
 import { Client } from 'ldapts';
@@ -165,21 +165,42 @@ describe('LdapService', () => {
       // First bind succeeds (admin). Second bind fails (user)
       mockClientInstance.bind
         .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(new Error('Invalid credentials'));
+        .mockRejectedValueOnce(
+          Object.assign(new Error('Invalid credentials'), { code: 49 }),
+        );
 
       const result = await service.authenticate('testuser', 'wrongpassword');
       expect(result).toBeNull();
     });
 
-    it('should return null if connection error occurs', async () => {
+    it('does not take a directory that does not answer for a wrong password', async () => {
       setupSettings();
       mockClientInstance.bind.mockRejectedValue(
         new Error('Connection timeout'),
       );
 
-      const result = await service.authenticate('testuser', 'password123');
-      expect(result).toBeNull();
+      await expect(
+        service.authenticate('testuser', 'password123'),
+      ).rejects.toThrow(LdapUnavailableError);
     });
+
+    it.each([
+      ['the connection is lost', { code: 'ECONNRESET' }],
+      ['the directory is busy', { code: 51 }],
+      ['the directory is unavailable', { code: 52 }],
+    ])(
+      'says it when %s while the password is checked',
+      async (_case, details) => {
+        setupSettings();
+        mockClientInstance.bind
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(Object.assign(new Error('no'), details));
+
+        await expect(
+          service.authenticate('testuser', 'password123'),
+        ).rejects.toThrow(LdapUnavailableError);
+      },
+    );
   });
 
   describe('testConnection()', () => {

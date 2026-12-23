@@ -74,6 +74,7 @@
         "enterUsername": "Entrez votre nom d'utilisateur",
         "enterPassword": "Entrez votre mot de passe",
         "signInToAccount": "Connectez-vous à votre compte",
+        "directoryUnavailable": "L'annuaire de l'entreprise ne répond pas. Réessayez dans quelques minutes.",
         "loginFailed": "Échec de connexion. Vérifiez vos identifiants.",
         "guestLinkInvalid": "Ce lien est invalide, expiré ou déjà utilisé. Demandez-en un nouveau à un administrateur.",
         "invalidMfa": "Code MFA invalide.",

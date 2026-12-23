@@ -38,6 +38,28 @@ export class JobLockService {
   }
 
   /**
+   * The work is done, whatever happens to its lock: Redis going down at that moment must
+   * not report the job as failed, nor keep it locked once Redis is back.
+   */
+  private async releaseWhenPossible(
+    jobName: string,
+    token: string,
+  ): Promise<void> {
+    try {
+      await this.releaseLock(jobName, token);
+      this.logger.log(`[${jobName}] Lock released.`);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `[${jobName}] Lock not released yet: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      // Only ever deletes its own token, so it is safe however late it happens.
+      this.redis.once('ready', () => {
+        this.releaseLock(jobName, token).catch(() => undefined);
+      });
+    }
+  }
+
+  /**
    * Wrap job execution with a distributed lock and idempotence mechanism.
    */
   async withLock(
@@ -77,8 +99,7 @@ export class JobLockService {
         message: `Execution failed: ${err.message}`,
       };
     } finally {
-      await this.releaseLock(jobName, locked);
-      this.logger.log(`[${jobName}] Lock released.`);
+      await this.releaseWhenPossible(jobName, locked);
     }
   }
 }

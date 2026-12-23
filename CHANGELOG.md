@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Screen readers:** the page announces its real language, and buttons with only an icon have a name.
 - A backup, an export or a reminder missed while the server was stopped or busy is made as soon as it is back, once. A reminder is still sent as long as the deadline is ahead.
 - One notification channel that fails no longer stops the hourly alerts of the other tasks.
+- When Redis is down, a request answers in a few seconds instead of more than a minute, and work already done is no longer reported as failed.
+- A slow mail server no longer makes the same alert leave several times, and a service asking to wait no longer holds up the audit.
+- When the LDAP directory does not answer, the sign-in page says so and the attempts no longer lock anybody out. Signing in with a short LDAP name works again after the first time.
 
 ### Performance
 

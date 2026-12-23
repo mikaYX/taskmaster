@@ -74,6 +74,27 @@ describe('JobLockService.withLock result', () => {
     });
   });
 
+  it('keeps the result of the job when Redis goes down before the release', async () => {
+    const listeners: Record<string, () => void> = {};
+    const redis = {
+      set: jest.fn().mockResolvedValue('OK'),
+      eval: jest.fn().mockRejectedValueOnce(new Error('Redis is down')),
+      once: jest.fn((event: string, listener: () => void) => {
+        listeners[event] = listener;
+      }),
+    };
+    redis.eval.mockResolvedValue(1);
+
+    await expect(
+      new JobLockService(redis as never).withLock('job', () => undefined),
+    ).resolves.toMatchObject({ success: true, status: 'success' });
+
+    // Released as soon as Redis answers, instead of blocking the next runs.
+    listeners.ready();
+    expect(redis.eval).toHaveBeenCalledTimes(2);
+    expect(redis.eval.mock.calls[1][3]).toBe(redis.eval.mock.calls[0][3]);
+  });
+
   it('reports success otherwise', async () => {
     await expect(
       build('OK').withLock('job', () => Promise.resolve()),

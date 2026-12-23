@@ -20,7 +20,9 @@ export class MailjetProvider implements EmailProvider {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Mailjet = require('node-mailjet');
-      this.client = Mailjet.apiConnect(config.apiKey, config.secretKey);
+      this.client = Mailjet.apiConnect(config.apiKey, config.secretKey, {
+        options: { timeout: 15_000 },
+      });
     } catch {
       this.logger.warn('Mailjet package not installed, provider unavailable');
     }

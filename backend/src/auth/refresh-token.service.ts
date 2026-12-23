@@ -89,7 +89,13 @@ export class RefreshTokenService {
 
   private async releaseRefreshLock(tokenHash: string): Promise<void> {
     const key = `${RefreshTokenService.REFRESH_LOCK_PREFIX}${tokenHash}`;
-    await this.redis.del(key);
+    try {
+      await this.redis.del(key);
+    } catch {
+      // It expires by itself. The new token has to reach the browser: the old one is
+      // already revoked, and using it again would end the session.
+      this.logger.warn('[AUTH-AUDIT] Refresh lock left to expire');
+    }
   }
 
   /**

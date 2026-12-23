@@ -21,6 +21,7 @@ export class SendGridProvider implements EmailProvider {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const sgMail = require('@sendgrid/mail');
       sgMail.setApiKey(config.apiKey);
+      sgMail.setTimeout(15_000);
       this.client = sgMail;
     } catch {
       this.logger.warn('SendGrid package not installed, provider unavailable');

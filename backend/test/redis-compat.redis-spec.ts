@@ -11,6 +11,7 @@ import { AuthRateLimitGuard } from '../src/auth/guards/auth-rate-limit.guard';
 import { GuestTicketService } from '../src/auth/guest-ticket.service';
 import { RefreshTokenService } from '../src/auth/refresh-token.service';
 import { BackupJobRunner } from '../src/backup/backup-job.runner';
+import type { BackupOutcomeService } from '../src/backup/backup-outcome.service';
 import type { BackupProcessor } from '../src/backup/backup.processor';
 import { JobLockService } from '../src/scheduler/job-lock.service';
 
@@ -86,15 +87,17 @@ describe(`Redis compatibility (${url.replace(/\/\/.*@/, '//***@')})`, () => {
     await service.releaseRefreshLock(hash);
   });
 
+  const outcome = { report: jest.fn() } as unknown as BackupOutcomeService;
+
   it('backup job: status is stored, expires, and survives a new runner', async () => {
     const processor = {
       process: jest.fn().mockResolvedValue({ filename: 'é😀.enc' }),
     } as unknown as BackupProcessor;
-    const jobs = new BackupJobRunner(redis, processor);
+    const jobs = new BackupJobRunner(redis, processor, outcome);
 
     const id = await jobs.add('create', { type: 'DB' });
     await jobs.onModuleDestroy().catch(() => undefined);
-    const record = await new BackupJobRunner(redis, processor).get(id);
+    const record = await new BackupJobRunner(redis, processor, outcome).get(id);
 
     expect(record?.jobId).toBe(id);
     expect(['completed', 'failed']).toContain(record?.state);
@@ -102,9 +105,13 @@ describe(`Redis compatibility (${url.replace(/\/\/.*@/, '//***@')})`, () => {
   });
 
   it('backup job: completes with its result', async () => {
-    const jobs = new BackupJobRunner(redis, {
-      process: jest.fn().mockResolvedValue({ filename: 'é😀.enc' }),
-    } as unknown as BackupProcessor);
+    const jobs = new BackupJobRunner(
+      redis,
+      {
+        process: jest.fn().mockResolvedValue({ filename: 'é😀.enc' }),
+      } as unknown as BackupProcessor,
+      outcome,
+    );
 
     const id = await jobs.add('create', { type: 'DB' });
     let record = await jobs.get(id);

@@ -15,6 +15,9 @@ import {
 } from './providers';
 import CircuitBreaker from 'opossum';
 
+/** Shorter than the delay after which any provider gives up. */
+const SILENCE_MS = 8_000;
+
 /**
  * Email Service.
  *
@@ -36,13 +39,21 @@ export class EmailService {
     private readonly sendgridProvider: SendGridProvider,
   ) {
     // Initialize Circuit Breaker
-    // Options: timeout 10s, errorThreshold 50%, resetTimeout 30s
     this.breaker = new CircuitBreaker(
       async (provider: EmailProvider, options: any) => {
-        return provider.send(options);
+        const startedAt = Date.now();
+        const sent = await provider.send(options);
+        // A refused message is an answer. A long silence is a provider that is down: the
+        // next messages must not wait for it one after the other.
+        if (!sent && Date.now() - startedAt >= SILENCE_MS) {
+          throw new Error(`No answer from ${provider.name}`);
+        }
+        return sent;
       },
       {
-        timeout: 10000,
+        // Giving up does not stop a message on its way, and a message believed lost is sent
+        // again: the providers have shorter delays of their own, this is the last resort.
+        timeout: 60_000,
         errorThresholdPercentage: 50,
         resetTimeout: 30000,
         name: 'email-provider',

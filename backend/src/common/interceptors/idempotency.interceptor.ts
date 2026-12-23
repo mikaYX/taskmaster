@@ -20,6 +20,16 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
+  private async tolerant(command: Promise<unknown>): Promise<void> {
+    try {
+      await command;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Idempotency key not saved: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   async intercept(
     context: ExecutionContext,
     next: CallHandler,
@@ -65,26 +75,29 @@ export class IdempotencyInterceptor implements NestInterceptor {
     );
 
     return next.handle().pipe(
-      // Use concatMap to ensure Redis set completes before response (safety)
-      switchMap((response) =>
-        from(
-          this.redis.set(
-            redisKey,
-            JSON.stringify({ status: 'COMPLETED', response }),
-            'EX',
-            this.TTL,
-          ),
-        ).pipe(map(() => response)),
-      ),
       catchError((err) => {
         this.logger.error(
           `Processing failed for key: ${redisKey}, clearing idempotency.`,
         );
         // Clean up key on error so it can be retried
-        return from(this.redis.del(redisKey)).pipe(
+        return from(this.tolerant(this.redis.del(redisKey))).pipe(
           switchMap(() => throwError(() => err)),
         );
       }),
+      // Saved before the answer leaves. The work is done: Redis going down now must not
+      // turn it into an error, which would have it done a second time.
+      switchMap((response) =>
+        from(
+          this.tolerant(
+            this.redis.set(
+              redisKey,
+              JSON.stringify({ status: 'COMPLETED', response }),
+              'EX',
+              this.TTL,
+            ),
+          ),
+        ).pipe(map(() => response)),
+      ),
     );
   }
 }

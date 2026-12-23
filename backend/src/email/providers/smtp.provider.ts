@@ -36,6 +36,9 @@ export class SmtpProvider implements EmailProvider {
         user: config.user,
         pass: config.password,
       },
+      // The connection is closed when one runs out, so a message given up is not sent.
+      connectionTimeout: 10_000,
+      socketTimeout: 30_000,
     });
   }
 

@@ -6,11 +6,22 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import Redis, { type RedisOptions } from 'ioredis';
 
 export const REDIS_CLIENT = 'REDIS_CLIENT';
 
 const logger = new Logger('RedisModule');
+
+/**
+ * Redis only speeds things up or guards them: a request must not wait for one that is
+ * down. A command is given up after three failed connections, about 1.5 s, instead of the
+ * 77 s of the default options. The connection itself is attempted for ever.
+ */
+export const REDIS_OPTIONS = {
+  connectTimeout: 2_000,
+  retryStrategy: () => 500,
+  maxRetriesPerRequest: 2,
+} satisfies RedisOptions;
 
 @Global()
 @Module({
@@ -22,11 +33,7 @@ const logger = new Logger('RedisModule');
           'REDIS_URL',
           'redis://redis:6379',
         );
-        const redis = new Redis(redisUrl, {
-          connectTimeout: 10_000,
-          // Reconnect forever, but never wait more than 5 s between attempts.
-          retryStrategy: (times) => Math.min(times * 500, 5_000),
-        });
+        const redis = new Redis(redisUrl, REDIS_OPTIONS);
 
         // While Redis is down every reconnection attempt emits the same error: log it once.
         let lastError: string | undefined;

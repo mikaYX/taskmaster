@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -13,13 +14,21 @@ import { PrismaService } from '../prisma';
 import { SettingsService } from '../settings/settings.service';
 import { BCRYPT_ROUNDS, type GuestViewName } from './auth.constants';
 import { AzureAdProfile } from './azure-ad.service';
-import { LdapService } from './ldap.service';
+import { LdapService, LdapUnavailableError } from './ldap.service';
 import { isMfaRequired } from './mfa-policy';
 import { MfaService } from './mfa.service';
 import { OidcProfile } from './oidc.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { SamlProfile } from './saml.service';
 import { JwtPayload, UserSitePayload } from './strategies/jwt.strategy';
+
+const directoryUnavailable = () =>
+  new ServiceUnavailableException({
+    statusCode: 503,
+    code: 'DIRECTORY_UNAVAILABLE',
+    message:
+      'The company directory does not answer. Try again in a few minutes.',
+  });
 
 /**
  * Token response structure.
@@ -175,24 +184,32 @@ export class AuthService {
     await this.checkLockout(normalizedUsername, ip);
 
     // 1. Try LDAP first if enabled
-    const ldapProfile = await this.ldapService.authenticate(
-      normalizedUsername,
-      password,
-    );
+    let directoryIsDown = false;
+    const ldapProfile = await this.ldapService
+      .authenticate(normalizedUsername, password)
+      .catch((error: unknown) => {
+        // The local accounts do not need it.
+        if (!(error instanceof LdapUnavailableError)) throw error;
+        directoryIsDown = true;
+        return null;
+      });
 
-    let user = await this.prisma.client.user.findFirst({
-      where: {
-        username: normalizedUsername,
-        deletedAt: null,
-      },
-      include: {
-        groupMemberships: {
-          include: {
-            group: true,
-          },
-        },
-      },
-    });
+    const findAccount = (username: string) =>
+      this.prisma.client.user.findFirst({
+        where: { username, deletedAt: null },
+        include: { groupMemberships: { include: { group: true } } },
+      });
+    let user = await findAccount(normalizedUsername);
+    // The account is created under the name the directory gives, not under the one typed.
+    if (!user && ldapProfile && ldapProfile.username !== normalizedUsername) {
+      user = await findAccount(ldapProfile.username);
+    }
+
+    // No password was checked: that is not a failed attempt, and five colleagues in the
+    // same office would lock everybody out.
+    if (directoryIsDown && user?.authProvider !== 'LOCAL') {
+      throw directoryUnavailable();
+    }
 
     if (ldapProfile) {
       // LDAP Authentication Successful
@@ -224,6 +241,18 @@ export class AuthService {
           });
         }
       } else {
+        // A deleted account keeps its name: only an administrator restores it.
+        const deleted = await this.prisma.client.user.findUnique({
+          where: { username: ldapProfile.username },
+          select: { id: true },
+        });
+        if (deleted) {
+          return this.recordFailedLogin(
+            normalizedUsername,
+            ip,
+            'ACCOUNT_DELETED',
+          );
+        }
         this.logger.log(
           `JIT provisioning user from LDAP: ${ldapProfile.username}`,
         );
@@ -261,6 +290,15 @@ export class AuthService {
       const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
       if (!isPasswordValid) {
+        // The same answer for everybody, or it would tell which accounts are local ones.
+        if (directoryIsDown) {
+          await this.recordFailedLogin(
+            normalizedUsername,
+            ip,
+            'BAD_PASSWORD',
+          ).catch(() => undefined);
+          throw directoryUnavailable();
+        }
         return this.recordFailedLogin(normalizedUsername, ip, 'BAD_PASSWORD');
       }
     }
