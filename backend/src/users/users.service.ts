@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 import {
   Injectable,
@@ -61,6 +62,28 @@ export class UsersService {
       select: { siteId: true },
     });
     return rows.map((row) => row.siteId);
+  }
+
+  /**
+   * The accounts a person sees: everyone for a super administrator; otherwise those of
+   * their sites, by assignment or through a team of those sites, and the super
+   * administrators, who can be given any task.
+   */
+  private async directoryOf(viewer: UserActor): Promise<Prisma.UserWhereInput> {
+    if (viewer.role === 'SUPER_ADMIN') return {};
+    const mine = await this.getSiteIds(viewer.id);
+    return {
+      OR: [
+        { id: viewer.id },
+        { role: 'SUPER_ADMIN' },
+        { sites: { some: { siteId: { in: mine } } } },
+        {
+          groupMemberships: {
+            some: { group: { siteId: { in: mine }, deletedAt: null } },
+          },
+        },
+      ],
+    };
   }
 
   /**
@@ -411,12 +434,20 @@ export class UsersService {
       manageableBy?: UserActor;
       /** Adds `mfaEnabled`, which only super administrators are told. */
       includeMfa?: boolean;
+      /** The person reading the directory; none for an internal call. */
+      viewer?: UserActor;
     } = {},
   ): Promise<UserResponseDto[]> {
-    const { includeDeleted = false, manageableBy, includeMfa } = options;
-    const where: Record<string, unknown> = includeDeleted
-      ? {}
-      : { deletedAt: null };
+    const {
+      includeDeleted = false,
+      manageableBy,
+      includeMfa,
+      viewer,
+    } = options;
+    const where: Record<string, unknown> = {
+      ...(includeDeleted ? {} : { deletedAt: null }),
+      ...(viewer ? await this.directoryOf(viewer) : {}),
+    };
 
     if (manageableBy && manageableBy.role !== 'SUPER_ADMIN') {
       if (manageableBy.role !== 'MANAGER') return [];
@@ -455,9 +486,13 @@ export class UsersService {
   /**
    * Get a single user by ID.
    */
-  async findOne(id: number): Promise<UserResponseDto> {
+  async findOne(id: number, viewer?: UserActor): Promise<UserResponseDto> {
     const user = await this.prisma.client.user.findFirst({
-      where: { id, deletedAt: null },
+      where: {
+        id,
+        deletedAt: null,
+        ...(viewer ? await this.directoryOf(viewer) : {}),
+      },
       include: {
         groupMemberships: {
           include: {

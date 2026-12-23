@@ -35,7 +35,8 @@ Typical task definitions, to copy or adapt. The **Rule** column is the recurrenc
 
 - Every task and every user belongs to a site. Users only see the tasks of their sites; an account without a site sees none, and is told so.
 - A manager arranges the sites and teams of the people who share one of their sites. They change the person (name, email, role), reset the password, delete or restore the account only when they manage all its sites.
-- Groups belong to a site and restrict assignments and delegations to it.
+- Groups belong to a site. A task is assigned or delegated only to people and teams of its site, and a team only takes people of its site; super administrators can be given any task.
+- A manager sees in the lists of people those of their sites, by assignment or through a team, and the super administrators.
 - Guest TV links are created per site.
 
 Example: a walkthrough defined for the "North warehouse" site only appears to the users of that site.

@@ -9,15 +9,23 @@ import { usersApi } from "@/api/users";
 import { groupsApi } from "@/api/groups";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslation } from "react-i18next";
+import { useAuthStore } from "@/stores/auth-store";
+import { useSiteStore } from "@/stores/site-store";
+import { isOfSites, isTeamOfSites } from "@/lib/site-members";
 
 
-export function StepAssignment() {
+/** `siteId`: the site of the task being edited; a new one goes to the selected site. */
+export function StepAssignment({ siteId }: { siteId?: number }) {
     const { t } = useTranslation();
     const { control, watch } = useFormContext<CreateTaskFormValues>();
     const userIds = watch("userIds") || [];
     const groupIds = watch("groupIds") || [];
 
-    const { data: users = [], isLoading: isLoadingUsers } = useQuery({
+    const selectedSite = useSiteStore((s) => s.currentSiteId);
+    const ownSites = useAuthStore((s) => s.sites);
+    const site = siteId ?? selectedSite ?? (ownSites.find((s) => s.isDefault) ?? ownSites[0])?.siteId;
+
+    const { data: allUsers = [], isLoading: isLoadingUsers } = useQuery({
         queryKey: ['users'],
         queryFn: async () => {
             const res = await usersApi.getAll();
@@ -25,13 +33,17 @@ export function StepAssignment() {
         }
     });
 
-    const { data: groups = [], isLoading: isLoadingGroups } = useQuery({
+    const { data: allGroups = [], isLoading: isLoadingGroups } = useQuery({
         queryKey: ['groups'],
         queryFn: async () => {
             const res = await groupsApi.getAll();
             return Array.isArray(res) ? res : [];
         }
     });
+
+    // What is already chosen stays in view.
+    const users = allUsers.filter((u) => userIds.includes(u.id) || isOfSites(u, [site]));
+    const groups = allGroups.filter((g) => groupIds.includes(g.id) || isTeamOfSites(g, [site]));
 
     return (
         <div className="space-y-6">

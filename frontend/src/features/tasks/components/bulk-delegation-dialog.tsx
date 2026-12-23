@@ -12,6 +12,7 @@ import { assignmentSections } from '@/features/todos/todo-assignment';
 import { getErrorMessage } from '@/api/http';
 import { useGroups } from '@/hooks/use-groups';
 import { useUsers } from '@/hooks/use-users';
+import { isOfSites, isTeamOfSites } from '@/lib/site-members';
 import { useCreateBulkDelegation } from '@/hooks/use-tasks';
 import type { BulkDelegationResult, Task } from '@/api/types';
 
@@ -35,6 +36,8 @@ export function BulkDelegationDialog({ tasks, open, onClose }: BulkDelegationDia
     const { data: groups } = useGroups(open);
     const createMany = useCreateBulkDelegation();
 
+    // A target of another site than a task fails for that task, and is reported as such.
+    const siteIds = tasks.map(task => task.siteId);
     const idsOf = (kind: string) => targets.filter(v => v.startsWith(`${kind}:`)).map(v => parseInt(v.slice(kind.length + 1), 10));
     const canSubmit = !!startAt && !!endAt && targets.length > 0 && tasks.length > 0 && !createMany.isPending;
 
@@ -120,7 +123,7 @@ export function BulkDelegationDialog({ tasks, open, onClose }: BulkDelegationDia
                             <TargetPicker
                                 id="bulk-delegation-targets"
                                 multiple
-                                sections={assignmentSections(t, groups, users?.filter(u => !u.deletedAt))}
+                                sections={assignmentSections(t, groups?.filter(g => isTeamOfSites(g, siteIds)), users?.filter(u => !u.deletedAt && isOfSites(u, siteIds)))}
                                 value={targets}
                                 onChange={setTargets}
                                 placeholder={t('taskDelegations.delegateToPlaceholder')}

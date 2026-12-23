@@ -9,7 +9,7 @@ import { AuditAction, AuditCategory } from '../../audit/audit.constants';
 import { AuditService } from '../../audit/audit.service';
 import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { reachableSites } from '../../tasks/execution-access';
+import { assertOfSite, reachableSites } from '../../tasks/execution-access';
 import { BeneficiaryResolverService } from './beneficiary-resolver.service';
 import {
   CreateBulkDelegationDto,
@@ -26,22 +26,24 @@ export class DelegationsService {
     private readonly beneficiaryResolver: BeneficiaryResolverService,
   ) {}
 
-  private async assertTaskReachable(taskId: number): Promise<void> {
+  /** The site of the task, once the caller is known to reach it. */
+  private async assertTaskReachable(taskId: number): Promise<number> {
     const task = await this.prisma.client.task.findUnique({
       where: { id: taskId, ...reachableSites(this.prisma) },
-      select: { id: true },
+      select: { siteId: true },
     });
     if (!task) throw new NotFoundException(`Task ${taskId} not found`);
+    return task.siteId;
   }
 
   async create(taskId: number, dto: CreateDelegationDto, adminId: number) {
-    await this.assertTaskReachable(taskId);
-    return this.createOn(taskId, dto, adminId);
+    const siteId = await this.assertTaskReachable(taskId);
+    return this.createOn({ id: taskId, siteId }, dto, adminId);
   }
 
   /** The task was already checked. */
   private async createOn(
-    taskId: number,
+    { id: taskId, siteId }: { id: number; siteId: number },
     dto: CreateDelegationDto,
     adminId: number,
     options: { notify?: boolean } = {},
@@ -59,6 +61,11 @@ export class DelegationsService {
           'At least one target user or group must be provided',
         );
       }
+
+      await assertOfSite(this.prisma.client, siteId, {
+        userIds: targetUserIds,
+        groupIds: targetGroupIds,
+      });
 
       const delegation = await this.prisma.client.taskDelegation.create({
         data: {
@@ -131,9 +138,9 @@ export class DelegationsService {
         deletedAt: null,
         ...this.prisma.buildSiteFilter(),
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, siteId: true },
     });
-    const found = new Map(tasks.map((task) => [task.id, task.name]));
+    const found = new Map(tasks.map((task) => [task.id, task]));
     const created: { taskId: number; delegationId: number }[] = [];
     const failed: {
       taskId: number;
@@ -142,13 +149,13 @@ export class DelegationsService {
     }[] = [];
     let first: Awaited<ReturnType<DelegationsService['create']>> | undefined;
     for (const taskId of taskIds) {
-      const taskName = found.get(taskId);
-      if (taskName === undefined) {
+      const task = found.get(taskId);
+      if (task === undefined) {
         failed.push({ taskId, taskName: null, reason: 'Task not found' });
         continue;
       }
       try {
-        const result = await this.createOn(taskId, delegation, adminId, {
+        const result = await this.createOn(task, delegation, adminId, {
           notify: false,
         });
         first ??= result;
@@ -156,7 +163,7 @@ export class DelegationsService {
       } catch (error) {
         failed.push({
           taskId,
-          taskName,
+          taskName: task.name,
           reason: error instanceof Error ? error.message : 'Unknown error',
         });
       }
@@ -164,7 +171,7 @@ export class DelegationsService {
     if (first)
       await this.notifyBulkDelegationCreated(
         first,
-        created.map(({ taskId }) => found.get(taskId)!),
+        created.map(({ taskId }) => found.get(taskId)!.name),
       );
     return { created, failed };
   }
@@ -273,7 +280,7 @@ export class DelegationsService {
     dto: UpdateDelegationDto,
     adminId: number,
   ) {
-    await this.assertTaskReachable(taskId);
+    const siteId = await this.assertTaskReachable(taskId);
     const existing = await this.prisma.client.taskDelegation.findUnique({
       where: { id },
       include: { targetUsers: true, targetGroups: true },
@@ -314,6 +321,15 @@ export class DelegationsService {
         'Au moins une cible (utilisateur ou groupe) doit être définie pour la délégation.',
       );
     }
+
+    await assertOfSite(this.prisma.client, siteId, {
+      userIds: dto.targetUserIds?.filter(
+        (userId) => !existing.targetUsers.some((t) => t.userId === userId),
+      ),
+      groupIds: dto.targetGroupIds?.filter(
+        (groupId) => !existing.targetGroups.some((t) => t.groupId === groupId),
+      ),
+    });
 
     // Calculate new targets if provided, otherwise keep existing logic for update.
     // If targets are updated, we need to completely replace them.

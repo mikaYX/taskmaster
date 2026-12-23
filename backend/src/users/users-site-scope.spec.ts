@@ -437,15 +437,17 @@ describe('UsersController - deleted users listing', () => {
     expect(usersService.findAll).toHaveBeenCalledWith({
       includeDeleted: true,
       manageableBy: { id: 7, username: 'u', role: 'MANAGER' },
+      viewer: { id: 7, username: 'u', role: 'MANAGER' },
     });
   });
 
-  it('leaves the plain listing untouched for other features', async () => {
+  it('asks for the plain listing as the person reading it', async () => {
     await controller.findAll(jwt('GUEST'));
 
     expect(usersService.findAll).toHaveBeenCalledWith({
       includeDeleted: false,
       manageableBy: undefined,
+      viewer: { id: 7, username: 'u', role: 'GUEST' },
     });
   });
 });

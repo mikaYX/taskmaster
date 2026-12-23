@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import type { Task } from '@/api/types';
 import { useUsers } from '@/hooks/use-users';
+import { isOfSites, isTeamOfSites } from '@/lib/site-members';
 import { useGroups } from '@/hooks/use-groups';
 import { useAssignUsers, useUnassignUsers, useAssignGroups, useUnassignGroups } from '@/hooks/use-tasks';
 import { toast } from 'sonner';
@@ -52,16 +53,24 @@ export function TaskAssignmentsSheet({ task, open, onOpenChange }: TaskAssignmen
 
     if (!task) return null;
 
-    // Assigned entities
-    const assignedUsers = allUsers?.filter(u => task.assignedUserIds?.includes(u.id)) || [];
-    const assignedGroups = allGroups?.filter(g => task.assignedGroupIds?.includes(g.id)) || [];
+    // Assigned entities: the directory gives the details, the task the names it lacks.
+    const assignedUsers = (task.assignedUserIds ?? []).flatMap(id => {
+        const known = allUsers?.find(u => u.id === id);
+        const named = task.assignedUsers?.find(u => u.id === id);
+        return known ?? (named ? { ...named, email: null } : []);
+    });
+    const assignedGroups = (task.assignedGroupIds ?? []).flatMap(id => {
+        const known = allGroups?.find(g => g.id === id);
+        const named = task.assignedGroups?.find(g => g.id === id);
+        return known ?? (named ? { ...named, description: null } : []);
+    });
 
     // Available entities (not already assigned)
     const availableUsers = allUsers?.filter(
-        u => !u.deletedAt && !task.assignedUserIds?.includes(u.id)
+        u => !u.deletedAt && !task.assignedUserIds?.includes(u.id) && isOfSites(u, [task.siteId])
     ) || [];
     const availableGroups = allGroups?.filter(
-        g => !task.assignedGroupIds?.includes(g.id)
+        g => !task.assignedGroupIds?.includes(g.id) && isTeamOfSites(g, [task.siteId])
     ) || [];
 
     const handleAddUser = () => {

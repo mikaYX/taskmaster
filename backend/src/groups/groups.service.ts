@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
+import { assertOfSite } from '../tasks/execution-access';
 import {
   CreateGroupDto,
   UpdateGroupDto,
@@ -298,6 +299,14 @@ export class GroupsService {
         );
       }
     }
+
+    const members = await this.prisma.client.userGroupMembership.findMany({
+      where: { groupId, userId: { in: userIds } },
+      select: { userId: true },
+    });
+    await assertOfSite(this.prisma.client, group.siteId, {
+      userIds: userIds.filter((id) => !members.some((m) => m.userId === id)),
+    });
 
     await this.prisma.client.userGroupMembership.createMany({
       data: userIds.map((userId) => ({ userId, groupId })),

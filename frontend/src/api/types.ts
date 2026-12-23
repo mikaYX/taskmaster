@@ -146,6 +146,10 @@ export interface Task {
   timezone: string;
   assignedUserIds: number[];
   assignedGroupIds: number[];
+  /** Names of those assigned, whether or not the directory lists them. */
+  assignedUsers?: { id: number; username: string; fullname: string | null }[];
+  assignedGroups?: { id: number; name: string }[];
+  siteId?: number;
   delegations?: {
     id: number;
     startAt: string;

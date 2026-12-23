@@ -2885,7 +2885,6 @@
             "remove": "Retirer du groupe",
             "removeFrom": "Retirer {{name}} du groupe",
             "addPerson": "Ajouter {{name}}",
-            "otherSite": "Autre site",
             "leadHint": "Un responsable peut distribuer les todos de l'équipe."
         }
     },

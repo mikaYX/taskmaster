@@ -5,10 +5,10 @@ import type { Group } from '@/api/types';
 import { GroupMembersSheet } from './group-members-sheet';
 import i18n from '@/lib/i18n';
 
-const state = vi.hoisted(() => ({ setLead: vi.fn() }));
+const state = vi.hoisted(() => ({ setLead: vi.fn(), users: [] as unknown[] }));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/hooks/use-users', () => ({ useUsers: () => ({ data: [] }) }));
+vi.mock('@/hooks/use-users', () => ({ useUsers: () => ({ data: state.users }) }));
 vi.mock('@/hooks/use-groups', () => ({
     useGroupMembers: () => ({
         isLoading: false,
@@ -25,9 +25,25 @@ vi.mock('@/hooks/use-groups', () => ({
 beforeEach(async () => {
     await i18n.changeLanguage('fr');
     state.setLead.mockReset();
+    state.users = [];
 });
 
 const group = { id: 4, name: 'Maintenance' } as Group;
+
+describe('GroupMembersSheet candidates', () => {
+    it('offers the people of the site of the team and super administrators, nobody else', () => {
+        state.users = [
+            { id: 1, username: 'ana', fullname: 'Ana', role: 'USER', sites: [{ siteId: 1 }] },
+            { id: 2, username: 'bea', fullname: 'Bea', role: 'USER', sites: [{ siteId: 2 }] },
+            { id: 3, username: 'root', fullname: 'Root', role: 'SUPER_ADMIN', sites: [] },
+        ];
+        render(<GroupMembersSheet group={{ ...group, siteId: 1 }} open onOpenChange={vi.fn()} />);
+
+        expect(screen.getByText('Ana')).toBeDefined();
+        expect(screen.getByText('Root')).toBeDefined();
+        expect(screen.queryByText('Bea')).toBeNull();
+    });
+});
 
 describe('GroupMembersSheet team leads', () => {
     it('marks the leads, and there can be several', () => {

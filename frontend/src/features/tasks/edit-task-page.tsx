@@ -367,7 +367,7 @@ function EditTaskForm({ task }: { task: Task }) {
                                 <div className="space-y-4 px-6 py-6">
                                     {value === 'definition' && <StepDefinition />}
                                     {value === 'scheduling' && <StepScheduling fcEnabled={fcEnabled} />}
-                                    {value === 'assignment' && <StepAssignment />}
+                                    {value === 'assignment' && <StepAssignment siteId={task.siteId} />}
                                     {value === 'notifications' && (alertsReady ? <StepNotifications />
                                         : alertsFailed.length > 0 ? <LoadError onRetry={() => alertsFailed.forEach(query => void query.refetch())} />
                                             : <Skeleton className="h-40 w-full rounded-xl" />)}

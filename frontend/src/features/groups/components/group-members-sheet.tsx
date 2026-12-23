@@ -9,7 +9,7 @@ import type { Group, User } from '@/api/types';
 import { getErrorMessage } from '@/api/http';
 import { useGroupMembers, useAddGroupMembers, useRemoveGroupMembers, useSetGroupLead } from '@/hooks/use-groups';
 import { useUsers } from '@/hooks/use-users';
-import { useIsSuperAdmin } from '@/stores/auth-store';
+import { isOfSites } from '@/lib/site-members';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/features/todos/person-avatar';
 import { matchesSearch, personName } from '@/features/directory/text';
@@ -36,7 +36,6 @@ export function GroupMembersSheet({ group, open, onOpenChange }: GroupMembersShe
 
 function MembersPanel({ group }: { group: Group }) {
     const { t } = useTranslation();
-    const isSuperAdmin = useIsSuperAdmin();
     const [search, setSearch] = useState('');
     const { data: members = [], isLoading, isLoadingError, refetch } = useGroupMembers(group.id);
     const { data: users = [] } = useUsers(false, true);
@@ -47,14 +46,12 @@ function MembersPanel({ group }: { group: Group }) {
 
     const byName = (a: Person, b: Person) => personName(a).localeCompare(personName(b));
     const found = (person: Person) => matchesSearch(search, person.fullname, person.username, person.email);
-    const onSite = (user: User) => user.sites?.some((a) => a.siteId === group.siteId) ?? false;
 
     const current = members.filter(found).sort((a, b) => Number(!!b.isLead) - Number(!!a.isLead) || byName(a, b));
-    // People of the site first; only a super administrator may add someone from elsewhere.
     const candidates = users
-        .filter((user) => user.role !== 'GUEST' && !members.some((m) => m.id === user.id) && (isSuperAdmin || onSite(user)))
+        .filter((user) => user.role !== 'GUEST' && !members.some((m) => m.id === user.id) && isOfSites(user, [group.siteId]))
         .filter(found)
-        .sort((a, b) => Number(onSite(b)) - Number(onSite(a)) || byName(a, b));
+        .sort(byName);
 
     const notify = (success: string, failure: string) => ({
         onSuccess: () => void toast.success(t(success)),
@@ -150,11 +147,7 @@ function MembersPanel({ group }: { group: Group }) {
                         <Note>{search ? t('directory.noMatch') : t('groupMgmt.members.noneToAdd')}</Note>
                     ) : (
                         candidates.map((user) => (
-                            <PersonRow
-                                key={user.id}
-                                person={user}
-                                badge={!onSite(user) && <span className="shrink-0 text-xs text-muted-foreground">{t('groupMgmt.members.otherSite')}</span>}
-                            >
+                            <PersonRow key={user.id} person={user}>
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -190,7 +183,7 @@ function Note({ children }: { children: ReactNode }) {
     return <p className="px-2 py-3 text-sm text-muted-foreground">{children}</p>;
 }
 
-function PersonRow({ person, badge, children }: { person: Person; badge: ReactNode; children: ReactNode }) {
+function PersonRow({ person, badge, children }: { person: Person; badge?: ReactNode; children: ReactNode }) {
     return (
         <div className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/50">
             <PersonAvatar person={person} className="size-8 [&_[data-slot=avatar-fallback]]:text-xs" />

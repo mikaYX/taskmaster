@@ -30,10 +30,19 @@ describe('DelegationsService', () => {
       },
       user: {
         findMany: jest.fn().mockResolvedValue([]),
+        // Every target is of the site of the task.
+        count: jest.fn((args: { where: { id: { in: number[] } } }) =>
+          Promise.resolve(args.where.id.in.length),
+        ),
+      },
+      group: {
+        count: jest.fn((args: { where: { id: { in: number[] } } }) =>
+          Promise.resolve(args.where.id.in.length),
+        ),
       },
       task: {
         findMany: jest.fn(),
-        findUnique: jest.fn().mockResolvedValue({ id: 10 }),
+        findUnique: jest.fn().mockResolvedValue({ siteId: 1 }),
       },
       $transaction: jest.fn((callback) => callback(mockPrismaService.client)),
     },
@@ -296,8 +305,8 @@ describe('DelegationsService', () => {
 
     it('creates what it can, reports the rest and sends a single email', async () => {
       mockPrismaService.client.task.findMany.mockResolvedValue([
-        { id: 10, name: 'Fridge' },
-        { id: 11, name: 'Oven' },
+        { id: 10, name: 'Fridge', siteId: 1 },
+        { id: 11, name: 'Oven', siteId: 1 },
       ]);
       mockPrismaService.client.taskDelegation.create
         .mockResolvedValueOnce({

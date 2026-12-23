@@ -6,6 +6,7 @@ import {
   isExecutionManager,
   reachableSites,
   entrustedTo,
+  assertOfSite,
 } from './execution-access';
 import type { SetStatusDto } from './dto/manage-status.dto';
 import {
@@ -594,6 +595,14 @@ export class TasksService {
       }
     }
 
+    const siteId = target?.siteId ?? this.prisma.getCurrentSiteId();
+    if (!siteId) {
+      throw new BadRequestException(
+        'Cannot create task: no default site found for the current user. Ensure a valid X-Site-Id header is provided.',
+      );
+    }
+    await assertOfSite(target?.tx ?? this.prisma.client, siteId, dto);
+
     const task = await (target?.tx ?? this.prisma.client).task.create({
       data: {
         name: dto.name,
@@ -610,15 +619,7 @@ export class TasksService {
         skipWeekends: dto.skipWeekends ?? true,
         skipHolidays: dto.skipHolidays ?? true,
         skipClosures: dto.skipClosures ?? true,
-        siteId: (() => {
-          const resolved = target?.siteId ?? this.prisma.getCurrentSiteId();
-          if (!resolved) {
-            throw new BadRequestException(
-              'Cannot create task: no default site found for the current user. Ensure a valid X-Site-Id header is provided.',
-            );
-          }
-          return resolved;
-        })(),
+        siteId,
 
         userAssignments: dto.userIds?.length
           ? { createMany: { data: dto.userIds.map((userId) => ({ userId })) } }
@@ -1102,7 +1103,14 @@ export class TasksService {
     taskId: number,
     userIds: number[],
   ): Promise<TaskResponseDto> {
-    await this.verifyExists(taskId);
+    const siteId = await this.verifyExists(taskId);
+    const assigned = await this.prisma.client.taskAssignment.findMany({
+      where: { taskId, userId: { in: userIds } },
+      select: { userId: true },
+    });
+    await assertOfSite(this.prisma.client, siteId, {
+      userIds: userIds.filter((id) => !assigned.some((a) => a.userId === id)),
+    });
     await this.prisma.client.taskAssignment.createMany({
       data: userIds.map((userId) => ({ taskId, userId })),
       skipDuplicates: true,
@@ -1125,7 +1133,16 @@ export class TasksService {
     taskId: number,
     groupIds: number[],
   ): Promise<TaskResponseDto> {
-    await this.verifyExists(taskId);
+    const siteId = await this.verifyExists(taskId);
+    const assigned = await this.prisma.client.taskGroupAssignment.findMany({
+      where: { taskId, groupId: { in: groupIds } },
+      select: { groupId: true },
+    });
+    await assertOfSite(this.prisma.client, siteId, {
+      groupIds: groupIds.filter(
+        (id) => !assigned.some((a) => a.groupId === id),
+      ),
+    });
     await this.prisma.client.taskGroupAssignment.createMany({
       data: groupIds.map((groupId) => ({ taskId, groupId })),
       skipDuplicates: true,
@@ -1447,11 +1464,13 @@ export class TasksService {
   }
 
   /** The task exists and the caller may reach it. */
-  private async verifyExists(id: number): Promise<void> {
+  /** The site of the task, once the caller is known to reach it. */
+  private async verifyExists(id: number): Promise<number> {
     const task = await this.prisma.client.task.findUnique({
       where: { id, ...reachableSites(this.prisma) },
-      select: { id: true },
+      select: { siteId: true },
     });
     if (!task) throw new NotFoundException(`Task ${id} not found`);
+    return task.siteId;
   }
 }

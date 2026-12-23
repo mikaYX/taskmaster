@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma';
 
@@ -49,6 +49,41 @@ export function entrustedTo(
       },
     ],
   };
+}
+
+/**
+ * Refuses a person or a team that is not of the site. Only what is being added is passed
+ * in: what is already there stays, so that an older record can still be changed. Super
+ * administrators reach every site.
+ */
+export async function assertOfSite(
+  db: Prisma.TransactionClient,
+  siteId: number,
+  added: { userIds?: number[]; groupIds?: number[] },
+): Promise<void> {
+  const userIds = [...new Set(added.userIds)];
+  const groupIds = [...new Set(added.groupIds)];
+  const [people, teams] = await Promise.all([
+    userIds.length
+      ? db.user.count({
+          where: {
+            id: { in: userIds },
+            deletedAt: null,
+            OR: [{ role: 'SUPER_ADMIN' }, { sites: { some: { siteId } } }],
+          },
+        })
+      : 0,
+    groupIds.length
+      ? db.group.count({
+          where: { id: { in: groupIds }, deletedAt: null, siteId },
+        })
+      : 0,
+  ]);
+  if (people !== userIds.length || teams !== groupIds.length) {
+    throw new BadRequestException(
+      'Only people and teams of this site can be added',
+    );
+  }
 }
 
 export function assertExecutionSite(

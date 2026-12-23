@@ -29,6 +29,9 @@ describe('MFA reset by an administrator (E2E)', () => {
     prisma = app.get(PrismaService);
     const tag = Date.now().toString(36);
     const passwordHash = await bcrypt.hash(PASSWORD, 10);
+    const site = await prisma.client.site.create({
+      data: { code: `MFA${tag}`.toUpperCase(), name: 'MFA reset' },
+    });
 
     for (const [key, role] of [
       ['admin', 'SUPER_ADMIN'],
@@ -38,7 +41,13 @@ describe('MFA reset by an administrator (E2E)', () => {
       const username = `${key}-${tag}`;
       users[key] = (
         await prisma.client.user.create({
-          data: { username, passwordHash, role },
+          // One site for all: a manager only lists the people of their sites.
+          data: {
+            username,
+            passwordHash,
+            role,
+            sites: { create: { siteId: site.id, isDefault: true } },
+          },
         })
       ).id;
       const signedIn = await loginCookies(app, username, PASSWORD);
@@ -52,9 +61,6 @@ describe('MFA reset by an administrator (E2E)', () => {
       data: { mfaEnabled: true, mfaSecretEncrypted: 'unused' },
     });
 
-    const site = await prisma.client.site.create({
-      data: { code: `MFA${tag}`.toUpperCase(), name: 'MFA reset' },
-    });
     const created = await http()
       .post('/api/auth/api-keys')
       .set('Cookie', cookies.admin)

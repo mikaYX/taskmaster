@@ -30,6 +30,7 @@ const mockPrismaClient: any = {
   userGroupMembership: {
     createMany: jest.fn(),
     deleteMany: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
 };
 

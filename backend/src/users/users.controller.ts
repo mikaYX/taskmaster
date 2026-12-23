@@ -79,6 +79,7 @@ export class UsersController {
         wantsDeleted || manageable === 'true'
           ? { id: user.sub, username: user.username, role: user.role }
           : undefined,
+      viewer: { id: user.sub, username: user.username, role: user.role },
       ...(user.role === 'SUPER_ADMIN' && { includeMfa: true }),
     });
   }
@@ -109,8 +110,15 @@ export class UsersController {
   @Get(':id')
   @Roles('SUPER_ADMIN', 'MANAGER', 'GUEST')
   @RequirePermission(Permission.USER_READ)
-  async findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.usersService.findOne(id);
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.usersService.findOne(id, {
+      id: user.sub,
+      username: user.username,
+      role: user.role,
+    });
   }
 
   /**

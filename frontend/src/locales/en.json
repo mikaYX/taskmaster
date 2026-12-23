@@ -2885,7 +2885,6 @@
             "remove": "Remove from group",
             "removeFrom": "Remove {{name}} from the group",
             "addPerson": "Add {{name}}",
-            "otherSite": "Other site",
             "leadHint": "A lead can hand out the team's todos."
         }
     },

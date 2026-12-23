@@ -9,7 +9,11 @@ describe('GroupsService - manager scope', () => {
     update: jest.fn(),
   };
   const user = { findMany: jest.fn(), count: jest.fn() };
-  const userGroupMembership = { createMany: jest.fn(), deleteMany: jest.fn() };
+  const userGroupMembership = {
+    createMany: jest.fn(),
+    deleteMany: jest.fn(),
+    findMany: jest.fn(),
+  };
   const userSiteAssignment = { findMany: jest.fn() };
   const current = {
     user: undefined as undefined | { id: number; role: string; sites: [] },
@@ -52,6 +56,7 @@ describe('GroupsService - manager scope', () => {
     group.update.mockResolvedValue(groupOf(1));
     userGroupMembership.createMany.mockResolvedValue({ count: 1 });
     userGroupMembership.deleteMany.mockResolvedValue({ count: 1 });
+    userGroupMembership.findMany.mockResolvedValue([]);
     current.user = undefined;
   });
 
@@ -139,6 +144,7 @@ describe('GroupsService - manager scope', () => {
   it('does not restrict a super administrator (no database lookup of sites)', async () => {
     current.user = { id: 1, role: 'SUPER_ADMIN', sites: [] };
     user.findMany.mockResolvedValue([{ id: 7 }]);
+    user.count.mockResolvedValue(1);
 
     group.findFirst
       .mockResolvedValueOnce(groupOf(9))
@@ -149,7 +155,16 @@ describe('GroupsService - manager scope', () => {
     await expect(service.addMembers(5, [7])).resolves.toBeDefined();
 
     expect(userSiteAssignment.findMany).not.toHaveBeenCalled();
-    expect(user.count).not.toHaveBeenCalled();
+  });
+
+  it('keeps someone of another site out of a team, whoever adds them', async () => {
+    current.user = { id: 1, role: 'SUPER_ADMIN', sites: [] };
+    group.findFirst.mockResolvedValue(groupOf(9));
+    user.findMany.mockResolvedValue([{ id: 7 }]);
+    user.count.mockResolvedValue(0);
+
+    await expect(service.addMembers(5, [7])).rejects.toThrow(/of this site/);
+    expect(userGroupMembership.createMany).not.toHaveBeenCalled();
   });
 
   it('still reports a missing group before any site check', async () => {

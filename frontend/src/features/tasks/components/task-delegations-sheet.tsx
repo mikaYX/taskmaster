@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 
 import type { Task } from '@/api/types';
 import { useUsers } from '@/hooks/use-users';
+import { isOfSites, isTeamOfSites } from '@/lib/site-members';
 import { useGroups } from '@/hooks/use-groups';
 import { useTaskDelegations, useCreateDelegation, useDeleteDelegation } from '@/hooks/use-tasks';
 import { toast } from 'sonner';
@@ -54,7 +55,7 @@ export function TaskDelegationsSheet({ task, open, onOpenChange }: TaskDelegatio
         {
             key: 'groups',
             label: t('targetPicker.teams'),
-            items: (allGroups ?? []).map(g => ({
+            items: (allGroups ?? []).filter(g => isTeamOfSites(g, [task.siteId])).map(g => ({
                 value: `group:${g.id}`,
                 label: g.name,
                 hint: t('targetPicker.members', { count: g.memberCount }),
@@ -63,7 +64,7 @@ export function TaskDelegationsSheet({ task, open, onOpenChange }: TaskDelegatio
         {
             key: 'users',
             label: t('targetPicker.people'),
-            items: (allUsers ?? []).filter(u => !u.deletedAt).map(u => ({ value: `user:${u.id}`, label: u.fullname || u.username })),
+            items: (allUsers ?? []).filter(u => !u.deletedAt && isOfSites(u, [task.siteId])).map(u => ({ value: `user:${u.id}`, label: u.fullname || u.username })),
         },
     ];
     const pickerValue = [...selectedGroupIds.map(id => `group:${id}`), ...selectedUserIds.map(id => `user:${id}`)];
