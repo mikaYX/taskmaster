@@ -1,5 +1,4 @@
 import { useFormContext } from "react-hook-form";
-import { useEffect } from "react";
 import type { CreateTaskFormValues } from "../../schemas/task-creation.schema";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -33,23 +32,6 @@ const SET_POS_INLINE_KEYS: Record<number, string> = {
 
 const PERIODICITIES_WITH_HINT = ['daily', 'weekly', 'monthly', 'yearly', 'custom'];
 
-function isConsecutiveDays(days: number[]): boolean {
-    if (!days || days.length < 2) return false;
-    const sortedDays = [...days].sort((a, b) => a - b);
-    let gapsGreaterThanOne = 0;
-
-    for (let i = 0; i < sortedDays.length; i++) {
-        const current = sortedDays[i];
-        const next = sortedDays[(i + 1) % sortedDays.length];
-        const diff = i === sortedDays.length - 1 ? (next + 7 - current) : (next - current);
-        if (diff > 1) {
-            gapsGreaterThanOne++;
-        }
-    }
-
-    return gapsGreaterThanOne <= 1;
-}
-
 const EMPTY_WEEKDAYS: number[] = [];
 
 interface StepSchedulingProps {
@@ -68,12 +50,6 @@ export function StepScheduling({ fcEnabled = false, template = false }: StepSche
     const byMonthDay = watch("byMonthDay");
     const startDate = watch("startDate");
     const customRuleType = watch("customRuleType");
-
-    useEffect(() => {
-        if ((customRuleType !== 'selected_weekdays' && customRuleType !== 'weeks_of_month') || !isConsecutiveDays(byWeekday)) {
-            setValue("isContinuousBlock", false);
-        }
-    }, [customRuleType, byWeekday, setValue]);
 
     const minStartDate = getMinDateForRecurrence(periodicity || 'ONCE', 'startDate');
     const minEndDate = getMinDateForRecurrence(periodicity || 'ONCE', 'endDate');
@@ -356,41 +332,6 @@ export function StepScheduling({ fcEnabled = false, template = false }: StepSche
                                                 </FormItem>
                                             )}
                                         />
-
-                                        {isConsecutiveDays(byWeekday) && (
-                                            <FormField
-                                                control={control}
-                                                name="isContinuousBlock"
-                                                render={({ field }) => (
-                                                    <FormItem className="col-span-1 md:col-span-2 flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm bg-muted/20">
-                                                        <div className="space-y-0.5">
-                                                            <FormLabel className="flex items-center gap-2">
-                                                                {t('taskWizard.scheduling.continuousBlock')}
-                                                                <TooltipProvider>
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger type="button" asChild>
-                                                                            <Info className="h-4 w-4 text-blue-500 cursor-help" />
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent>
-                                                                            {t('taskWizard.scheduling.continuousBlockHint')}
-                                                                        </TooltipContent>
-                                                                    </Tooltip>
-                                                                </TooltipProvider>
-                                                            </FormLabel>
-                                                            <FormDescription>
-                                                                {t('taskWizard.scheduling.continuousBlockDescription')}
-                                                            </FormDescription>
-                                                        </div>
-                                                        <FormControl>
-                                                            <Switch
-                                                                checked={field.value}
-                                                                onCheckedChange={field.onChange}
-                                                            />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        )}
                                     </>
                                 )}
 

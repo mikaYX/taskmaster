@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behind a reverse proxy:** sign-in limits now use the client address only when `TRUST_PROXY` covers the proxy. Set `TRUST_PROXY=1` behind a single one; otherwise everyone shares the same limit. The server says so in its log.
 - **Accounts without a site** see no task instead of the tasks of every site, and a message invites them to ask for one.
 - **Delegations:** a new delegation, or new dates, cannot cover a period already planned for the same task. Delegations that already overlap keep working.
+- **Task form:** the "continuous block" option for consecutive weekdays is gone. It kept only the first of the selected days, so the task was due that day alone. Tasks created with it keep their recurrence: check them if you used it.
 - **`GET /status`** reads at most 366 days per request and says so when asked for more.
 - **Old delivery receipts** (which keep an alert from being sent twice) are removed after 400 days by a new nightly job.
 - **People of other sites:** only people and teams of the site of a task can be assigned or delegated to it, and a team only takes people of its site. Super administrators can be given any task. What was assigned before stays.

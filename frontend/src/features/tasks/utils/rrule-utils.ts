@@ -76,9 +76,7 @@ export const generateRRuleFromForm = (values: Partial<CreateTaskFormValues>): st
             }
             options.interval = values.interval || 1;
             if (shows('selected_weekdays', 'weeks_of_month') && values.byWeekday && values.byWeekday.length > 0) {
-                const isContinuous = values.isContinuousBlock && (values.customRuleType === 'selected_weekdays' || values.customRuleType === 'weeks_of_month');
-                const effectiveWeekdays = isContinuous ? values.byWeekday.slice(0, 1) : values.byWeekday;
-                options.byweekday = effectiveWeekdays.map((d: number) => WEEKDAYS[d]).filter(Boolean);
+                options.byweekday = values.byWeekday.map((d: number) => WEEKDAYS[d]).filter(Boolean);
             }
             if (shows() && values.byMonthDay) {
                 options.bymonthday = values.byMonthDay;

@@ -127,35 +127,15 @@ describe('rrule-utils', () => {
         expect(rrule).toContain('BYYEARDAY=1,150,365');
     });
 
-    it('should generate custom selected weekdays with isContinuousBlock true', () => {
+    it('keeps every selected day, consecutive or not', () => {
         const rrule = generateRRuleFromForm({
             periodicity: 'custom',
             customRuleType: 'selected_weekdays',
             startDate: baseDate,
             interval: 1,
-            byWeekday: [RRule.MO.weekday, RRule.WE.weekday, RRule.FR.weekday],
-            isContinuousBlock: true
+            byWeekday: [RRule.MO.weekday, RRule.TU.weekday, RRule.WE.weekday],
         });
-        expect(rrule).toContain('FREQ=WEEKLY');
-        expect(rrule).toContain('BYDAY=MO');
-        expect(rrule).not.toContain('BYDAY=MO,WE');
-        expect(rrule).not.toContain('BYDAY=MO,WE,FR');
-    });
-
-    it('should generate custom weeks of month with isContinuousBlock true', () => {
-        const rrule = generateRRuleFromForm({
-            periodicity: 'custom',
-            customRuleType: 'weeks_of_month',
-            startDate: baseDate,
-            interval: 2,
-            bySetPos: 1,
-            byWeekday: [RRule.TU.weekday, RRule.TH.weekday],
-            isContinuousBlock: true
-        });
-        expect(rrule).toContain('FREQ=MONTHLY');
-        expect(rrule).toContain('BYDAY=TU');
-        expect(rrule).not.toContain('BYDAY=TU,TH');
-        expect(rrule).toContain('BYSETPOS=1');
+        expect(rrule).toContain('BYDAY=MO,TU,WE');
     });
 
     // The day of a former monthly recurrence is still in the form, but no longer on screen.

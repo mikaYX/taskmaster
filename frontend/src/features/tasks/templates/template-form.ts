@@ -25,7 +25,6 @@ export function templateToForm(definition: UpdateTaskDto, day: Date): CreateTask
         useGlobalWindowDefaults: definition.useGlobalWindowDefaults ?? true,
         windowStartTime: definition.windowStartTime ?? undefined,
         windowEndTime: definition.windowEndTime ?? undefined,
-        isContinuousBlock: definition.isContinuousBlock ?? false,
         excludeFromAnalytics: definition.excludeFromAnalytics ?? false,
         userIds: [],
         groupIds: [],
@@ -53,10 +52,9 @@ export function formToTemplate(values: CreateTaskFormValues, initial: CreateTask
         definition.windowStartTime = values.windowStartTime ?? undefined;
         definition.windowEndTime = values.windowEndTime ?? undefined;
     }
-    // The saved rule, and the block setting that shapes it, are left alone when untouched.
+    // The saved rule is left alone when untouched.
     if (rrule && rrule !== generateRRuleFromForm(initial)) {
         definition.rrule = rrule;
-        definition.isContinuousBlock = values.isContinuousBlock === true;
     }
     return definition;
 }
