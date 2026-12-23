@@ -7,8 +7,6 @@ import {
   ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
 import {
-  ConsoleSpanExporter,
-  SimpleSpanProcessor,
   BatchSpanProcessor,
   ParentBasedSampler,
   TraceIdRatioBasedSampler,
@@ -27,9 +25,9 @@ const sampler =
         root: new TraceIdRatioBasedSampler(sampleRate),
       });
 
-const traceExporter = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
-  ? new OTLPTraceExporter({ url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT })
-  : new ConsoleSpanExporter();
+const traceExporter = new OTLPTraceExporter({
+  url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+});
 
 // Configure the SDK
 const sdk = new NodeSDK({
@@ -38,11 +36,7 @@ const sdk = new NodeSDK({
     [ATTR_SERVICE_VERSION]: process.env.npm_package_version || '1.0.0',
   }),
   sampler,
-  spanProcessors: [
-    process.env.OTEL_EXPORTER_OTLP_ENDPOINT
-      ? new BatchSpanProcessor(traceExporter)
-      : new SimpleSpanProcessor(traceExporter),
-  ],
+  spanProcessors: [new BatchSpanProcessor(traceExporter)],
   instrumentations: [
     getNodeAutoInstrumentations({
       '@opentelemetry/instrumentation-http': {

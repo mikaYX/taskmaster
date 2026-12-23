@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docker Compose:** the application answers when `PORT` is changed in `.env`, and the logs of the containers no longer fill the disk.
 - **Interface:** the messages at the top right follow the theme chosen in Taskmaster, not the theme of the computer.
 - **Administration tools:** `backend/scripts/admin/reset_password.js` and `clear.ts` work again.
+- **Server logs:** without an OpenTelemetry collector (`OTEL_EXPORTER_OTLP_ENDPOINT`), the server no longer prints every trace on the console. The logs keep only what the application says, and the server starts faster.
 
 ### Performance
 

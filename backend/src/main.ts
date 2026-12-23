@@ -9,7 +9,7 @@ import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter, GlobalValidationPipe } from './common';
-import { bootstrapOTel } from './otel-sdk';
+import { startTelemetry } from './config/telemetry';
 import { getClientDir, getPublicDir } from './config/app-paths';
 import { waitForDependencies } from './config/wait-for-dependencies';
 import { findExampleSecrets } from './config/example-secrets';
@@ -41,8 +41,7 @@ setDefaultResultOrder('ipv4first');
  * - Static assets
  */
 async function bootstrap(): Promise<void> {
-  // Initialize OpenTelemetry
-  await bootstrapOTel();
+  await startTelemetry();
 
   // Wait for PostgreSQL/Redis to accept connections before starting Nest —
   // a Windows Service's "depend on" SCM ordering only guarantees those

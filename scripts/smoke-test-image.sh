@@ -48,6 +48,10 @@ for _ in $(seq 60); do
       exit 1
     fi
     echo "The interface answers."
+    if docker logs "$name-app" 2>&1 | grep -q instrumentationScope; then
+      echo "::error::Traces are printed in the application logs" >&2
+      exit 1
+    fi
     exit 0
   fi
   if [ "$(docker inspect -f '{{.State.Running}}' "$name-app")" != true ]; then break; fi
