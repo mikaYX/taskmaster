@@ -49,6 +49,21 @@ describe('GuestsService - one TV link per screen and site', () => {
     expect(created[0].rawPassword).toMatch(/^[a-f0-9]{24}$/);
   });
 
+  it('never reads back the password hash of a TV account', async () => {
+    await service.createForSite(1, admin);
+    await service.findBySite(1, admin);
+    for (const [query] of [
+      ...user.create.mock.calls,
+      user.findFirst.mock.calls[user.findFirst.mock.calls.length - 1],
+    ]) {
+      expect(query.omit).toMatchObject({
+        passwordHash: true,
+        mfaSecretEncrypted: true,
+        mfaRecoveryCodesHash: true,
+      });
+    }
+  });
+
   it('creates the analytics link alone when only that one is chosen', async () => {
     const created = await service.createForSite(1, admin, ['ANALYTICS']);
 

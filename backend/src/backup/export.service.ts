@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { neutralizeFormula } from '../common/utils/csv.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { join } from 'path';
 import { getDataDir, resolveDataPath } from '../config/app-paths';
@@ -161,9 +162,7 @@ export class ExportService {
           if (typeof val === 'object') str = JSON.stringify(val);
 
           // Prevent CSV Injection (M3)
-          if (/^[=\-+@]/.test(str)) {
-            str = "'" + str;
-          }
+          str = neutralizeFormula(str);
 
           // Escape CSV special chars
           if (str.includes(',') || str.includes('"') || str.includes('\n')) {

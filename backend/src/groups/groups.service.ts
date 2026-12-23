@@ -30,13 +30,13 @@ export class GroupsService {
   }
 
   /**
-   * A manager handles the groups of their own sites only, to read as well as to
-   * change them. Other roles are limited by the endpoint's role check, and a
-   * call without a current user is an internal one.
+   * The groups of one's own sites only, to read as well as to change them. A
+   * super administrator has every site, and a call without a current user is an
+   * internal one.
    */
-  private async assertManagerOwnsSite(siteId: number): Promise<void> {
+  private async assertSiteAccess(siteId: number): Promise<void> {
     const user = this.prisma.getCurrentUser();
-    if (!user || user.role !== 'MANAGER') return;
+    if (!user || user.role === 'SUPER_ADMIN') return;
 
     const mine = await this.assignedSiteIds(user.id);
     if (!mine.includes(siteId)) {
@@ -93,7 +93,7 @@ export class GroupsService {
     if (!group) {
       throw new NotFoundException(`Group with ID ${id} not found`);
     }
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     return toGroupResponse(group);
   }
@@ -182,7 +182,7 @@ export class GroupsService {
     if (!existing) {
       throw new NotFoundException(`Group with ID ${id} not found`);
     }
-    await this.assertManagerOwnsSite(existing.siteId);
+    await this.assertSiteAccess(existing.siteId);
 
     const user = this.prisma.getCurrentUser();
 
@@ -246,7 +246,7 @@ export class GroupsService {
       throw new NotFoundException(`Group with ID ${id} not found`);
     }
 
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     if (group.isSystem) {
       throw new ConflictException('Cannot delete a system group');
@@ -271,7 +271,7 @@ export class GroupsService {
     if (!group) {
       throw new NotFoundException(`Group with ID ${groupId} not found`);
     }
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     const users = await this.prisma.client.user.findMany({
       where: { id: { in: userIds }, deletedAt: null },
@@ -319,7 +319,7 @@ export class GroupsService {
     if (!group) {
       throw new NotFoundException(`Group with ID ${groupId} not found`);
     }
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     await this.prisma.client.userGroupMembership.deleteMany({
       where: {
@@ -347,7 +347,7 @@ export class GroupsService {
     if (!group) {
       throw new NotFoundException(`Group with ID ${groupId} not found`);
     }
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     const updated = await this.prisma.client.userGroupMembership.updateMany({
       where: { groupId, userId },
@@ -386,7 +386,7 @@ export class GroupsService {
     if (!group) {
       throw new NotFoundException(`Group with ID ${groupId} not found`);
     }
-    await this.assertManagerOwnsSite(group.siteId);
+    await this.assertSiteAccess(group.siteId);
 
     return group.members.map((m) => ({
       id: m.user.id,

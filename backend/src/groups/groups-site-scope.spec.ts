@@ -186,4 +186,21 @@ describe('GroupsService - manager scope', () => {
       expect(where()).toEqual({ deletedAt: null });
     });
   });
+
+  describe('a standard user', () => {
+    beforeEach(() => {
+      asManager([1]);
+      current.user = { id: 11, role: 'USER', sites: [] };
+    });
+
+    it.each([
+      ['findOne', () => service.findOne(5)],
+      ['getMembers', () => service.getMembers(5)],
+    ])('%s: reads the groups of their sites only', async (_name, run) => {
+      group.findFirst.mockResolvedValue(groupOf(2));
+      await expect(run()).rejects.toThrow(ForbiddenException);
+      group.findFirst.mockResolvedValue(groupOf(1));
+      await expect(run()).resolves.toBeDefined();
+    });
+  });
 });

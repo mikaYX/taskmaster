@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { neutralizeFormula } from '../common/utils/csv.util';
 import { PrismaService } from '../prisma';
 import { Prisma, TaskStatus } from '@prisma/client';
 import {
@@ -19,7 +20,7 @@ export class AnalyticsService {
     const BOM = '\uFEFF';
     const header = 'Tâche,Total,Succès,Échecs,Manquants,Conformité (%)';
     const rows = tasks.map((t) => {
-      const name = `"${t.taskName.replace(/"/g, '""')}"`;
+      const name = `"${neutralizeFormula(t.taskName).replace(/"/g, '""')}"`;
       return `${name},${t.total},${t.success},${t.failed},${t.missing},${t.complianceRate.toFixed(1)}`;
     });
 

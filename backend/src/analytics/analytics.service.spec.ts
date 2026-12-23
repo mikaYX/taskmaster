@@ -141,4 +141,19 @@ describe('AnalyticsService - figures are limited to the caller sites', () => {
       expect(sqlOf(i).sql).toMatch(/t\.exclude_from_analytics = false/);
     }
   });
+
+  it('exports a task name that looks like a formula as plain text', async () => {
+    jest.spyOn(service, 'getByTask').mockResolvedValue([
+      {
+        taskName: '=HYPERLINK("x")',
+        total: 1,
+        success: 1,
+        failed: 0,
+        missing: 0,
+        complianceRate: 100,
+      } as never,
+    ]);
+    const csv = (await service.generateCsv(...range)).toString('utf8');
+    expect(csv.split('\n')[1]).toBe(`"'=HYPERLINK(""x"")",1,1,0,0,100.0`);
+  });
 });

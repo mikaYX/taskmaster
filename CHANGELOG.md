@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Session handling hardened. Updating is recommended for every installation that uses MFA.
 - Uploaded images are named after their real content and served with headers that prevent the browser from running them.
 - The server warns at startup when a secret still has the value of the example file. See `docs/configuration.md` before you change one.
+- Accounts of TV screens are returned without their password hash, a team is readable only from its own site, and CSV reports write a name that looks like a formula as text.
 
 ## [1.2.4-beta.2] - 2026-12-22
 

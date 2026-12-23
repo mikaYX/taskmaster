@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { GuestView, UserRole } from '@prisma/client';
+import { GuestView, type User, UserRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import { AuditService } from '../audit/audit.service';
@@ -19,6 +19,13 @@ export interface GuestActor {
   username: string;
   role?: string;
 }
+
+/** Never leave the server, not even towards an administrator. */
+const HIDDEN_FIELDS = {
+  passwordHash: true,
+  mfaSecretEncrypted: true,
+  mfaRecoveryCodesHash: true,
+} as const;
 
 @Injectable()
 export class GuestsService {
@@ -69,6 +76,7 @@ export class GuestsService {
   async findBySite(siteId: number, actor?: GuestActor, view?: GuestView) {
     await this.assertSiteAccess(actor, [siteId]);
     return this.prisma.client.user.findFirst({
+      omit: HIDDEN_FIELDS,
       where: {
         role: UserRole.GUEST,
         deletedAt: null,
@@ -107,11 +115,9 @@ export class GuestsService {
       throw new NotFoundException(`Site with ID ${siteId} not found`);
     }
 
-    const created: Array<
-      Awaited<ReturnType<typeof this.prisma.client.user.create>> & {
-        rawPassword: string;
-      }
-    > = [];
+    const created: (Omit<User, keyof typeof HIDDEN_FIELDS> & {
+      rawPassword: string;
+    })[] = [];
 
     for (const view of [...new Set(views)]) {
       // 2. A site holds at most one account per screen
@@ -126,6 +132,7 @@ export class GuestsService {
 
       // 4. Create user
       const guest = await this.prisma.client.user.create({
+        omit: HIDDEN_FIELDS,
         data: {
           username,
           fullname: `${view === GuestView.ANALYTICS ? 'TV Analytics' : 'TV Mode'} - ${site.name}`,
@@ -286,6 +293,7 @@ export class GuestsService {
       };
     }
     return this.prisma.client.user.findMany({
+      omit: HIDDEN_FIELDS,
       where,
       include: {
         sites: {
