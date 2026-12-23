@@ -34,7 +34,7 @@ import type { Task } from "@/api/types";
 import { useDeactivateTask, useReactivateTask } from "@/hooks/use-tasks";
 import { toast } from "sonner";
 import { DeleteTaskDialog } from "./delete-task-dialog";
-import { useIsAdminOrManager } from "@/stores/auth-store";
+import { useIsAdminOrManager, useIsSuperAdmin } from "@/stores/auth-store";
 import { SaveTemplateDialog } from "../templates/save-template-dialog";
 
 interface TaskActionsProps {
@@ -56,6 +56,8 @@ export function TaskActions({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isManager = useIsAdminOrManager();
+  // The API lets only a super admin delete a task.
+  const isSuperAdmin = useIsSuperAdmin();
   const [showTemplateDialog, setShowTemplateDialog] = useState(false);
   const [showDeactivateAlert, setShowDeactivateAlert] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -123,14 +125,18 @@ export function TaskActions({
               {t("taskList.actions.reactivate")}
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={() => setShowDeleteDialog(true)}
-            className="gap-2.5 rounded-lg py-2 text-destructive focus:bg-destructive/10 focus:text-destructive"
-          >
-            <Trash2 className="h-4 w-4 text-current" />
-            {t("taskList.actions.deleteTask")}
-          </DropdownMenuItem>
+          {isSuperAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => setShowDeleteDialog(true)}
+                className="gap-2.5 rounded-lg py-2 text-destructive focus:bg-destructive/10 focus:text-destructive"
+              >
+                <Trash2 className="h-4 w-4 text-current" />
+                {t("taskList.actions.deleteTask")}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

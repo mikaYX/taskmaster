@@ -58,8 +58,15 @@ export function ImportBackupModal({ open, onOpenChange, onSuccess }: ImportBacku
                 <div className="py-4 space-y-4">
                     {!selectedFile ? (
                         <div
-                            className="border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center hover:bg-muted/50 cursor-pointer transition-colors"
+                            role="button"
+                            tabIndex={0}
+                            className="border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center hover:bg-muted/50 cursor-pointer transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:border-ring"
                             onClick={() => fileInputRef.current?.click()}
+                            onKeyDown={(e) => {
+                                if (e.key !== 'Enter' && e.key !== ' ') return;
+                                e.preventDefault();
+                                fileInputRef.current?.click();
+                            }}
                         >
                             <Upload className="h-8 w-8 text-muted-foreground mb-4" />
                             <h3 className="font-semibold">{t('importBackupModal.clickToUpload')}</h3>

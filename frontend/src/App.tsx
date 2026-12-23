@@ -110,36 +110,36 @@ function App() {
                   </AuthGuard>
                 }
               >
-                <Route path="/corrective-actions" element={<NoGuestGuard><PageErrorBoundary context="Actions correctives"><Suspense fallback={<PageSkeleton />}><CorrectiveActionsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/corrective-actions" element={<NoGuestGuard><PageErrorBoundary context="nav.correctiveActions"><Suspense fallback={<PageSkeleton />}><CorrectiveActionsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
                 {/* Task Board = Main operational screen (LEGACY_AUDIT.md) */}
-                <Route path="/" element={<BoardGate><PageErrorBoundary context="Tableau de bord"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></PageErrorBoundary></BoardGate>} />
-                <Route path="/tasks" element={<BoardGate><PageErrorBoundary context="Tableau de bord"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></PageErrorBoundary></BoardGate>} />
-                <Route path="/todos" element={<PageErrorBoundary context="Todos"><Suspense fallback={<TablePageSkeleton rows={4} />}><TodosPage /></Suspense></PageErrorBoundary>} />
+                <Route path="/" element={<BoardGate><PageErrorBoundary context="nav.taskBoard"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></PageErrorBoundary></BoardGate>} />
+                <Route path="/tasks" element={<BoardGate><PageErrorBoundary context="nav.taskBoard"><Suspense fallback={<TaskBoardSkeleton />}><TaskBoardPage /></Suspense></PageErrorBoundary></BoardGate>} />
+                <Route path="/todos" element={<PageErrorBoundary context="nav.todoList"><Suspense fallback={<TablePageSkeleton rows={4} />}><TodosPage /></Suspense></PageErrorBoundary>} />
 
-                <Route path="/kanban" element={<NoGuestGuard><PageErrorBoundary context="Kanban"><Suspense fallback={<TablePageSkeleton rows={4} />}><KanbanPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/kanban" element={<NoGuestGuard><PageErrorBoundary context="nav.kanban"><Suspense fallback={<TablePageSkeleton rows={4} />}><KanbanPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
 
-                <Route path="/analytics" element={<AnalyticsGuard><PageErrorBoundary context="Analytiques"><Suspense fallback={<AnalyticsSkeleton />}><AnalyticsPage /></Suspense></PageErrorBoundary></AnalyticsGuard>} />
+                <Route path="/analytics" element={<AnalyticsGuard><PageErrorBoundary context="nav.analytics"><Suspense fallback={<AnalyticsSkeleton />}><AnalyticsPage /></Suspense></PageErrorBoundary></AnalyticsGuard>} />
 
                 {/* Task definitions — routes regroupées sous /task-definitions */}
-                <Route path="/task-definitions" element={<NoGuestGuard><PageErrorBoundary context="Tâches"><Suspense fallback={<TablePageSkeleton />}><TasksPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
-                <Route path="/task-definitions/new" element={<ManagerGuard><PageErrorBoundary context="Nouvelle tâche"><Suspense fallback={<PageSkeleton />}><WizardPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
-                <Route path="/task-definitions/templates/:id/edit" element={<ManagerGuard><PageErrorBoundary context="Modèle"><Suspense fallback={<PageSkeleton />}><EditTemplatePage /></Suspense></PageErrorBoundary></ManagerGuard>} />
-                <Route path="/task-definitions/templates" element={<ManagerGuard><PageErrorBoundary context="Modèles"><Suspense fallback={<TablePageSkeleton />}><TaskTemplatesPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
-                <Route path="/task-definitions/archive" element={<NoGuestGuard><PageErrorBoundary context="Archives"><Suspense fallback={<TablePageSkeleton />}><TasksArchivePage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
-                <Route path="/task-definitions/:id" element={<NoGuestGuard><PageErrorBoundary context="Détail tâche"><Suspense fallback={<PageSkeleton />}><TaskDetailsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
-                <Route path="/task-definitions/:id/edit" element={<ManagerGuard><PageErrorBoundary context="Édition tâche"><Suspense fallback={<PageSkeleton />}><EditTaskPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
+                <Route path="/task-definitions" element={<NoGuestGuard><PageErrorBoundary context="nav.taskDefinitions"><Suspense fallback={<TablePageSkeleton />}><TasksPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/task-definitions/new" element={<ManagerGuard><PageErrorBoundary context="taskWizard.title"><Suspense fallback={<PageSkeleton />}><WizardPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
+                <Route path="/task-definitions/templates/:id/edit" element={<ManagerGuard><PageErrorBoundary context="taskTemplates.title"><Suspense fallback={<PageSkeleton />}><EditTemplatePage /></Suspense></PageErrorBoundary></ManagerGuard>} />
+                <Route path="/task-definitions/templates" element={<ManagerGuard><PageErrorBoundary context="taskTemplates.title"><Suspense fallback={<TablePageSkeleton />}><TaskTemplatesPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
+                <Route path="/task-definitions/archive" element={<NoGuestGuard><PageErrorBoundary context="taskArchive.title"><Suspense fallback={<TablePageSkeleton />}><TasksArchivePage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/task-definitions/:id" element={<NoGuestGuard><PageErrorBoundary context="nav.taskDefinitions"><Suspense fallback={<PageSkeleton />}><TaskDetailsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/task-definitions/:id/edit" element={<ManagerGuard><PageErrorBoundary context="nav.taskDefinitions"><Suspense fallback={<PageSkeleton />}><EditTaskPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
 
-                <Route path="/exports" element={<NoGuestGuard><PageErrorBoundary context="Exports"><Suspense fallback={<SettingsSkeleton />}><ExportSettingsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
-                <Route path="/backups" element={<SuperAdminGuard><PageErrorBoundary context="Sauvegardes"><Suspense fallback={<SettingsSkeleton />}><BackupSettingsPage /></Suspense></PageErrorBoundary></SuperAdminGuard>} />
+                <Route path="/exports" element={<NoGuestGuard><PageErrorBoundary context="nav.exports"><Suspense fallback={<SettingsSkeleton />}><ExportSettingsPage /></Suspense></PageErrorBoundary></NoGuestGuard>} />
+                <Route path="/backups" element={<SuperAdminGuard><PageErrorBoundary context="nav.backups"><Suspense fallback={<SettingsSkeleton />}><BackupSettingsPage /></Suspense></PageErrorBoundary></SuperAdminGuard>} />
 
                 {/* Settings with tab navigation (a manager only sees Security > Users) */}
-                <Route path="/settings" element={<ManagerGuard><PageErrorBoundary context="Paramètres"><Suspense fallback={<SettingsSkeleton />}><SettingsPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
+                <Route path="/settings" element={<ManagerGuard><PageErrorBoundary context="nav.settings"><Suspense fallback={<SettingsSkeleton />}><SettingsPage /></Suspense></PageErrorBoundary></ManagerGuard>} />
 
                 {/* User Profile */}
-                <Route path="/profile" element={<PageErrorBoundary context="Profil"><Suspense fallback={<ProfileSkeleton />}><ProfilePage /></Suspense></PageErrorBoundary>} />
+                <Route path="/profile" element={<PageErrorBoundary context="profile.myProfile"><Suspense fallback={<ProfileSkeleton />}><ProfilePage /></Suspense></PageErrorBoundary>} />
 
                 {/* Admin Routes */}
-                <Route path="/admin" element={<SuperAdminGuard><PageErrorBoundary context="Administration"><Suspense fallback={<TablePageSkeleton />}><AdminLayout /></Suspense></PageErrorBoundary></SuperAdminGuard>}>
+                <Route path="/admin" element={<SuperAdminGuard><PageErrorBoundary context="nav.admin"><Suspense fallback={<TablePageSkeleton />}><AdminLayout /></Suspense></PageErrorBoundary></SuperAdminGuard>}>
                   <Route index element={<Navigate to="/admin/audit" replace />} />
                   <Route path="audit" element={<Suspense fallback={<TablePageSkeleton />}><AuditLogPage /></Suspense>} />
                 </Route>

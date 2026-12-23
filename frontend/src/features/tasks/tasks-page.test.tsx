@@ -203,7 +203,7 @@ describe('TasksPage - Delegations Tooltip', () => {
     });
     describe('bulk delegation', () => {
         const tasks = [1, 2, 3].map(id => ({ id, name: `Task ${id}`, isActive: id !== 2, delegations: [], assignedUserIds: [], assignedGroupIds: [] }));
-        const show = (role: 'MANAGER' | 'USER') => {
+        const show = (role: 'SUPER_ADMIN' | 'MANAGER' | 'USER') => {
             useAuthStore.setState({ role });
             vi.mocked(useTasks).mockReturnValue({ data: tasks, isLoading: false } as unknown as UseTasksResult);
             renderWithRouter(<TasksPage />);
@@ -226,6 +226,15 @@ describe('TasksPage - Delegations Tooltip', () => {
             expect(screen.getByRole('button', { name: /Archive/ })).toBeInTheDocument();
         });
 
+        it.each([
+            ['MANAGER', 0],
+            ['SUPER_ADMIN', 1],
+        ] as const)('offers deleting to the super admin only, as the API does (%s)', (role, buttons) => {
+            show(role);
+            fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Task 1' }));
+            expect(screen.queryAllByRole('button', { name: 'Supprimer' })).toHaveLength(buttons);
+        });
+
         it('selects every listed task from the header checkbox', () => {
             show('MANAGER');
             fireEvent.click(screen.getByRole('checkbox', { name: 'Tout sélectionner' }));
@@ -243,7 +252,7 @@ describe('TasksPage - Delegations Tooltip', () => {
         });
 
         it('opens the delete confirmation with every selected task', () => {
-            show('MANAGER');
+            show('SUPER_ADMIN');
             fireEvent.click(screen.getByRole('checkbox', { name: 'Tout sélectionner' }));
             fireEvent.click(screen.getByRole('button', { name: 'Supprimer' }));
             expect(screen.getByTestId('bulk-delete')).toHaveTextContent('Task 1,Task 2,Task 3');

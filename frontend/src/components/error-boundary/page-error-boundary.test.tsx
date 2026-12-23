@@ -23,4 +23,14 @@ describe('PageErrorBoundary', () => {
         fireEvent.click(screen.getByText('open b'));
         expect(screen.getByText('PAGE B')).toBeDefined();
     });
+
+    it('names the page in the language of the screen', () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        render(
+            <MemoryRouter>
+                <PageErrorBoundary context="nav.correctiveActions"><Broken /></PageErrorBoundary>
+            </MemoryRouter>,
+        );
+        expect(screen.getByText('Context: Corrective actions')).toBeDefined();
+    });
 });

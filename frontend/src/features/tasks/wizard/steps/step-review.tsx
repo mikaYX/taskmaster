@@ -128,7 +128,7 @@ export function StepReview() {
                             </div>
                         )}
                         <div>
-                            <span className="font-semibold">{t('taskWizard.review.recurrence')}</span> <Badge variant="secondary">{formValues.recurrenceMode || 'ON_SCHEDULE'}</Badge>
+                            <span className="font-semibold">{t('taskWizard.review.recurrence')}</span> <Badge variant="secondary">{t(`taskWizard.recurrence.${formValues.recurrenceMode === 'FROM_COMPLETION' ? 'fromCompletion' : 'onSchedule'}`)}</Badge>
                         </div>
                         <div>
                             <span className="font-semibold">{t('taskWizard.review.timeWindow')}</span> {formValues.useGlobalWindowDefaults !== false ? t('taskWizard.review.globalDefaults') : `${formValues.windowStartTime || '?'} - ${formValues.windowEndTime || '?'}`}

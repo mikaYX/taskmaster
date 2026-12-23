@@ -31,7 +31,7 @@ interface State {
  *   </ErrorBoundary>
  *
  * Usage par feature (App.tsx) :
- *   <PageErrorBoundary context="Tableau de bord">
+ *   <PageErrorBoundary context="nav.taskBoard">
  *     <TaskBoardPage />
  *   </PageErrorBoundary>
  */

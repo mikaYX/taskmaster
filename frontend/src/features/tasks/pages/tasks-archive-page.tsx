@@ -11,12 +11,13 @@ import { getDateLocale } from "@/lib/date-locale";
 
 import type { Task } from "@/api/types";
 import { LoadError } from '@/components/load-error';
-import { useIsAdminOrManager } from '@/stores/auth-store';
+import { useIsSuperAdmin } from '@/stores/auth-store';
 
 export function TasksArchivePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const isManager = useIsAdminOrManager();
+  // The API lets only a super admin restore a task.
+  const isSuperAdmin = useIsSuperAdmin();
 
   const { data, isLoading, isLoadingError, refetch } = useQuery({
     queryKey: ["tasks", "archived"],
@@ -90,7 +91,7 @@ export function TasksArchivePage() {
                     )}
                   </div>
                 </div>
-                {isManager && (
+                {isSuperAdmin && (
                   <Button
                     size="sm"
                     variant="outline"

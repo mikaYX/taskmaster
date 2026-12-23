@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Delegations:** a new delegation, or new dates, cannot cover a period already planned for the same task. Delegations that already overlap keep working.
 - **Task form:** the "continuous block" option for consecutive weekdays is gone. It kept only the first of the selected days, so the task was due that day alone. Tasks created with it keep their recurrence: check them if you used it.
 - **`GET /status`** reads at most 366 days per request and says so when asked for more.
+- **Deleting and restoring a task** is offered to super administrators only: the server already refused it to the others.
 - **Old delivery receipts** (which keep an alert from being sent twice) are removed after 400 days by a new nightly job.
 - **People of other sites:** only people and teams of the site of a task can be assigned or delegated to it, and a team only takes people of its site. Super administrators can be given any task. What was assigned before stays.
 - **Managers** see in the lists of people those of their sites and the super administrators, no longer everyone.
@@ -41,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Interface details:** the screen shown when a page fails names it in the language of the screen; a procedure that cannot be downloaded says so; the backup file to import can be chosen with the keyboard; on touch screens the Edit button of a finished status is visible; the review step of a new task names the recurrence mode.
 - **The same request sent twice at the same moment** with an idempotency key is carried out once.
 - **Readability:** the badges of the task board are darker in the light theme, and red text has its own shade in both themes. Buttons keep their colours.
 - **Outgoing requests** (webhooks, SSO, update check) check the address of every redirect, and refuse more reserved ranges, among them `100.64.0.0/10`. Branding images over the size limit are refused while they upload, and a refused sign-in takes as long whatever the name.

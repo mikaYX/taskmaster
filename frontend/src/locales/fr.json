@@ -273,6 +273,7 @@
         "validateTask": "Valider {{name}}",
         "failTask": "Signaler un échec pour {{name}}",
         "downloadProcedure": "Télécharger la procédure",
+        "procedureDownloadFailed": "Impossible de télécharger la procédure",
         "openProcedure": "Ouvrir la procédure",
         "awaitingAudit": "en attente d’audit",
         "urgentIn": "Urgent, reste {{n}} min",

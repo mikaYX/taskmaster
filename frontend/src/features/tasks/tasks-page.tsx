@@ -57,7 +57,7 @@ import { Label } from '@/components/ui/label';
 import { useTasks } from '@/hooks/use-tasks';
 import { useUsers } from '@/hooks/use-users';
 import { useGroups } from '@/hooks/use-groups';
-import { useIsAdminOrManager } from '@/stores/auth-store';
+import { useIsAdminOrManager, useIsSuperAdmin } from '@/stores/auth-store';
 import { TaskActions } from './components/task-actions';
 // import { TaskFormDialog } from './components/task-form-dialog'; // REMOVED
 import { BulkDelegationDialog } from './components/bulk-delegation-dialog';
@@ -88,6 +88,8 @@ import { LoadError } from '@/components/load-error';
 export function TasksPage() {
     const { t } = useTranslation();
     const isManager = useIsAdminOrManager();
+    // The API lets only a super admin delete a task.
+    const isSuperAdmin = useIsSuperAdmin();
 
     const [showInactive, setShowInactive] = useState(false);
     const [filterUserId, setFilterUserId] = useState<number | undefined>(undefined);
@@ -482,10 +484,12 @@ export function TasksPage() {
                                 {t('taskList.bulk.reactivate')}
                             </Button>
                         )}
-                        <Button size="sm" variant="outline" className="gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setBulkOpen('delete')}>
-                            <Trash2 className="h-4 w-4 text-current" />
-                            {t('taskList.bulk.delete')}
-                        </Button>
+                        {isSuperAdmin && (
+                            <Button size="sm" variant="outline" className="gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setBulkOpen('delete')}>
+                                <Trash2 className="h-4 w-4 text-current" />
+                                {t('taskList.bulk.delete')}
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}

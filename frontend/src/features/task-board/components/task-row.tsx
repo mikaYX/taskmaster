@@ -6,6 +6,7 @@ import type { BoardItem, TaskStatusValue } from '@/api/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { tasksApi } from "@/api/tasks";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from 'sonner';
 import { UrgentBadge } from './urgent-badge';
 import { isClosingSoon } from '../lib/task-board-utils';
 import { format, parseISO, isPast, isSameDay } from 'date-fns';
@@ -114,6 +115,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, onExecute, readon
         },
         onError: (err) => {
             console.error("Failed to download procedure", err);
+            toast.error(t('taskBoard.procedureDownloadFailed'));
         }
     });
 
@@ -292,7 +294,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, onExecute, readon
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 text-xs text-muted-foreground/50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:text-foreground"
+                                        className="h-8 text-xs text-muted-foreground/50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity hover:text-foreground"
                                         onClick={() => onAdminAction?.(item)}
                                     >
                                         {t('common.edit')}

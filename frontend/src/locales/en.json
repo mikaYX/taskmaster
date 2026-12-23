@@ -273,6 +273,7 @@
         "validateTask": "Complete {{name}}",
         "failTask": "Report failure for {{name}}",
         "downloadProcedure": "Download procedure",
+        "procedureDownloadFailed": "The procedure could not be downloaded",
         "openProcedure": "Open procedure",
         "awaitingAudit": "awaiting audit",
         "urgentIn": "Urgent, {{n}} min left",
