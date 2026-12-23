@@ -51,7 +51,7 @@ Data is kept in named Docker volumes.
 4. Open `http://localhost:3000` (or the `PORT` you set) and follow the setup wizard:
    - pick the interface language and the time zone: they become the instance defaults, and can be changed later in Settings;
    - choose whether the Todo and Kanban modules are enabled;
-   - create the administrator account.
+   - create the administrator account. The wizard asks for the installation secret: the value of `BOOTSTRAP_SECRET` in `.env`, so that only someone with access to the server can create this account.
 
 To check that the stack is healthy:
 
@@ -142,7 +142,8 @@ Every environment variable is listed in [Configuration](configuration.md).
 | --- | --- |
 | The app exits with `Environment validation failed` | `AUTH_SECRET` must be at least 32 characters and `BOOTSTRAP_SECRET` at least 16 |
 | `Running in PRODUCTION requires: …` | Set the variables listed in the message |
-| The setup wizard says `BOOTSTRAP_SECRET is missing` | Set `BOOTSTRAP_SECRET` in `.env` and restart |
+| The setup wizard says `BOOTSTRAP_SECRET` is missing, or still has the value of the example file | Set `BOOTSTRAP_SECRET` in `.env` and restart |
+| The setup wizard refuses the installation secret | Copy the value of `BOOTSTRAP_SECRET` from `.env` (Docker) or `C:\ProgramData\Taskmaster\config\.env` (Windows). Three attempts are allowed every 5 minutes. |
 | Users are signed out after a few minutes | `CORS_ORIGIN` and `FRONTEND_URL` must match the address typed in the browser. See [Troubleshooting](troubleshooting.md) |
 | Migrations fail at startup | `DATABASE_URL` must point to a reachable database. Run `npx prisma migrate status` in `backend/` |
 

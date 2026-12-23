@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Required MFA:** where MFA is required (Settings → Authentication), local and LDAP accounts without it now set it up at their next visit, before anything else. The setting was displayed but not applied. SSO accounts keep the rules of their identity provider.
 - **Turning MFA off** asks for the account password, a 6-digit code or a recovery code.
 - **Password changed or reset:** the account is signed out on its other devices.
+- **Setup wizard:** it asks for the installation secret, the value of `BOOTSTRAP_SECRET` in the `.env` file of the server. Installed servers are not concerned.
 
 ### Fixed
 

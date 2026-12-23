@@ -3,7 +3,7 @@
  *
  * Run it against a THROWAWAY instance: it completes the setup wizard and seeds demo data.
  *   1. Empty database (migrations applied) and Redis; backend built and started with
- *      BOOTSTRAP_SECRET set, e.g. on PORT=3100.
+ *      BOOTSTRAP_SECRET set, e.g. on PORT=3100. Give this script the same BOOTSTRAP_SECRET.
  *   2. Frontend production build served by vite preview, proxying to that backend:
  *        npm -w frontend run build
  *        cd frontend && TASKMASTER_API_URL=http://localhost:3100 npx vite preview --port 5173
@@ -78,6 +78,7 @@ async function completeSetup(page) {
   await type(page.locator('#email'), EMAIL);
   await type(page.locator('#password'), PASSWORD);
   await page.locator('#confirmPassword').fill(PASSWORD);
+  await page.locator('#bootstrapSecret').fill(process.env.BOOTSTRAP_SECRET);
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Complete Setup' }).waitFor();

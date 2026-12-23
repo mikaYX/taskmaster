@@ -7,6 +7,8 @@ export interface SetupStatus {
 export interface InitializeAdminRequest {
     username: string;
     password: string;
+    /** Value of BOOTSTRAP_SECRET in the environment file of the server. */
+    bootstrapSecret: string;
     /** Initial preference: enable Todo list (default true). */
     addonsTodolistEnabled?: boolean;
     /** Initial preference: enable the Kanban boards (default true). */

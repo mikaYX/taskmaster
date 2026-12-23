@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/api/http';
 import { useSetupStore } from '@/stores';
-import { AlertCircle, Check, Eye, EyeOff, Lock, Mail, Shield } from 'lucide-react';
+import { AlertCircle, Check, Eye, EyeOff, KeyRound, Lock, Mail, Shield } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SetupStepLayout } from './setup-step-layout';
 import { PASSWORD_RULES } from '@/lib/password-policy';
@@ -14,6 +14,13 @@ interface SecurityStepProps {
     onNext: () => void;
     onBack: () => void;
 }
+
+/** The server names the problem with the bootstrap secret; the text is ours, translated. */
+const SECRET_ERRORS: Record<string, string> = {
+    BOOTSTRAP_SECRET_MISSING: 'setup.steps.admin.errors.bootstrapSecret',
+    BOOTSTRAP_SECRET_EXAMPLE: 'setup.steps.admin.errors.exampleSecret',
+    BOOTSTRAP_SECRET_INVALID: 'setup.steps.admin.errors.wrongSecret',
+};
 
 function getApiErrorMessage(error: ApiError): string | null {
     const data = error.data;
@@ -48,6 +55,7 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [bootstrapSecret, setBootstrapSecret] = useState('');
 
     // UI State
     const [showPassword, setShowPassword] = useState(false);
@@ -79,6 +87,11 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
             return;
         }
 
+        if (!bootstrapSecret.trim()) {
+            setError(t('setup.steps.admin.errors.secretRequired'));
+            return;
+        }
+
         setIsLoading(true);
         try {
             const { setupApi } = await import('@/api');
@@ -86,6 +99,7 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
             const result = await setupApi.initialize({
                 username: email,
                 password,
+                bootstrapSecret: bootstrapSecret.trim(),
                 addonsTodolistEnabled: initialPreferences.todolistEnabled,
                 addonsKanbanEnabled: initialPreferences.kanbanEnabled,
                 // The language the wizard is displayed in becomes the instance default.
@@ -118,8 +132,9 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
                     return;
                 }
 
-                if (err.status === 403 && !backendMessage) {
-                    setError(t('setup.steps.admin.errors.bootstrapSecret'));
+                const code = (err.data as { code?: string } | null)?.code;
+                if (code && SECRET_ERRORS[code]) {
+                    setError(t(SECRET_ERRORS[code]));
                     return;
                 }
 
@@ -245,6 +260,23 @@ export function SecurityStep({ onNext, onBack }: SecurityStepProps) {
                     {confirmMismatch && (
                         <p className="text-xs text-destructive">{t('setup.steps.admin.errors.mismatch')}</p>
                     )}
+                </div>
+
+                {/* Proof that the person administers the server */}
+                <div className="space-y-2">
+                    <Label htmlFor="bootstrapSecret">{t('setup.steps.admin.bootstrapSecret')} <span className="text-destructive">*</span></Label>
+                    <div className="relative">
+                        <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            id="bootstrapSecret"
+                            type="password"
+                            autoComplete="off"
+                            className="h-11 rounded-xl pl-10"
+                            value={bootstrapSecret}
+                            onChange={(e) => setBootstrapSecret(e.target.value)}
+                        />
+                    </div>
+                    <p className="text-xs text-muted-foreground">{t('setup.steps.admin.bootstrapSecretHint')}</p>
                 </div>
 
                 {error && (

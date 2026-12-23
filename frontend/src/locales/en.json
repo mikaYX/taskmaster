@@ -376,6 +376,8 @@
                 "passwordPlaceholder": "Strong password (min 12 chars, mixed case, number, symbol)",
                 "passwordHint": "At least 12 characters, with uppercase, lowercase, a number, and a special character (any character that is not a letter or a number). They can be in any position.",
                 "confirmPassword": "Confirm Password",
+                "bootstrapSecret": "Installation secret",
+                "bootstrapSecretHint": "The value of BOOTSTRAP_SECRET on the server: in the .env file with Docker, in C:\\ProgramData\\Taskmaster\\config\\.env on Windows.",
                 "confirmPlaceholder": "Re-enter password",
                 "showPassword": "Show password",
                 "hidePassword": "Hide password",
@@ -395,6 +397,9 @@
                     "alreadyDone": "Setup already completed. Redirecting to login...",
                     "tooManyAttempts": "Too many setup attempts (3 maximum every 5 minutes). Please wait a few minutes before trying again.",
                     "bootstrapSecret": "BOOTSTRAP_SECRET is missing from the server environment. Add it to the .env file before running setup.",
+                    "exampleSecret": "BOOTSTRAP_SECRET still has the value of the example file. Replace it in the .env file of the server, then restart it.",
+                    "wrongSecret": "The installation secret does not match BOOTSTRAP_SECRET on the server.",
+                    "secretRequired": "Enter the installation secret.",
                     "status": "Failed to create account ({{status}} {{statusText}})",
                     "unexpected": "Failed to create account due to an unexpected error."
                 }

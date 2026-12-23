@@ -87,6 +87,16 @@ export class SetupService {
       // Atomic transaction: check + create in one operation
       // This prevents TOCTOU race conditions
       await this.prisma.client.$transaction(async (tx) => {
+        // Claiming the flag first makes a concurrent setup wait for this one,
+        // then see its administrator. A rollback releases it.
+        const where = { key: SetupService.SETUP_COMPLETED_KEY };
+        const flag = await tx.config.findUnique({ where });
+        await tx.config.upsert({
+          where,
+          create: { ...where, value: 'true' },
+          update: { value: 'true' },
+        });
+
         // Verify inside transaction — this is the authoritative check
         const existingAdmin = await tx.user.count({
           where: {
@@ -95,7 +105,7 @@ export class SetupService {
           },
         });
 
-        if (existingAdmin > 0) {
+        if (flag?.value === 'true' || existingAdmin > 0) {
           this.logger.warn(
             `[SECURITY] Setup attempt REJECTED (already initialized) — IP: ${ip}`,
           );
@@ -182,14 +192,6 @@ export class SetupService {
         );
       }
     }
-
-    // Mark setup as completed so `needsSetup()` short-circuits afterwards
-    // even if every SUPER_ADMIN ends up soft-deleted (AUDIT.md Finding #7).
-    await this.prisma.client.config.upsert({
-      where: { key: SetupService.SETUP_COMPLETED_KEY },
-      create: { key: SetupService.SETUP_COMPLETED_KEY, value: 'true' },
-      update: { value: 'true' },
-    });
 
     return { success: true, message: 'Admin user created successfully' };
   }

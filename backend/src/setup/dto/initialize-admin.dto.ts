@@ -28,6 +28,12 @@ export class InitializeAdminDto {
   @IsNotCommonPassword()
   password!: string;
 
+  /** Value of `BOOTSTRAP_SECRET` on the server, compared by SetupGuard. */
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  bootstrapSecret!: string;
+
   /** Initial preference: enable Todo list in sidebar (default true if omitted). */
   @IsOptional()
   @IsBoolean()

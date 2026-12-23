@@ -10,15 +10,24 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash, timingSafeEqual } from 'crypto';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
+import { isExampleSecret } from '../config/example-secrets';
+
+/** Hashing first gives both sides the same length, which `timingSafeEqual` needs. */
+function sameSecret(provided: string, expected: string): boolean {
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(provided), digest(expected));
+}
 
 /**
  * SetupGuard — Security gate for the initial setup endpoint.
  *
  * Enforces:
- * 1. Bootstrap secret presence in environment
- * 2. Distributed rate limiting via Redis (1 attempt / 5 min / IP), with an
+ * 1. Bootstrap secret: whoever runs the wizard has to read it in the server's
+ *    environment file, which proves they administer the server
+ * 2. Distributed rate limiting via Redis (3 attempts / 5 min / IP), with an
  *    in-memory fallback if Redis is momentarily unavailable
  * 3. Structured security logging of every attempt
  *
@@ -88,9 +97,40 @@ export class SetupGuard implements CanActivate {
       this.logger.warn(
         `[SECURITY] Setup blocked because BOOTSTRAP_SECRET is missing — IP: ${ip}, UA: ${userAgent}`,
       );
-      throw new ForbiddenException(
-        'BOOTSTRAP_SECRET is missing from the server environment. Define it in the .env file before running the setup wizard.',
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'BOOTSTRAP_SECRET_MISSING',
+        message:
+          'BOOTSTRAP_SECRET is missing from the server environment. Define it in the .env file before running the setup wizard.',
+      });
+    }
+
+    // A value copied from the example file protects nothing: it is public.
+    if (
+      this.configService.get<string>('NODE_ENV') === 'production' &&
+      isExampleSecret('BOOTSTRAP_SECRET', expectedSecret)
+    ) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'BOOTSTRAP_SECRET_EXAMPLE',
+        message:
+          'BOOTSTRAP_SECRET still has the value of the example file. Replace it in the .env file and restart the server.',
+      });
+    }
+
+    const provided = request.body?.bootstrapSecret;
+    if (
+      typeof provided !== 'string' ||
+      !sameSecret(provided.trim(), expectedSecret.trim())
+    ) {
+      this.logger.warn(
+        `[SECURITY] Setup attempt with a wrong bootstrap secret — IP: ${ip}, UA: ${userAgent}`,
       );
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'BOOTSTRAP_SECRET_INVALID',
+        message: 'Wrong bootstrap secret.',
+      });
     }
 
     this.logger.log(

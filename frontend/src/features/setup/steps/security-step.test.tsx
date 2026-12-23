@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/lib/i18n';
 import { setupApi } from '@/api';
+import { ApiError } from '@/api/http';
 import { useSetupStore } from '@/stores';
 import { SecurityStep } from './security-step';
 
@@ -20,6 +21,7 @@ async function submit() {
     fireEvent.change(field('email'), { target: { value: 'admin@example.com' } });
     fireEvent.change(field('password'), { target: { value: PASSWORD } });
     fireEvent.change(field('confirmPassword'), { target: { value: PASSWORD } });
+    fireEvent.change(field('bootstrapSecret'), { target: { value: ' server-secret ' } });
     fireEvent.submit(container.querySelector('form')!);
     await waitFor(() => expect(setupApi.initialize).toHaveBeenCalledOnce());
     return onNext;
@@ -46,6 +48,7 @@ describe('security step sends the wizard preferences', () => {
         expect(setupApi.initialize).toHaveBeenCalledWith({
             username: 'admin@example.com',
             password: PASSWORD,
+            bootstrapSecret: 'server-secret',
             addonsTodolistEnabled: false,
             addonsKanbanEnabled: false,
             language: 'fr',
@@ -60,5 +63,14 @@ describe('security step sends the wizard preferences', () => {
             expect.objectContaining({ language: 'en', timezone: undefined }),
         );
         expect(onNext).toHaveBeenCalled();
+    });
+
+    it('explains where the problem is when the server refuses the secret', async () => {
+        vi.mocked(setupApi.initialize).mockRejectedValue(
+            new ApiError(403, 'Forbidden', { code: 'BOOTSTRAP_SECRET_INVALID', message: 'Wrong bootstrap secret.' }),
+        );
+        const onNext = await submit();
+        await waitFor(() => expect(document.body.textContent).toContain(i18n.t('setup.steps.admin.errors.wrongSecret')));
+        expect(onNext).not.toHaveBeenCalled();
     });
 });

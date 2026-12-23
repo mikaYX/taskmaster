@@ -24,13 +24,18 @@ describe('SetupGuard', () => {
     get: jest.fn(),
   };
 
+  const withSecret = (secret: string, nodeEnv = 'production') =>
+    mockConfigService.get.mockImplementation((key: string) =>
+      key === 'NODE_ENV' ? nodeEnv : secret,
+    );
+
   const createMockContext = (overrides: any = {}) => ({
     switchToHttp: () => ({
       getRequest: () => ({
         ip: overrides.ip || '127.0.0.1',
         socket: { remoteAddress: overrides.ip || '127.0.0.1' },
         headers: overrides.headers || {},
-        body: overrides.body || {},
+        body: overrides.body ?? { bootstrapSecret: 'my-super-secret-key!' },
       }),
     }),
   });
@@ -66,14 +71,39 @@ describe('SetupGuard', () => {
     );
   });
 
-  it('should allow setup when BOOTSTRAP_SECRET is configured server-side', async () => {
-    mockConfigService.get.mockReturnValue('my-super-secret-key!');
+  it.each([
+    ['none', {}],
+    ['another one', { bootstrapSecret: 'my-super-secret-key?' }],
+    ['a longer one', { bootstrapSecret: 'my-super-secret-key!!' }],
+    ['a value that is not text', { bootstrapSecret: ['my-super-secret-key!'] }],
+  ])('refuses the setup when the secret sent is %s', async (_label, body) => {
+    withSecret('my-super-secret-key!');
+    const error = await guard
+      .canActivate(createMockContext({ body }) as any)
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.getResponse().code).toBe('BOOTSTRAP_SECRET_INVALID');
+  });
+
+  it('refuses the value of the example file in production only', async () => {
+    const example = 'your-bootstrap-secret-min-16-chars';
+    const context = createMockContext({ body: { bootstrapSecret: example } });
+    withSecret(example);
+    const error = await guard.canActivate(context as any).catch((e) => e);
+    expect(error.getResponse().code).toBe('BOOTSTRAP_SECRET_EXAMPLE');
+
+    withSecret(example, 'development');
+    await expect(guard.canActivate(context as any)).resolves.toBe(true);
+  });
+
+  it('should allow setup with the secret configured server-side', async () => {
+    withSecret('my-super-secret-key!');
     const context = createMockContext();
     await expect(guard.canActivate(context as any)).resolves.toBe(true);
   });
 
   it('should rate-limit after 3 attempts (AUDIT #14 — distributed via Redis)', async () => {
-    mockConfigService.get.mockReturnValue('my-super-secret-key!');
+    withSecret('my-super-secret-key!');
     const context = createMockContext();
 
     for (let i = 0; i < 3; i++) {
@@ -95,7 +125,7 @@ describe('SetupGuard', () => {
   });
 
   it('should fall back to the in-memory map when Redis throws', async () => {
-    mockConfigService.get.mockReturnValue('my-super-secret-key!');
+    withSecret('my-super-secret-key!');
     redisIncr.mockRejectedValue(new Error('ECONNREFUSED'));
     redisTtl.mockRejectedValue(new Error('ECONNREFUSED'));
     const context = createMockContext();
@@ -129,6 +159,7 @@ describe('SetupService', () => {
     userSiteAssignment: {
       create: jest.fn(),
     },
+    config: { upsert: jest.fn(), findUnique: jest.fn() },
   };
 
   const mockSettings = { set: jest.fn() };
@@ -136,7 +167,7 @@ describe('SetupService', () => {
   const mockPrisma = {
     client: {
       user: { count: jest.fn() },
-      config: { upsert: jest.fn(), findUnique: jest.fn() },
+      config: { findUnique: jest.fn() },
       $transaction: jest.fn((cb: any) => cb(mockTx)),
     },
   };
@@ -150,7 +181,8 @@ describe('SetupService', () => {
     mockTx.site.create.mockResolvedValue({ id: 1 });
     mockTx.userSiteAssignment.create.mockResolvedValue({});
     mockSettings.set.mockResolvedValue({});
-    mockPrisma.client.config.upsert.mockResolvedValue({});
+    mockTx.config.upsert.mockResolvedValue({});
+    mockTx.config.findUnique.mockResolvedValue(null);
     mockPrisma.client.config.findUnique.mockResolvedValue(null);
     mockPrisma.client.user.count.mockResolvedValue(0);
 
@@ -197,6 +229,15 @@ describe('SetupService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('refuses a new setup once it was completed, even without administrator left', async () => {
+    mockTx.config.findUnique.mockResolvedValue({ value: 'true' });
+
+    await expect(
+      service.initializeAdmin('admin', 'StrongP@ss123!'),
+    ).rejects.toThrow(ConflictException);
+    expect(mockTx.user.create).not.toHaveBeenCalled();
+  });
+
   it('should NOT be possible to initialize twice (atomic lock)', async () => {
     // First call succeeds
     mockTx.user.count.mockResolvedValueOnce(0);
@@ -238,7 +279,7 @@ describe('SetupService', () => {
   it('should persist the setup.completed flag after a successful run (AUDIT #7)', async () => {
     await service.initializeAdmin('admin', 'StrongP@ss123!');
 
-    expect(mockPrisma.client.config.upsert).toHaveBeenCalledWith({
+    expect(mockTx.config.upsert).toHaveBeenCalledWith({
       where: { key: 'setup.completed' },
       create: { key: 'setup.completed', value: 'true' },
       update: { value: 'true' },
@@ -286,7 +327,7 @@ describe('SetupService', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockPrisma.client.config.upsert).toHaveBeenCalledWith(
+    expect(mockTx.config.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ where: { key: 'setup.completed' } }),
     );
   });

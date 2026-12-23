@@ -6,6 +6,7 @@ async function invalidFields(body: Record<string, unknown>) {
   const dto = plainToInstance(InitializeAdminDto, {
     username: 'admin@example.com',
     password: 'Str0ng-Passw0rd-2026!',
+    bootstrapSecret: 'server-secret',
     ...body,
   });
   return (await validate(dto)).map((error) => error.property);

@@ -376,6 +376,8 @@
                 "passwordPlaceholder": "Mot de passe robuste (12 caractères min., majuscules, minuscules, chiffre, symbole)",
                 "passwordHint": "Au moins 12 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial (tout caractère qui n'est ni une lettre ni un chiffre). Ils peuvent être à n'importe quelle position.",
                 "confirmPassword": "Confirmer le mot de passe",
+                "bootstrapSecret": "Secret d'installation",
+                "bootstrapSecretHint": "C'est la valeur de BOOTSTRAP_SECRET sur le serveur : dans le fichier .env avec Docker, dans C:\\ProgramData\\Taskmaster\\config\\.env sous Windows.",
                 "confirmPlaceholder": "Saisissez à nouveau le mot de passe",
                 "showPassword": "Afficher le mot de passe",
                 "hidePassword": "Masquer le mot de passe",
@@ -395,6 +397,9 @@
                     "alreadyDone": "La configuration est déjà terminée. Redirection vers la connexion...",
                     "tooManyAttempts": "Trop de tentatives de configuration (3 maximum toutes les 5 minutes). Patientez quelques minutes avant de réessayer.",
                     "bootstrapSecret": "BOOTSTRAP_SECRET est absent de l'environnement du serveur. Ajoutez-le au fichier .env avant de lancer la configuration.",
+                    "exampleSecret": "BOOTSTRAP_SECRET a encore la valeur du fichier d'exemple. Remplacez-la dans le fichier .env du serveur, puis redémarrez-le.",
+                    "wrongSecret": "Le secret d'installation ne correspond pas à BOOTSTRAP_SECRET sur le serveur.",
+                    "secretRequired": "Saisissez le secret d'installation.",
                     "status": "Échec de la création du compte ({{status}} {{statusText}})",
                     "unexpected": "Échec de la création du compte à cause d'une erreur inattendue."
                 }

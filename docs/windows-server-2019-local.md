@@ -35,7 +35,7 @@ The installer then:
 4. checks `GET /api/health` and the web interface before reporting success, and writes `C:\ProgramData\Taskmaster\logs\install.log`;
 5. adds a **Taskmaster** shortcut to the Start menu.
 
-Open the shortcut and create the first administrator in the setup wizard.
+Open the shortcut and create the first administrator in the setup wizard. It asks for the installation secret: the value of `BOOTSTRAP_SECRET` in `C:\ProgramData\Taskmaster\config\.env`, which only an administrator of the server can read.
 
 Example of a silent installation:
 
