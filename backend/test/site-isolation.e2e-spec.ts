@@ -635,6 +635,16 @@ describe('Site isolation (E2E)', () => {
 
     it('a worker still completes a task of their site', async () => {
       const task = await createTask('For the worker', siteA, users.workerA);
+      // A worker is refused once the window has closed: keep it open all day, as
+      // this is about the site and must not depend on the time the suite runs.
+      await prisma.client.task.update({
+        where: { id: task.id },
+        data: {
+          useGlobalWindowDefaults: false,
+          windowStartTime: '00:00',
+          windowEndTime: '23:59',
+        },
+      });
       const today = new Date().toISOString().slice(0, 10);
       await as(
         'workerA',
