@@ -73,7 +73,7 @@ const baseSchema = z.object({
 });
 
 const schedulingSchema = z.object({
-    startDate: z.date(),
+    startDate: z.date({ error: 'validation.required' }),
     skipWeekends: z.boolean().default(false),
     skipHolidays: z.boolean().default(false),
     skipClosures: z.boolean().default(true),
@@ -141,7 +141,7 @@ const taskUnionSchema = z.discriminatedUnion('periodicity', [
     baseSchema.extend({
         periodicity: z.literal('yearly'),
         ...schedulingSchema.shape,
-        endDate: z.date(),
+        endDate: z.date({ error: 'validation.required' }),
         ...assignmentsSchema.shape
     }).superRefine(v2SchedulingRefinement),
     baseSchema.extend({

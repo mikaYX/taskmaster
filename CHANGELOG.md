@@ -71,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Custom recurrence:** a monthly task switched to a custom rule kept its day of the month without showing it, and most of its dates disappeared. A task already saved that way keeps its rule until its recurrence is changed.
 - **Recurrence that gives no date:** it no longer slows down the whole application while a date is looked for.
 - **Restore that cannot put every file back:** the data was replaced, but the page only said that it had failed and nothing was written in the audit log. Both now say which part is missing.
+- **Task form:** a missing date says that the field is required, in the language of the user, instead of a technical message in English.
 
 ### Performance
 
