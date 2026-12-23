@@ -71,6 +71,35 @@ describe('LdapService', () => {
   });
 
   describe('authenticate()', () => {
+    const filterFor = async (template: string, username: string) => {
+      setupSettings({ 'auth.ldap.searchFilter': template });
+      await service.authenticate(username, 'password');
+      return mockClientInstance.search.mock.calls[0][1].filter;
+    };
+
+    it('sends the characters that have a meaning in a filter as plain text', async () => {
+      expect(await filterFor('(uid={{username}})', 'a*)(uid=b\\')).toBe(
+        '(uid=a\\2a\\29\\28uid=b\\5c)',
+      );
+    });
+
+    it('fills every placeholder and leaves ordinary names as they are', async () => {
+      expect(
+        await filterFor(
+          '(|(uid={{username}})(mail={{usermail}})(cn={{username}}))',
+          "jean.d'arc+test@example.com",
+        ),
+      ).toBe(
+        "(|(uid=jean.d'arc+test@example.com)(mail=jean.d'arc+test@example.com)(cn=jean.d'arc+test@example.com))",
+      );
+    });
+
+    it('never binds without a password', async () => {
+      setupSettings();
+      expect(await service.authenticate('testuser', '')).toBeNull();
+      expect(mockClientInstance.bind).not.toHaveBeenCalled();
+    });
+
     it('authenticates when enabled is the boolean true', async () => {
       setupSettings();
       getRawValue.mockResolvedValueOnce(true);

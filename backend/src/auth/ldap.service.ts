@@ -3,6 +3,20 @@ import { Client } from 'ldapts';
 import { TestLdapConnectionDto } from '../settings/dto/test-ldap.dto';
 import { SettingsService } from '../settings/settings.service';
 
+/** RFC 4515: these characters have a meaning in a filter and are sent as `\\hh`. */
+function escapeFilterValue(value: string): string {
+  return value.replace(
+    /[\\*()\0]/g,
+    (char) => `\\${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
+  );
+}
+
+function buildSearchFilter(template: string, username: string): string {
+  return template.replace(/\{\{user(?:name|mail)\}\}/g, () =>
+    escapeFilterValue(username),
+  );
+}
+
 @Injectable()
 export class LdapService {
   private readonly logger = new Logger(LdapService.name);
@@ -22,6 +36,9 @@ export class LdapService {
     username: string,
     password: string,
   ): Promise<{ username: string; email: string; fullname: string } | null> {
+    // A directory accepts a bind without password as an anonymous one.
+    if (!password) return null;
+
     const isEnabled =
       await this.settingsService.getRawValue('auth.ldap.enabled');
     if (!isEnabled) {
@@ -56,9 +73,7 @@ export class LdapService {
       }
 
       // 2. Search for the user to get their actual DN
-      const searchFilter = searchFilterTemplate
-        .replace('{{username}}', username)
-        .replace('{{usermail}}', username);
+      const searchFilter = buildSearchFilter(searchFilterTemplate, username);
       const { searchEntries } = await client.search(searchBase, {
         filter: searchFilter,
         scope: 'sub',
@@ -153,9 +168,7 @@ export class LdapService {
       }
 
       if (searchBase && searchFilter) {
-        const testFilter = searchFilter
-          .replace('{{username}}', 'testUser')
-          .replace('{{usermail}}', 'testUser');
+        const testFilter = buildSearchFilter(searchFilter, 'testUser');
         await client.search(searchBase, {
           filter: testFilter,
           scope: 'sub',
