@@ -1320,6 +1320,7 @@
         },
         "actions": {
             "resetPassword": "Reset Password",
+            "resetMfa": "Reset MFA",
             "manageGroups": "Manage Groups",
             "restore": "Restore User"
         },
@@ -2757,7 +2758,11 @@
             "restore": "Restore",
             "deleteBody": "This action will soft-delete the user <strong>{{username}}</strong>. They will no longer be able to login, but data is preserved.",
             "restoreTitle": "Restore User?",
-            "restoreBody": "This will restore access for <strong>{{username}}</strong>."
+            "restoreBody": "This will restore access for <strong>{{username}}</strong>.",
+            "resetMfaTitle": "Reset multi-factor authentication?",
+            "resetMfaBody": "<strong>{{username}}</strong> will sign in without a second factor and is signed out of all devices within 15 minutes. Check who is asking first. Passkeys are kept.",
+            "resetMfaDone": "MFA has been reset",
+            "resetMfaFailed": "MFA could not be reset"
         },
         "guest": {
             "title": "Guest TV Links",

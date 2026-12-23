@@ -94,6 +94,7 @@ Assertions must be signed.
 
 - **MFA**: users enroll an authenticator app (TOTP) from their profile. The recovery codes are shown only once, at enrollment. On the sign-in page, *Use a backup code* accepts one of them in place of the 6-digit code; each code works once.
 - **Turning MFA off** asks for the account password, a 6-digit code or a recovery code.
+- **Lost phone and recovery codes:** a super administrator removes the MFA of the account under Users → ⋯ → *Reset MFA*, after checking who is asking. The account is signed out of its devices (at the latest after 15 minutes) and, where MFA is required, sets it up again at the next sign-in. Passkeys are kept. Nobody can reset their own, so keep at least two super administrators.
 - **Passkeys**: enable them under Settings → Authentication. Users then register one from their profile and can sign in without a password.
 - **Requirements**: MFA and passkeys can each be required per role (super admin, manager, user). The server refuses every other request until the account is ready, and the application opens on the missing step: change the temporary password, then set up MFA, then register a passkey.
 - **Who the MFA requirement covers**: local and LDAP accounts. For Azure AD, Google, OIDC and SAML accounts, require MFA at the identity provider. API keys and TV screens are not concerned.

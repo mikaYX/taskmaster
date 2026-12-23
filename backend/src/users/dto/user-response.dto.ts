@@ -16,6 +16,8 @@ export class UserResponseDto {
   updatedAt!: Date;
   /** Set only for soft-deleted accounts, listed on request by administrators and managers. */
   deletedAt?: Date | null;
+  /** Only on the users list, and only for super administrators. */
+  mfaEnabled?: boolean;
   groups?: string[];
   groupIds?: number[];
   /** Sites the account is attached to (only on the users list). */

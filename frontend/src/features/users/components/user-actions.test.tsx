@@ -2,11 +2,15 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { User } from '@/api/types';
+import { useAuthStore } from '@/stores/auth-store';
 import { UserActions } from './user-actions';
+
+const resetMfa = vi.fn();
 
 vi.mock('@/hooks/use-users', () => ({
     useDeleteUser: () => ({ mutate: vi.fn() }),
     useRestoreUser: () => ({ mutate: vi.fn() }),
+    useResetMfa: () => ({ mutate: resetMfa }),
 }));
 
 const baseUser = {
@@ -36,6 +40,25 @@ describe('UserActions menu', () => {
         await openMenu({ ...baseUser, deletedAt: '2026-10-01T10:00:00.000Z' } as User);
 
         expect(entries()).toEqual(['Restore']);
+    });
+
+    it('resets the MFA of another account after a confirmation', async () => {
+        await openMenu({ ...baseUser, mfaEnabled: true } as User);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole('menuitem', { name: 'Reset MFA' }));
+        expect(resetMfa).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Reset MFA' }));
+
+        expect(resetMfa).toHaveBeenCalledWith(3, expect.anything());
+    });
+
+    it('does not offer the reset on one\'s own account', async () => {
+        useAuthStore.setState({ userId: 3 });
+        await openMenu({ ...baseUser, mfaEnabled: true } as User);
+
+        expect(entries()).not.toContain('Reset MFA');
+        useAuthStore.setState({ userId: null });
     });
 
     it('leaves guest links to their own dialog', async () => {

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Reset MFA:** a super administrator can remove the MFA of an account whose owner lost both the phone and the recovery codes (Users → ⋯ → Reset MFA).
+
 ### Changed
 
 - **Required MFA:** where MFA is required (Settings → Authentication), local and LDAP accounts without it now set it up at their next visit, before anything else. The setting was displayed but not applied. SSO accounts keep the rules of their identity provider.

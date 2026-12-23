@@ -1320,6 +1320,7 @@
         },
         "actions": {
             "resetPassword": "Réinitialiser mot de passe",
+            "resetMfa": "Réinitialiser la MFA",
             "manageGroups": "Gérer les groupes",
             "restore": "Restaurer Utilisateur"
         },
@@ -2757,7 +2758,11 @@
             "restore": "Restaurer",
             "deleteBody": "Cette action supprimera l'utilisateur <strong>{{username}}</strong> (suppression logique). Il ne pourra plus se connecter, mais ses données sont conservées.",
             "restoreTitle": "Restaurer l'utilisateur ?",
-            "restoreBody": "Cela rétablira l'accès de <strong>{{username}}</strong>."
+            "restoreBody": "Cela rétablira l'accès de <strong>{{username}}</strong>.",
+            "resetMfaTitle": "Réinitialiser la double authentification ?",
+            "resetMfaBody": "Le compte <strong>{{username}}</strong> se connectera sans second facteur et sera déconnecté de tous ses appareils sous 15 minutes. Vérifiez d'abord qui le demande. Les passkeys sont conservées.",
+            "resetMfaDone": "La MFA a été réinitialisée",
+            "resetMfaFailed": "La MFA n'a pas pu être réinitialisée"
         },
         "guest": {
             "title": "Liens invités TV",

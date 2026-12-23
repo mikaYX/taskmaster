@@ -72,6 +72,12 @@ export const usersApi = {
         http.patch<User>(`/users/${id}/restore`),
 
     /**
+     * Remove the MFA of an account (super administrators).
+     */
+    resetMfa: (id: number) =>
+        http.post<{ ok: boolean }>(`/users/${id}/reset-mfa`),
+
+    /**
      * Reset user password.
      */
     resetPassword: (id: number, password: string, sendEmail?: boolean) =>

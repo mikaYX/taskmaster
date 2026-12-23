@@ -57,6 +57,8 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  /** Users list, sent to super administrators only. */
+  mfaEnabled?: boolean;
 }
 
 export interface CreateUserDto {

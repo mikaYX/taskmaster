@@ -105,6 +105,17 @@ export function useRestoreUser() {
     });
 }
 
+export function useResetMfa() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: number) => usersApi.resetMfa(id),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+        },
+    });
+}
+
 /**
  * Guest TV Links Hooks.
  */

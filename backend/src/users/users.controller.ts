@@ -39,6 +39,7 @@ import { AuditAction, AuditCategory } from '../audit/audit.constants';
  * - DELETE /users/:id       - Soft delete user (ADMIN)
  * - PATCH  /users/:id/restore - Restore deleted user (ADMIN)
  * - POST   /users/:id/reset-password - Reset password (ADMIN)
+ * - POST   /users/:id/reset-mfa - Remove the second factor (SUPER_ADMIN)
  */
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -78,6 +79,7 @@ export class UsersController {
         wantsDeleted || manageable === 'true'
           ? { id: user.sub, username: user.username, role: user.role }
           : undefined,
+      ...(user.role === 'SUPER_ADMIN' && { includeMfa: true }),
     });
   }
 
@@ -195,6 +197,29 @@ export class UsersController {
       username: user.username,
       role: user.role,
     });
+  }
+
+  /**
+   * Remove the MFA of an account whose owner can no longer sign in.
+   */
+  @Post(':id/reset-mfa')
+  @Roles('SUPER_ADMIN')
+  @Audit({
+    action: AuditAction.USER_MFA_RESET,
+    category: AuditCategory.USER,
+  })
+  @RequirePermission(Permission.USER_WRITE)
+  @HttpCode(HttpStatus.OK)
+  async resetMfa(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    await this.usersService.resetMfa(id, {
+      id: user.sub,
+      username: user.username,
+      role: user.role,
+    });
+    return { ok: true };
   }
 
   /**

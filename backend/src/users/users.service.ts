@@ -406,9 +406,14 @@ export class UsersService {
    *   manager: USER/MANAGER accounts on their sites).
    */
   async findAll(
-    options: { includeDeleted?: boolean; manageableBy?: UserActor } = {},
+    options: {
+      includeDeleted?: boolean;
+      manageableBy?: UserActor;
+      /** Adds `mfaEnabled`, which only super administrators are told. */
+      includeMfa?: boolean;
+    } = {},
   ): Promise<UserResponseDto[]> {
-    const { includeDeleted = false, manageableBy } = options;
+    const { includeDeleted = false, manageableBy, includeMfa } = options;
     const where: Record<string, unknown> = includeDeleted
       ? {}
       : { deletedAt: null };
@@ -441,7 +446,10 @@ export class UsersService {
       orderBy: { username: 'asc' },
     });
 
-    return users.map(toUserResponse);
+    return users.map((user) => ({
+      ...toUserResponse(user),
+      ...(includeMfa ? { mfaEnabled: user.mfaEnabled } : {}),
+    }));
   }
 
   /**
@@ -690,6 +698,43 @@ export class UsersService {
     });
 
     this.logger.log(`Soft-deleted user: ${user.username} (ID: ${id})`);
+  }
+
+  /**
+   * Remove the second factor of an account whose owner lost both the phone and
+   * the recovery codes. Super administrators only, and never on their own
+   * account: turning one's own MFA off asks for a password or a code.
+   */
+  async resetMfa(id: number, actor: UserActor): Promise<void> {
+    if (actor.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Insufficient privileges.');
+    }
+    if (actor.id === id) {
+      throw new BadRequestException(
+        'Use your profile to turn off your own MFA.',
+      );
+    }
+
+    const user = await this.prisma.client.user.findFirst({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`User with ID ${id} not found`);
+    }
+    this.assertNotDeleted(user);
+    if (!user.mfaEnabled) {
+      throw new ConflictException('MFA is not enabled on this account.');
+    }
+
+    await this.prisma.client.user.update({
+      where: { id },
+      data: {
+        mfaEnabled: false,
+        mfaSecretEncrypted: null,
+        mfaRecoveryCodesHash: null,
+      },
+    });
+
+    await this.authService.revokeSessions(id);
+    this.logger.log(`MFA reset for user: ${user.username} (ID: ${id})`);
   }
 
   /**
