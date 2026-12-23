@@ -43,6 +43,34 @@ describe('IdempotencyInterceptor', () => {
     expect(handle).toHaveBeenCalledTimes(1);
   });
 
+  it('does the work once when the same request arrives twice at the same moment', async () => {
+    const store = new Map<string, string>();
+    const redis = {
+      get: jest.fn(async (key: string) => store.get(key) ?? null),
+      // As Redis does: with NX, nothing is written over an existing key.
+      set: jest.fn(
+        async (key: string, value: string, ...options: unknown[]) => {
+          if (options.includes('NX') && store.has(key)) return null;
+          store.set(key, value);
+          return 'OK';
+        },
+      ),
+      del: jest.fn(),
+    };
+    const handle = jest.fn(() => of({ id: 7 }));
+
+    const answers = await Promise.allSettled([
+      run(redis, handle),
+      run(redis, handle),
+    ]);
+
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+  });
+
   it('gives the reason of the failure, not the one of Redis', async () => {
     const redis = {
       get: jest.fn().mockResolvedValue(null),

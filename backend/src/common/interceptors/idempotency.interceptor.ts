@@ -49,7 +49,15 @@ export class IdempotencyInterceptor implements NestInterceptor {
     // We hash the key or use it directly? keys are strings.
     const redisKey = `idempotency:${userId}:${req.method}:${req.path}:${idempotencyKey}`;
 
-    const cached = await this.redis.get(redisKey);
+    // Claimed in one step: of two identical requests, only one finds the key free.
+    const claimed = await this.redis.set(
+      redisKey,
+      JSON.stringify({ status: 'PENDING' }),
+      'EX',
+      this.TTL,
+      'NX',
+    );
+    const cached = claimed === null ? await this.redis.get(redisKey) : null;
 
     if (cached) {
       const data = JSON.parse(cached);
@@ -65,14 +73,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
         return of(data.response);
       }
     }
-
-    // Mark as PENDING
-    await this.redis.set(
-      redisKey,
-      JSON.stringify({ status: 'PENDING' }),
-      'EX',
-      this.TTL,
-    );
 
     return next.handle().pipe(
       catchError((err) => {
