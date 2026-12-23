@@ -138,6 +138,60 @@ postgresTests('kanban boards against isolated PostgreSQL', () => {
     expect(reopened.completedAt).toBeNull();
   });
 
+  it('only rewrites the cards that change place', async () => {
+    const board = await service.createBoard({ name: 'Writes' }, actor(owner));
+    const [todo, doing] = board.columns;
+    const make = (title: string) =>
+      service.createCard({ title, columnId: todo.id }, actor(owner));
+    const a = await make('a');
+    const b = await make('b');
+    const c = await make('c');
+    const stamp = async (id: number) =>
+      (await client.kanbanCard.findUniqueOrThrow({ where: { id } })).updatedAt;
+    const untouched = await stamp(a.id);
+
+    await service.moveCard(c.id, { columnId: todo.id, index: 1 }, actor(owner));
+    expect(await stamp(a.id)).toEqual(untouched);
+    await service.moveCard(
+      c.id,
+      { columnId: doing.id, index: 0 },
+      actor(owner),
+    );
+    expect(await stamp(a.id)).toEqual(untouched);
+
+    const fresh = await service.getBoard(board.id, actor(owner));
+    expect(titles(fresh.columns[0].cards)).toEqual(['a', 'b']);
+    expect(fresh.columns[0].cards.map((x) => x.position)).toEqual([0, 1]);
+    expect(await stamp(b.id)).not.toEqual(b.updatedAt);
+  });
+
+  it('keeps every place single when cards are moved at the same time', async () => {
+    const board = await service.createBoard({ name: 'Rush' }, actor(owner));
+    const [todo, doing] = board.columns;
+    const cards = [];
+    for (let i = 0; i < 8; i++) {
+      cards.push(
+        await service.createCard(
+          { title: `n${i}`, columnId: todo.id },
+          actor(owner),
+        ),
+      );
+    }
+    await Promise.all(
+      cards.map((card, i) =>
+        service.moveCard(
+          card.id,
+          { columnId: i % 2 ? doing.id : todo.id, index: 0 },
+          actor(owner),
+        ),
+      ),
+    );
+    const fresh = await service.getBoard(board.id, actor(owner));
+    for (const column of fresh.columns.slice(0, 2)) {
+      expect(column.cards.map((x) => x.position)).toEqual([0, 1, 2, 3]);
+    }
+  });
+
   it('refuses a column of another board', async () => {
     const one = await service.createBoard({ name: 'One' }, actor(owner));
     const two = await service.createBoard({ name: 'Two' }, actor(owner));

@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The same request sent twice at the same moment** with an idempotency key is carried out once.
+- **Kanban:** cards moved at the same moment on a board no longer fail for one of the two people, and a move only writes the cards that change place.
 - **Uploading a procedure** again no longer overwrites the file in use before the task has changed.
 - **Deleting a task for good** also removes its proof photos from the disk. They stayed there. Photos already left behind are not touched.
 - **Editing a task:** the people and teams changed in its Assignment tab are saved. The tab accepted the changes and dropped them.

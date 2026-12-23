@@ -542,7 +542,10 @@ export class KanbanService {
     });
   }
 
-  /** Puts a card at a place of a column; both columns are numbered again, in one transaction. */
+  /**
+   * Puts a card at a place of a column; both columns are numbered again, in one transaction.
+   * Only the cards that change place are written.
+   */
   async moveCard(id: number, dto: MoveCardDto, actor: TodoActor) {
     const card = await this.loadCard(id, actor);
     if (card.archivedAt)
@@ -555,39 +558,43 @@ export class KanbanService {
     }
 
     await this.prisma.client.$transaction(async (tx) => {
-      const live = { deletedAt: null, archivedAt: null };
-      const inTarget = await tx.kanbanCard.findMany({
-        where: { columnId: target.id, ...live, id: { not: id } },
-        orderBy: [{ position: 'asc' }, { id: 'asc' }],
-        select: { id: true },
+      // One move at a time on a board: what is read below stays true until the end.
+      await tx.$queryRaw`SELECT id FROM kanban_boards WHERE id = ${card.boardId} FOR NO KEY UPDATE`;
+      const moved = await tx.kanbanCard.findUniqueOrThrow({
+        where: { id },
+        select: { columnId: true, completedAt: true },
       });
-      const ids = inTarget.map((c) => c.id);
-      ids.splice(Math.min(dto.index, ids.length), 0, id);
+      const live = { deletedAt: null, archivedAt: null };
+      const inColumn = (columnId: number) =>
+        tx.kanbanCard.findMany({
+          where: { columnId, ...live, id: { not: id } },
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: { id: true, position: true },
+        });
+      const renumber = async (
+        cards: ({ id: number; position: number } | null)[],
+      ) => {
+        for (const [position, other] of cards.entries()) {
+          if (!other || other.position === position) continue;
+          await tx.kanbanCard.update({
+            where: { id: other.id },
+            data: { position },
+          });
+        }
+      };
+      const others = await inColumn(target.id);
+      const index = Math.min(dto.index, others.length);
       await tx.kanbanCard.update({
         where: { id },
         data: {
           columnId: target.id,
-          ...this.landing(target.isDone, card.completedAt, new Date()),
+          position: index,
+          ...this.landing(target.isDone, moved.completedAt, new Date()),
         },
       });
-      for (const [position, cardId] of ids.entries()) {
-        await tx.kanbanCard.update({
-          where: { id: cardId },
-          data: { position },
-        });
-      }
-      if (card.columnId !== target.id) {
-        const rest = await tx.kanbanCard.findMany({
-          where: { columnId: card.columnId, ...live },
-          orderBy: [{ position: 'asc' }, { id: 'asc' }],
-          select: { id: true },
-        });
-        for (const [position, { id: cardId }] of rest.entries()) {
-          await tx.kanbanCard.update({
-            where: { id: cardId },
-            data: { position },
-          });
-        }
+      await renumber([...others.slice(0, index), null, ...others.slice(index)]);
+      if (moved.columnId !== target.id) {
+        await renumber(await inColumn(moved.columnId));
       }
     });
     return this.prisma.client.kanbanCard.findUniqueOrThrow({
