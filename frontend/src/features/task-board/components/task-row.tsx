@@ -26,11 +26,11 @@ interface TaskRowProps {
 }
 
 const PERIODICITY_STYLES: Record<string, string> = {
-    daily: 'text-indigo-400 bg-indigo-500/20 border-indigo-400/30',
-    weekly: 'text-violet-400 bg-violet-500/20 border-violet-400/30',
-    monthly: 'text-blue-400 bg-blue-500/20 border-blue-400/30',
-    yearly: 'text-cyan-400 bg-cyan-500/20 border-cyan-400/30',
-    once: 'text-slate-400 bg-slate-500/20 border-slate-400/30',
+    daily: 'text-indigo-800 dark:text-indigo-400 bg-indigo-500/20 border-indigo-400/30',
+    weekly: 'text-violet-800 dark:text-violet-400 bg-violet-500/20 border-violet-400/30',
+    monthly: 'text-blue-800 dark:text-blue-400 bg-blue-500/20 border-blue-400/30',
+    yearly: 'text-cyan-800 dark:text-cyan-400 bg-cyan-500/20 border-cyan-400/30',
+    once: 'text-slate-800 dark:text-slate-400 bg-slate-500/20 border-slate-400/30',
 };
 
 function getPeriodicityClass(periodicity: string): string {
@@ -52,10 +52,10 @@ function getPeriodicityLabel(periodicity: string): string {
 }
 
 const STATUS_STYLE_CLS: Record<string, string> = {
-    SUCCESS: 'text-emerald-400 bg-emerald-500/20 border-emerald-400/30',
-    RUNNING: 'text-amber-400 bg-amber-500/20 border-amber-400/30',
-    MISSING: 'text-orange-400 bg-orange-500/20 border-orange-400/30',
-    FAILED: 'text-rose-400 bg-rose-500/20 border-rose-400/30',
+    SUCCESS: 'text-emerald-800 dark:text-emerald-400 bg-emerald-500/20 border-emerald-400/30',
+    RUNNING: 'text-amber-800 dark:text-amber-400 bg-amber-500/20 border-amber-400/30',
+    MISSING: 'text-orange-800 dark:text-orange-400 bg-orange-500/20 border-orange-400/30',
+    FAILED: 'text-rose-800 dark:text-rose-400 bg-rose-500/20 border-rose-400/30',
 };
 
 const STATUS_I18N_KEYS: Record<string, string> = {
