@@ -3,8 +3,8 @@ import {
   ValidatorConstraintInterface,
   ValidationArguments,
 } from 'class-validator';
+import { dayIn, dayOfColumn } from '../../common/utils/date.utils';
 import {
-  startOfDay,
   startOfWeek,
   startOfMonth,
   startOfYear,
@@ -12,6 +12,20 @@ import {
   subMonths,
   subYears,
 } from 'date-fns';
+
+/** A date that cannot be read is refused by its own validator. */
+function isBefore(date: string | Date, day: string): boolean {
+  const start = new Date(date);
+  return !Number.isNaN(start.getTime()) && dayOfColumn(start) < day;
+}
+
+function todayIn(timezone: unknown, now: Date): string {
+  try {
+    return dayIn(now, typeof timezone === 'string' ? timezone : 'UTC');
+  } catch {
+    return dayIn(now, 'UTC'); // refused by the validator of the time zone
+  }
+}
 
 @ValidatorConstraint({ name: 'isValidRecurrenceDate', async: false })
 export class IsValidRecurrenceDateConstraint implements ValidatorConstraintInterface {
@@ -26,11 +40,11 @@ export class IsValidRecurrenceDateConstraint implements ValidatorConstraintInter
     if (!recurrence || recurrence === 'ONCE') return true;
 
     const now = new Date();
-    const today = startOfDay(now);
 
     switch (recurrence) {
       case 'DAILY':
-        if (startDate && new Date(startDate) < today) {
+        // Days, not instants: "today" is the one of the task, wherever the server is.
+        if (startDate && isBefore(startDate, todayIn(object.timezone, now))) {
           return false;
         }
         break;
@@ -63,7 +77,7 @@ export class IsValidRecurrenceDateConstraint implements ValidatorConstraintInter
 
       case 'CUSTOM':
       case 'CRON':
-        if (dueDate && new Date(dueDate) < today) {
+        if (dueDate && isBefore(dueDate, todayIn(object.timezone, now))) {
           return false;
         }
         break;

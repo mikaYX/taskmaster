@@ -161,7 +161,9 @@ export class InstanceService {
           task,
           rangeStart,
           rangeEnd,
+          country,
           fromCompletionCtx,
+          windowDefaults,
           rules,
         );
       } else {
@@ -225,14 +227,14 @@ export class InstanceService {
         start = dayIn(legacy.start, tz);
         end = dayIn(legacy.end, tz);
         // Its deadline can still be ahead, so it does follow the closures.
-        const lastDay = lastDayOfPeriod(day, freq, task.endDate);
+        const lastDay = lastDayOfPeriod(day, freq, task);
         if (spansDays && lastDay >= since) {
           end = this.deadlineDay(lastDay, start, isOff, window, tz, rules);
         }
       } else if (!spansDays) {
         if (isOff(day)) continue;
       } else {
-        const lastDay = lastDayOfPeriod(day, freq, task.endDate);
+        const lastDay = lastDayOfPeriod(day, freq, task);
         start = nextDay(day, 1, isOff);
 
         if (start !== day) {
@@ -260,13 +262,7 @@ export class InstanceService {
         continue;
 
       const period = windowOn(start, end, window, tz);
-      if (task.dueOffset && task.dueOffset > 0) {
-        period.periodEnd = this.afterClosure(
-          addMinutes(shifted, task.dueOffset),
-          tz,
-          rules,
-        );
-      }
+      period.periodEnd = this.withGrace(period.periodEnd, task, tz, rules);
 
       yield {
         taskId: task.id,
@@ -303,6 +299,17 @@ export class InstanceService {
     return maxDay(start, end);
   }
 
+  /** The time given after the end of the window, on top of it. */
+  private withGrace(
+    windowEnd: Date,
+    task: Task,
+    tz: string,
+    rules: PlanningRules,
+  ): Date {
+    if (!task.dueOffset || task.dueOffset <= 0) return windowEnd;
+    return this.afterClosure(addMinutes(windowEnd, task.dueOffset), tz, rules);
+  }
+
   /** The same time on the first day open again, when the instant is in a closure. */
   private afterClosure(date: Date, tz: string, rules: PlanningRules): Date {
     const day = dayIn(date, tz);
@@ -314,12 +321,15 @@ export class InstanceService {
    * FROM_COMPLETION: yields at most 1 instance.
    * Anchor = lastTerminalDate ?? task.startDate.
    * If a RUNNING instance exists, yields nothing (wait for completion).
+   * It is due within the window of its day, like any other occurrence.
    */
   private *generateFromCompletion(
     task: Task,
     rangeStart: Date,
     rangeEnd: Date,
+    country: string,
     ctx: FromCompletionContext,
+    windowDefaults?: WindowSettings,
     rules: PlanningRules = {},
   ): IterableIterator<VirtualInstance> {
     const t = task as any;
@@ -343,38 +353,75 @@ export class InstanceService {
 
     const isFirstRun = ctx.lastTerminalDate === null;
 
-    const scheduled = this.recurrenceService.getNextFromCompletion(
-      t.rrule,
-      anchor,
-      timezone,
-      isFirstRun, // Pass context to decide inclusive/exclusive
-    );
+    const window = windowOf(task, windowDefaults);
+    const since = rules.since && dayIn(rules.since, timezone);
+    const isClosed = (day: Day) => !!rules.closureOn?.(day);
+    const isOff = (day: Day) =>
+      (task.skipWeekends && isWeekendDay(day)) ||
+      (task.skipHolidays && isPublicHoliday(country, day)) ||
+      isClosed(day);
 
-    if (!scheduled) return;
-    const nextDate = this.afterClosure(scheduled, timezone, rules);
-    if (isAfter(nextDate, rangeEnd) || isBefore(nextDate, rangeStart)) return;
-    if (task.activeUntil && isAfter(nextDate, new Date(task.activeUntil)))
-      return;
-
-    let periodEnd = nextDate;
-    if (task.dueOffset && task.dueOffset > 0) {
-      periodEnd = this.afterClosure(
-        addMinutes(nextDate, task.dueOffset),
+    const occurrence = (from: Date, inclusive: boolean) => {
+      const scheduled = this.recurrenceService.getNextFromCompletion(
+        t.rrule,
+        from,
         timezone,
-        rules,
+        inclusive, // Pass context to decide inclusive/exclusive
       );
+      if (!scheduled) return null;
+      const day = dayIn(scheduled, timezone);
+      const open = nextDay(day, 1, since && day < since ? isClosed : isOff);
+      const period = windowOn(open, open, window, timezone);
+      return {
+        scheduled,
+        date: open === day ? scheduled : onDay(scheduled, open, timezone),
+        periodStart: period.periodStart,
+        periodEnd: this.withGrace(period.periodEnd, task, timezone, rules),
+      };
+    };
+
+    let next = occurrence(anchor, isFirstRun);
+    // Restored or put back in service after that date: it is due from that moment on.
+    const planned = plannedSince(task);
+    if (next && planned && next.periodEnd < planned) {
+      next = occurrence(planned, true);
+      if (next && next.periodEnd < planned)
+        next = occurrence(addDays(planned, 1), true);
     }
+    if (!next) return;
+    if (isAfter(next.date, rangeEnd) || isBefore(next.date, rangeStart)) return;
+    if (task.activeUntil && isAfter(next.date, new Date(task.activeUntil)))
+      return;
 
     yield {
       taskId: task.id,
-      date: nextDate,
-      originalDate: scheduled,
+      date: next.date,
+      originalDate: next.scheduled,
       periodicity: 'from_completion',
-      periodStart: nextDate,
-      periodEnd: periodEnd,
+      periodStart: next.periodStart,
+      periodEnd: next.periodEnd,
       rrule: t.rrule,
     };
   }
+}
+
+/**
+ * When the task was created, restored, put back in service or rescheduled for the last
+ * time. What was due before was never asked for: it is neither shown nor missed.
+ */
+export function plannedSince(task: {
+  plannedSince?: Date | null;
+}): Date | undefined {
+  return task.plannedSince ? new Date(task.plannedSince) : undefined;
+}
+
+/** Longest time between the start of an occurrence and the end of its period, in days. */
+export function longestPeriod(task: {
+  rrule?: string | null;
+  dueOffset?: number | null;
+}): number {
+  const period = /FREQ=YEARLY/i.test(task.rrule ?? '') ? 366 : 31;
+  return period + Math.ceil(Math.max(0, task.dueOffset ?? 0) / (24 * 60));
 }
 
 /** The day an occurrence is stored and shown under. */
@@ -415,14 +462,27 @@ function onDay(date: Date, day: Day, tz: string): Date {
   );
 }
 
-function lastDayOfPeriod(day: Day, freq: string, endDate: Date | null): Day {
+function lastDayOfPeriod(
+  day: Day,
+  freq: string,
+  task: Pick<Task, 'startDate' | 'endDate'>,
+): Day {
   if (freq === 'WEEKLY') return addToDay(day, 6);
   if (freq === 'MONTHLY') return lastDayOfMonth(day);
-  if (!endDate) return day;
-  const month = `${day.slice(0, 4)}${dayOfColumn(new Date(endDate)).slice(4, 7)}`;
-  const last = lastDayOfMonth(`${month}-01`);
-  const wanted = `${month}${dayOfColumn(new Date(endDate)).slice(7)}`;
-  return wanted > last ? last : wanted;
+  if (!task.endDate) return day;
+  const until = dayOfColumn(new Date(task.endDate));
+  const inYear = (year: number) => {
+    const month = `${String(year).padStart(4, '0')}${until.slice(4, 7)}`;
+    const last = lastDayOfMonth(`${month}-01`);
+    const wanted = `${month}${until.slice(7)}`;
+    return wanted > last ? last : wanted;
+  };
+  const year = Number(day.slice(0, 4));
+  const end = inYear(year);
+  // From November to January: the period ends the year after it starts.
+  return end < day && until > dayOfColumn(new Date(task.startDate))
+    ? inYear(year + 1)
+    : end;
 }
 
 function windowOf(task: Task, defaults?: WindowSettings): WindowSettings {

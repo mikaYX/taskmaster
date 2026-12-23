@@ -126,7 +126,9 @@ describe('occurrences that must not move', () => {
     `);
   });
 
-  it('due offset', () => {
+  // "If the window ends at 18:00 with 120 minutes, the task is late from 20:00": the help of
+  // the form. It was counted from midnight UTC, which gave a deadline before the opening.
+  it('grace period, after the end of the window', () => {
     expect(
       list(
         task({ dueOffset: 120 }),
@@ -135,8 +137,27 @@ describe('occurrences that must not move', () => {
       ),
     ).toMatchInlineSnapshot(`
       [
-        "2026-02-05 > 2026-02-05 | 02-05 08:00 - 02-05 03:00",
-        "2026-02-06 > 2026-02-06 | 02-06 08:00 - 02-06 03:00",
+        "2026-02-05 > 2026-02-05 | 02-05 08:00 - 02-05 20:00",
+        "2026-02-06 > 2026-02-06 | 02-06 08:00 - 02-06 20:00",
+      ]
+    `);
+  });
+
+  it('yearly, from November to January', () => {
+    expect(
+      list(
+        task({
+          rrule: 'FREQ=YEARLY',
+          startDate: new Date('2025-11-03'),
+          endDate: new Date('2026-01-30'),
+        }),
+        '2025-10-01T00:00:00Z',
+        '2026-12-31T12:00:00Z',
+      ),
+    ).toMatchInlineSnapshot(`
+      [
+        "2025-11-03 > 2025-11-03 | 11-03 08:00 - 01-30 18:00",
+        "2026-11-03 > 2026-11-03 | 11-03 08:00 - 01-29 18:00",
       ]
     `);
   });

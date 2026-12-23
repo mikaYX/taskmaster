@@ -129,7 +129,15 @@ export class AuditService {
 
     for (const key of allKeys) {
       // Ignore timestamps and internal fields
-      if (['updatedAt', 'updated_at', 'createdAt', 'created_at'].includes(key))
+      if (
+        [
+          'updatedAt',
+          'updated_at',
+          'createdAt',
+          'created_at',
+          'plannedSince', // set by the application, along with the edit already listed
+        ].includes(key)
+      )
         continue;
 
       const val1 = before[key];

@@ -3,7 +3,7 @@ import { JOB_DEFINITIONS } from '../job-definitions';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { UniqueDelivery } from '../../notifications/unique-delivery';
-import { endOfDay, startOfDay, subDays } from 'date-fns';
+import { addDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import type { SchedulerJob } from '../scheduler.interface';
 import { PrismaService } from '../../prisma';
 import { SettingsService } from '../../settings/settings.service';
@@ -63,7 +63,10 @@ export class ReminderNotificationJob implements SchedulerJob {
     const longestOffset = Math.max(
       ...rows.map((row) => row.reminderOffsetMinutes),
     );
-    const rangeEnd = endOfDay(new Date(tick + longestOffset * 60_000));
+    // One more day: in the Americas the occurrence of the day is stored under the next UTC day.
+    const rangeEnd = endOfDay(
+      addDays(new Date(tick + longestOffset * 60_000), 1),
+    );
 
     const tasks = new Map(rows.map((row) => [row.taskId, row.task]));
 

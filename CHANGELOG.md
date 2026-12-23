@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Accounts without a site** see no task instead of the tasks of every site, and a message invites them to ask for one.
 - **Managers and shared accounts:** a manager changes the name, email or role of an account, resets its password, deletes or restores it only when they manage all its sites. Its sites and teams can still be arranged by any of its managers.
 - **`POST /status` and `DELETE /status`** follow the rules of the board: assigned people only, and a completed status is changed by an administrator.
+- **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC.
+- **Recurrence from the last completion:** the occurrence is due within the time window of its day, and skips weekends and holidays when the task does. It was missed as soon as it appeared.
 
 ### Fixed
 
@@ -34,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sites:** tasks, statuses, schedules and delegations of another site are out of reach whatever the route, and members are added only from the sites of the manager.
 - **Webhook called with an API key:** completing or deleting a task works. It failed because a key is not a user.
 - **Analytics** opened without any site no longer fails.
+- **Task put back in service, restored or rescheduled:** the days before are no longer marked as missed. Neither are those before the creation of a task that starts in the past. This adds a nullable column to the database.
+- **Yearly tasks over several months** stay on the board until their deadline and are marked as missed after it. A period from November to January ends in January.
+- **American time zones:** the task of the day is on the board from the opening of its window instead of the evening, reminders are sent before the deadline, and today is accepted as a start date.
+- **Skipped or moved occurrence:** a weekly or monthly one no longer comes back on the days after, and a moved one with a checklist can be validated on its new day.
+- **Two delegations of a task at the same time** are both recognised.
+- **Task details:** the grace period was shown in hours, it is in minutes.
 
 ### Security
 

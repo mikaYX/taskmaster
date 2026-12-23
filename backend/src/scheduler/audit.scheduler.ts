@@ -4,11 +4,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { UniqueDelivery } from '../notifications/unique-delivery';
-import { endOfDay, startOfDay, subDays } from 'date-fns';
+import { addDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma';
 import { SettingsService } from '../settings/settings.service';
-import { InstanceService, occurrenceDay } from '../tasks/instance.service';
+import {
+  InstanceService,
+  longestPeriod,
+  occurrenceDay,
+  plannedSince,
+} from '../tasks/instance.service';
 import { columnOfDay, dayOfColumn } from '../common/utils/date.utils';
 import { loadPlanningContext } from '../tasks/planning-context';
 import { isWithinAlertCatchUp } from './alert-catch-up';
@@ -41,8 +46,11 @@ export class AuditScheduler {
     const now = new Date();
     const startedAt = Date.now();
     const auditStart = subDays(startOfDay(now), 90); // Look back 90 days max
-    // Inclure aujourd'hui pour que les tâches dont la fenêtre est dépassée (ex. 18h) passent en MISSING
-    const auditEnd = endOfDay(now);
+    // Inclure aujourd'hui pour que les tâches dont la fenêtre est dépassée (ex. 18h) passent en MISSING.
+    // One more day: in the Americas the occurrence of the day is stored under the next UTC day.
+    const auditEnd = endOfDay(addDays(now, 1));
+    // A yearly task can start long before the 90 days and only end now.
+    const yearlyStart = subDays(auditStart, 366);
 
     const tasks = await this.prisma.client.task.findMany({
       where: {
@@ -55,8 +63,8 @@ export class AuditScheduler {
         overrides: {
           where: {
             OR: [
-              { originalDate: { gte: auditStart, lte: auditEnd } },
-              { targetDate: { gte: auditStart, lte: auditEnd } },
+              { originalDate: { gte: yearlyStart, lte: auditEnd } },
+              { targetDate: { gte: yearlyStart, lte: auditEnd } },
             ],
           },
         },
@@ -68,11 +76,25 @@ export class AuditScheduler {
       return;
     }
 
+    /** From when the occurrences of a task are read. */
+    const startOf = (task: (typeof tasks)[number]) =>
+      longestPeriod(task) > 90 ? yearlyStart : auditStart;
+
     // Fetch every existing status of the window at once, keyed by task then YYYY-MM-DD.
     const existingStatuses = await this.prisma.client.status.findMany({
       where: {
         taskId: { in: tasks.map((task) => task.id) },
-        instanceDate: { gte: auditStart, lte: auditEnd },
+        OR: [
+          { instanceDate: { gte: auditStart, lte: auditEnd } },
+          {
+            taskId: {
+              in: tasks
+                .filter((task) => startOf(task) < auditStart)
+                .map((task) => task.id),
+            },
+            instanceDate: { gte: yearlyStart, lt: auditStart },
+          },
+        ],
       },
       select: { taskId: true, instanceDate: true, status: true },
     });
@@ -105,15 +127,12 @@ export class AuditScheduler {
     } = await loadPlanningContext(this.prisma.client, this.settings);
 
     for (const task of tasks) {
-      const fromCompletionCtx = await fromCompletion(
-        task,
-        auditStart,
-        auditEnd,
-      );
+      const taskStart = startOf(task);
+      const fromCompletionCtx = await fromCompletion(task, taskStart, auditEnd);
 
       const virtuals = this.instanceService.computeInstances(
         task,
-        auditStart,
+        taskStart,
         auditEnd,
         countryForSite(task.siteId),
         fromCompletionCtx,
@@ -122,6 +141,7 @@ export class AuditScheduler {
       );
 
       const statusDates = statusDatesByTask.get(task.id) ?? new Set<string>();
+      const planned = plannedSince(task);
 
       // Compare
       for (const v of virtuals) {
@@ -129,6 +149,13 @@ export class AuditScheduler {
           v.periodEnd || new Date(new Date(v.date).setHours(23, 59, 59, 999));
 
         if (now <= periodEnd) continue;
+        // Older than the 90 days: only followed since the rules allow it, never for the past.
+        if (
+          taskStart < auditStart &&
+          v.date < auditStart &&
+          (!rulesSince || periodEnd < rulesSince || periodEnd < task.createdAt)
+        )
+          continue;
         // Rows written before the update are under the UTC day of the occurrence.
         const day = occurrenceDay(v, task);
         const former = dayOfColumn(v.date);
@@ -140,6 +167,8 @@ export class AuditScheduler {
         const dateKey = isFormer ? former : day;
         const key = `${task.id}:${dateKey}`;
         if (!statusDates.has(dateKey)) {
+          // Due before the task was created, restored, put back in service or rescheduled.
+          if (planned && periodEnd < planned) continue;
           try {
             await this.prisma.client.status.create({
               data: {

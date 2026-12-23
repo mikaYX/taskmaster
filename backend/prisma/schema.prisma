@@ -246,6 +246,8 @@ model Task {
   isContinuousBlock       Boolean                  @default(false) @map("is_continuous_block")
   /// When true the task is left out of every analytics view and report (it still runs and notifies).
   excludeFromAnalytics    Boolean                  @default(false) @map("exclude_from_analytics")
+  /// Created, restored, put back in service or rescheduled then: nothing due before is missed.
+  plannedSince            DateTime?                @map("planned_since")
   name                    String                   @db.VarChar(255)
   priority                String                   @default("MEDIUM") @db.VarChar(50)
   project                 String?                  @db.VarChar(255)

@@ -198,6 +198,8 @@ describe('TasksService', () => {
         data: {
           deletedAt: null,
           deletedBy: null,
+          // Nothing was due while it was deleted.
+          plannedSince: expect.any(Date),
         },
       });
 

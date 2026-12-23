@@ -119,7 +119,7 @@ The same panel lists active and planned delegations. Removing one gives the task
 | Step | What you set |
 | --- | --- |
 | 1. Definition | Name, priority, procedure (link or file), description, periodicity (daily, weekly, monthly, yearly or custom) and an optional checklist |
-| 2. Scheduling | Start date, skip weekends, holidays and closures, interval, time zone, due offset, recurrence mode (on schedule, or from the last completion) and the time window |
+| 2. Scheduling | Start date, skip weekends, holidays and closures, interval, time zone, grace period (extra minutes after the end of the window), recurrence mode (on schedule, or from the last completion) and the time window |
 | 3. Assignment | Users and/or groups |
 | 4. Notifications | Channels, and when to alert: on failure, when missed, or as a reminder before the due time |
 | 5. Review & Create | Summary and the next five occurrences |

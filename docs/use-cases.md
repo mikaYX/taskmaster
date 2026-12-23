@@ -29,7 +29,7 @@ Typical task definitions, to copy or adapt. The **Rule** column is the recurrenc
 - With a start date on January 1st, the quarterly rule produces January 1st, April 1st, July 1st and October 1st.
 
 **Recurrence from the last completion.**
-- Set the recurrence mode to **From Completion** when the next occurrence must follow the last success rather than the calendar. Example: a filter replaced every 30 days of use.
+- Set the recurrence mode to **From Completion** when the next occurrence must follow the last success rather than the calendar. Example: a filter replaced every 30 days of use. The occurrence is due within the time window of its day, moved to the next working day when the task skips weekends or holidays. Once missed, it waits for an administrator to record it: the next one is counted from there.
 
 ## Several sites
 

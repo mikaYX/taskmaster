@@ -18,14 +18,17 @@ import { PrismaService } from '../prisma';
 import { ConfigService } from '@nestjs/config';
 import { SettingsService } from '../settings/settings.service';
 import { formatInTimeZone } from 'date-fns-tz';
-import { subDays } from 'date-fns';
+import { addDays, subDays } from 'date-fns';
 import {
   dayBounds,
   InstanceService,
+  longestPeriod,
   occurrenceDay,
+  plannedSince,
   VirtualInstance,
 } from './instance.service';
-import { dayOfColumn } from '../common/utils/date.utils';
+import { dayIn, dayOfColumn } from '../common/utils/date.utils';
+import { changesSchedule } from './schedule-change';
 import {
   CreateTaskDto,
   UpdateTaskDto,
@@ -324,23 +327,18 @@ export class TasksService {
             group: { select: { id: true, name: true } },
           },
         },
-        overrides: {
-          where: {
-            OR: [
-              { originalDate: { gte: startDate, lte: endDate } },
-              { targetDate: { gte: startDate, lte: endDate } },
-            ],
-          },
-        },
+        // All of them: the occurrence shown today may have been skipped or moved on its
+        // first day, well before the range.
+        overrides: true,
       },
     });
 
-    // Fetch statuses over the extended generation window (startDate - 31 days) so that
-    // instances whose occurrence date falls before the view range but whose period
-    // overlaps it (e.g. weekly tasks) correctly pick up their MISSING/SUCCESS status.
-    const statusFetchStart = new Date(
-      startDate.getTime() - 31 * 24 * 60 * 60 * 1000,
-    );
+    // An occurrence shown in the range can have started a week, a month or, for a yearly
+    // task, up to a year before it. Its status is stored under that first day.
+    const generationStartOf = (task: (typeof tasks)[number]) =>
+      subDays(startDate, longestPeriod(task));
+    const statusFetchEnd = addDays(endDate, 1);
+    const longPeriods = tasks.filter((task) => longestPeriod(task) > 31);
     // Only the statuses of the tasks this caller can see.
     const statuses =
       tasks.length === 0
@@ -348,7 +346,24 @@ export class TasksService {
         : await this.prisma.client.status.findMany({
             where: {
               taskId: { in: tasks.map((task) => task.id) },
-              instanceDate: { gte: statusFetchStart, lte: endDate },
+              OR: [
+                {
+                  instanceDate: {
+                    gte: subDays(startDate, 31),
+                    lte: statusFetchEnd,
+                  },
+                },
+                {
+                  taskId: { in: longPeriods.map((task) => task.id) },
+                  instanceDate: {
+                    gte: subDays(
+                      startDate,
+                      Math.max(31, ...longPeriods.map(longestPeriod)),
+                    ),
+                    lte: statusFetchEnd,
+                  },
+                },
+              ],
             },
             include: {
               updatedBy: { select: { username: true, fullname: true } },
@@ -366,17 +381,21 @@ export class TasksService {
     let boardItems: import('./dto').BoardItem[] = [];
 
     for (const task of tasks) {
-      const fromCompletionCtx = await fromCompletion(task, startDate, endDate);
-
-      // On remonte de 31 jours pour capturer les tâches en cours à cheval sur la fenêtre
-      const generationStart = new Date(
-        startDate.getTime() - 31 * 24 * 60 * 60 * 1000,
+      const tz = task.timezone || 'UTC';
+      const planned = plannedSince(task);
+      // The whole last day in the time zone of the task: the occurrence of the day is
+      // stored at midnight UTC, which is in the evening in the Americas.
+      const generationEnd = dayBounds(dayIn(endDate, tz), tz).end;
+      const fromCompletionCtx = await fromCompletion(
+        task,
+        startDate,
+        generationEnd,
       );
 
       const instances = this.instanceService.computeInstances(
         task,
-        generationStart,
-        endDate,
+        generationStartOf(task),
+        generationEnd,
         countryForSite(task.siteId),
         fromCompletionCtx,
         windowDefaults,
@@ -384,7 +403,6 @@ export class TasksService {
       );
 
       for (const inst of instances) {
-        const tz = task.timezone || 'UTC';
         // Format the date using task's timezone instead of applying UTC `.toISOString()` blindly
         const instanceDateStr = formatInTimeZone(inst.date, tz, 'yyyy-MM-dd');
         const originalDateStr = formatInTimeZone(
@@ -400,6 +418,8 @@ export class TasksService {
         const pEnd = inst.periodEnd ?? inst.date;
         // Garde l'instance si sa période chevauche [startDate, endDate]
         if (pEnd < startDate || pStart > endDate) continue;
+        // Never asked for: due before the task was created, restored or rescheduled.
+        if (!status && planned && pEnd < planned) continue;
 
         boardItems.push({
           taskId: task.id,
@@ -752,6 +772,7 @@ export class TasksService {
             : null,
         isContinuousBlock: dto.isContinuousBlock ?? false,
         excludeFromAnalytics: dto.excludeFromAnalytics ?? false,
+        plannedSince: new Date(),
       } as unknown as Prisma.TaskCreateInput,
       include: this.includeRelations,
     });
@@ -882,6 +903,8 @@ export class TasksService {
         isContinuousBlock: updates.isContinuousBlock,
         // undefined keeps the stored value: an unrelated edit never loses the option.
         excludeFromAnalytics: updates.excludeFromAnalytics,
+        // The new days are due from now on: those of the past were never asked for.
+        plannedSince: changesSchedule(task, updates) ? new Date() : undefined,
       } as unknown as Prisma.TaskUpdateInput,
       include: this.includeRelations,
     });
@@ -990,6 +1013,7 @@ export class TasksService {
       data: {
         deletedAt: null,
         deletedBy: null,
+        plannedSince: new Date(),
       },
     });
 
@@ -1036,10 +1060,18 @@ export class TasksService {
 
   /** Reactivate task (clear activeUntil). */
   async reactivate(id: number): Promise<TaskResponseDto> {
-    await this.verifyExists(id);
+    const stored = await this.prisma.client.task.findUnique({
+      where: { id, ...reachableSites(this.prisma) },
+      select: { activeUntil: true },
+    });
+    if (!stored) throw new NotFoundException(`Task ${id} not found`);
     const task = await this.prisma.client.task.update({
       where: { id },
-      data: { activeUntil: null },
+      data: {
+        activeUntil: null,
+        // Nothing was due while it was out of service.
+        ...(stored.activeUntil ? { plannedSince: new Date() } : {}),
+      },
       include: this.includeRelations,
     });
 
@@ -1260,7 +1292,11 @@ export class TasksService {
     // Fetch task and compute instance to check window boundaries
     const task = await this.prisma.client.task.findUnique({
       where: { id: taskId },
-      include: this.includeRelations,
+      // Without the exceptions, a moved occurrence would be looked for on its first day.
+      include: { ...this.includeRelations, overrides: true },
+    });
+    const existing = await this.prisma.client.status.findUnique({
+      where: { taskId_instanceDate: { taskId, instanceDate: date } },
     });
 
     const hasChecklist =
@@ -1283,7 +1319,7 @@ export class TasksService {
     }
 
     if (task) {
-      const { countryForSite, windowDefaults, rulesFor } =
+      const { countryForSite, windowDefaults, fromCompletion, rulesFor } =
         await loadPlanningContext(this.prisma.client, this.settings);
 
       // The whole day in the time zone of the task: its occurrence is rarely at midnight UTC.
@@ -1291,18 +1327,23 @@ export class TasksService {
       const { start, end } = day
         ? dayBounds(day, task.timezone || 'UTC')
         : { start: date, end: date };
+      const context = day ? await fromCompletion(task, start, end) : undefined;
       const instance = [
         ...this.instanceService.computeInstances(
           task,
           start,
           end,
           countryForSite(task.siteId),
-          undefined,
+          // The one being closed is the one in progress: it does not block itself.
+          context && { ...context, hasRunningInstance: false },
           windowDefaults,
           rulesFor(task),
         ),
       ].find((i) => occurrenceDay(i, task) === day);
-      if (extended && !instance)
+      // A task planned from its completion only knows the next one: the one already
+      // recorded for this day did exist, and an administrator can correct it.
+      const recorded = !!context && !!existing;
+      if (extended && !instance && !recorded)
         throw new BadRequestException(
           'No scheduled occurrence exists for this date',
         );
@@ -1320,10 +1361,6 @@ export class TasksService {
     }
 
     // Check existing status for permission control
-    const existing = await this.prisma.client.status.findUnique({
-      where: { taskId_instanceDate: { taskId, instanceDate: date } },
-    });
-
     const terminalStatuses: string[] = ['SUCCESS', 'FAILED', 'MISSING'];
 
     if (!['ADMIN', 'SUPER_ADMIN'].includes(userRole)) {

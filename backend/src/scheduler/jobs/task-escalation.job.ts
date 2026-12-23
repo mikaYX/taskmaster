@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { endOfDay, startOfDay, subDays } from 'date-fns';
+import { addDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { JobRunner } from '../job-runner.service';
 import { JOB_DEFINITIONS } from '../job-definitions';
 import type { SchedulerJob } from '../scheduler.interface';
@@ -54,7 +54,8 @@ export class TaskEscalationJob implements SchedulerJob {
 
     const now = new Date();
     const rangeStart = subDays(startOfDay(now), LOOK_BACK_DAYS);
-    const rangeEnd = endOfDay(now);
+    // One more day: in the Americas the occurrence of the day is stored under the next UTC day.
+    const rangeEnd = endOfDay(addDays(now, 1));
     const taskIds = rows.map((row) => row.taskId);
     const where = {
       taskId: { in: taskIds },

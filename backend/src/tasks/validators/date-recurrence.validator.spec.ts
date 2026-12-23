@@ -1,4 +1,4 @@
-import { startOfDay, subDays, subMonths, subWeeks, subYears } from 'date-fns';
+import { subDays, subMonths, subWeeks, subYears } from 'date-fns';
 import { IsValidRecurrenceDateConstraint } from './date-recurrence.validator';
 
 describe('IsValidRecurrenceDateConstraint', () => {
@@ -8,13 +8,47 @@ describe('IsValidRecurrenceDateConstraint', () => {
     validator = new IsValidRecurrenceDateConstraint();
   });
 
+  /** Today as the form sends it. */
+  const todayText = () => new Date().toISOString().slice(0, 10);
+
   describe('DAILY recurrence', () => {
+    afterEach(() => jest.useRealTimers());
+
     it('should accept today as startDate', () => {
-      const today = startOfDay(new Date());
+      const today = todayText();
       const result = validator.validate(today, {
         object: { recurrence: 'DAILY', startDate: today },
       } as any);
       expect(result).toBe(true);
+    });
+
+    it.each([
+      // 20:30 on the 10th in New York is already the 11th in UTC.
+      ['America/New_York', '2026-06-11T00:30:00Z', '2026-06-10', true],
+      ['America/New_York', '2026-06-11T00:30:00Z', '2026-06-09', false],
+      // 00:30 on the 11th in Paris is still the 10th in UTC.
+      ['Europe/Paris', '2026-06-10T22:30:00Z', '2026-06-11', true],
+      ['Europe/Paris', '2026-06-10T22:30:00Z', '2026-06-10', false],
+      [undefined, '2026-06-10T22:30:00Z', '2026-06-10', true],
+      ['Nowhere/Land', '2026-06-10T22:30:00Z', '2026-06-10', true],
+    ])(
+      'reads today in the time zone of the task (%s, at %s, %s: %s)',
+      (timezone, now, startDate, accepted) => {
+        jest.useFakeTimers().setSystemTime(new Date(now));
+        expect(
+          validator.validate(startDate, {
+            object: { periodicity: 'daily', startDate, timezone },
+          } as any),
+        ).toBe(accepted);
+      },
+    );
+
+    it('leaves a date that cannot be read to its own validator', () => {
+      expect(
+        validator.validate('soon', {
+          object: { periodicity: 'daily', startDate: 'soon' },
+        } as any),
+      ).toBe(true);
     });
 
     it('should reject yesterday as startDate', () => {
@@ -82,7 +116,7 @@ describe('IsValidRecurrenceDateConstraint', () => {
 
   describe('CUSTOM recurrence (CRON)', () => {
     it('should accept today as dueDate', () => {
-      const today = startOfDay(new Date());
+      const today = todayText();
       const result = validator.validate(today, {
         object: { periodicity: 'CRON', dueDate: today },
       } as any);

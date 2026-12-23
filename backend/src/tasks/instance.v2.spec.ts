@@ -61,8 +61,8 @@ describe('InstanceService V2 Hardening', () => {
 
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].periodEnd?.toISOString()).toBe(
-        '2024-01-01T11:00:00.000Z',
-      ); // 10:00 + 1h
+        '2024-01-01T19:00:00.000Z',
+      ); // the window closes at 18:00, + 1h
     });
 
     it('should set periodEnd = date if dueOffset is 0', () => {

@@ -169,9 +169,14 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
     expect(
       await rows(
         'tasks',
-        "- 'execution_checklist' - 'exclude_from_analytics' - 'skip_closures'",
+        "- 'execution_checklist' - 'exclude_from_analytics' - 'skip_closures' - 'planned_since'",
       ),
     ).toEqual(legacy.tasks);
+    // Empty for the tasks of before: nothing changes for them.
+    expect(
+      (await pool.query('SELECT 1 FROM tasks WHERE planned_since IS NOT NULL'))
+        .rowCount,
+    ).toBe(0);
     expect(await rows('statuses', "- 'execution_record'")).toEqual(
       legacy.statuses,
     );

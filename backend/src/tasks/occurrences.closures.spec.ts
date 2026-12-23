@@ -194,7 +194,10 @@ describe('closures', () => {
   });
 
   it('postpones a task that restarts from its completion', () => {
-    const input = task({ recurrenceMode: 'FROM_COMPLETION' });
+    const input = task({
+      recurrenceMode: 'FROM_COMPLETION',
+      skipWeekends: false,
+    });
     const [next] = [
       ...service.computeInstances(
         input,
@@ -211,6 +214,36 @@ describe('closures', () => {
     ];
     expect(occurrenceDay(next, input)).toBe('2027-01-02');
   });
+
+  it.each([
+    ['the days off it skips', {}, '2026-06-15'],
+    ['no day off when it skips none', { skipWeekends: false }, '2026-06-13'],
+  ])(
+    'restarts a task from its completion after %s',
+    (_name, options, expected) => {
+      // Done on a Friday: the next day is a Saturday.
+      const input = task({ recurrenceMode: 'FROM_COMPLETION', ...options });
+      const next = (since?: Date) => [
+        ...service.computeInstances(
+          input,
+          new Date('2026-06-01'),
+          new Date('2026-06-30'),
+          'FR',
+          {
+            lastTerminalDate: new Date('2026-06-12T10:00:00Z'),
+            hasRunningInstance: false,
+          },
+          undefined,
+          { since },
+        ),
+      ];
+      expect(occurrenceDay(next()[0], input)).toBe(expected);
+      // The history keeps the day it had.
+      expect(
+        occurrenceDay(next(new Date('2026-06-20T00:00:00Z'))[0], input),
+      ).toBe('2026-06-13');
+    },
+  );
 
   it('stops on an endless closure', () => {
     const weekly = task({ rrule: 'FREQ=WEEKLY;BYDAY=MO' });
