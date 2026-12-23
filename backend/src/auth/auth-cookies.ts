@@ -61,6 +61,43 @@ export function clearRefreshCookie(res: Response, isProd: boolean): void {
   );
 }
 
+/*
+ * A sign-in at a provider is tied to the browser that starts it: the state alone could be
+ * finished in another person's browser. One cookie per state, so that two tabs do not
+ * cancel each other. Lax, because the provider is what sends the browser back; SAML
+ * answers with a cross-site POST, which no such cookie follows.
+ */
+const ssoStateName = (state: string) => `sso_state.${state}`;
+const ssoStateOptions = (isProd: boolean): CookieOptions => ({
+  ...buildCookieOptions(isProd, '/api/auth', 5 * 60 * 1000),
+  sameSite: 'lax',
+});
+
+export function setSsoStateCookie(
+  res: Response,
+  loginUrl: string,
+  isProd: boolean,
+): void {
+  const state = new URL(loginUrl).searchParams.get('state');
+  if (state) {
+    res.cookie(ssoStateName(state), '1', ssoStateOptions(isProd));
+  }
+}
+
+/** False when this browser did not start the sign-in the state belongs to. */
+export function takeSsoStateCookie(
+  req: Request,
+  res: Response,
+  state: unknown,
+  isProd: boolean,
+): boolean {
+  // Without a state there is nothing to tie: the provider service refuses the return.
+  if (typeof state !== 'string' || !state) return true;
+  if (!req.cookies?.[ssoStateName(state)]) return false;
+  res.clearCookie(ssoStateName(state), ssoStateOptions(isProd));
+  return true;
+}
+
 export function getAccessTokenFromCookie(req: Request): string | null {
   return req.cookies?.[ACCESS_COOKIE_NAME] ?? null;
 }

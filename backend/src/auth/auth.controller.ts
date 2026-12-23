@@ -39,6 +39,8 @@ import {
   setAccessCookie as applyAccessCookie,
   setRefreshCookie as applyRefreshCookie,
   clearAccessCookie as removeAccessCookie,
+  setSsoStateCookie,
+  takeSsoStateCookie,
   clearRefreshCookie as removeRefreshCookie,
 } from './auth-cookies';
 
@@ -105,6 +107,14 @@ export class AuthController {
   }
 
   /** Clears the access token cookie (logout / auth failure). */
+  private assertSameBrowser(req: Request, res: Response): void {
+    if (!takeSsoStateCookie(req, res, req.query.state, this.isProd)) {
+      throw new UnauthorizedException(
+        'This sign-in was not started in this browser, or took too long. Start it again from the Taskmaster sign-in page, at the address set in BACKEND_URL.',
+      );
+    }
+  }
+
   private clearAccessCookie(res: Response): void {
     removeAccessCookie(res, this.isProd);
   }
@@ -320,6 +330,7 @@ export class AuthController {
   ) {
     const redirectUri = backendApiUrl(`/auth/external/callback/${provider}`);
     const url = await this.oidcService.getLoginUrl(provider, redirectUri);
+    setSsoStateCookie(res, url, this.isProd);
     res.redirect(url);
   }
 
@@ -331,6 +342,7 @@ export class AuthController {
   ) {
     const redirectUri = backendApiUrl(`/auth/external/callback/${provider}`);
     const fullUrl = `${req.protocol}://${req.get('host')}${req.url}`;
+    this.assertSameBrowser(req, res);
     const profile = await this.oidcService.handleCallback(
       provider,
       redirectUri,
@@ -359,6 +371,7 @@ export class AuthController {
   async azureLogin(@Req() req: Request, @Res() res: Response) {
     const redirectUri = backendApiUrl('/auth/azure/callback');
     const url = await this.azureAdService.getLoginUrl(redirectUri);
+    setSsoStateCookie(res, url, this.isProd);
     res.redirect(url);
   }
 
@@ -369,6 +382,7 @@ export class AuthController {
     const code = req.query.code as string;
     const state = req.query.state as string;
 
+    this.assertSameBrowser(req, res);
     const profile = await this.azureAdService.handleCallback(
       code,
       state,

@@ -184,7 +184,7 @@ export class OidcService implements OnModuleInit {
     }
   }
 
-  // state + nonce are generated and stored server-side in Redis
+  // state, nonce and the PKCE verifier are generated and stored server-side in Redis
   async getLoginUrl(provider: string, redirectUri: string): Promise<string> {
     const client = await this.getClient(provider);
 
@@ -200,10 +200,12 @@ export class OidcService implements OnModuleInit {
 
     const state = generators.state();
     const nonce = generators.nonce();
+    // PKCE: the code the provider returns is worth nothing without this.
+    const codeVerifier = generators.codeVerifier();
 
     await this.redis.set(
       `oidc:state:${state}`,
-      JSON.stringify({ nonce, redirectUri }),
+      JSON.stringify({ nonce, redirectUri, codeVerifier }),
       'EX',
       STATE_TTL,
     );
@@ -213,6 +215,8 @@ export class OidcService implements OnModuleInit {
       redirect_uri: redirectUri,
       state,
       nonce,
+      code_challenge: generators.codeChallenge(codeVerifier),
+      code_challenge_method: 'S256',
     };
 
     if (provider === 'google') {
@@ -256,6 +260,7 @@ export class OidcService implements OnModuleInit {
     const parsedStored = JSON.parse(stored) as {
       nonce: string;
       redirectUri: string;
+      codeVerifier?: string;
     };
     const nonce = parsedStored.nonce;
     const storedRedirectUri = parsedStored.redirectUri;
@@ -272,6 +277,7 @@ export class OidcService implements OnModuleInit {
       const tokenSet: TokenSet = await client.callback(redirectUri, params, {
         state,
         nonce,
+        code_verifier: parsedStored.codeVerifier,
       });
 
       const claims = tokenSet.claims();

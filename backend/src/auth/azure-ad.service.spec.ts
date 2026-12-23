@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+import { ConfidentialClientApplication } from '@azure/msal-node';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AzureAdService } from './azure-ad.service';
 import { SettingsService } from '../settings/settings.service';
@@ -103,6 +105,19 @@ describe('AzureAdService', () => {
       expect(setArgs[0]).toMatch(/^azure-state:/);
       expect(setArgs[2]).toBe('EX');
       expect(setArgs[3]).toBe(300);
+
+      const client = (
+        ConfidentialClientApplication as jest.Mock
+      ).mock.results.at(-1)!.value;
+      const { codeVerifier } = JSON.parse(setArgs[1]);
+      expect(client.getAuthCodeUrl).toHaveBeenCalledWith(
+        expect.objectContaining({
+          codeChallenge: createHash('sha256')
+            .update(codeVerifier)
+            .digest('base64url'),
+          codeChallengeMethod: 'S256',
+        }),
+      );
     });
   });
 
@@ -143,6 +158,7 @@ describe('AzureAdService', () => {
         JSON.stringify({
           nonce: 'real-nonce',
           redirectUri: 'http://localhost/cb',
+          codeVerifier: 'real-verifier',
         }),
       );
 
@@ -152,6 +168,12 @@ describe('AzureAdService', () => {
         'http://localhost/cb',
       );
 
+      const client = (
+        ConfidentialClientApplication as jest.Mock
+      ).mock.results.at(-1)!.value;
+      expect(client.acquireTokenByCode).toHaveBeenCalledWith(
+        expect.objectContaining({ codeVerifier: 'real-verifier' }),
+      );
       expect(redis.get).toHaveBeenCalledWith('azure-state:real-state');
       expect(redis.del).toHaveBeenCalledWith('azure-state:real-state');
       expect(profile.email).toBe('testu@example.com');

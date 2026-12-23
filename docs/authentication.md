@@ -81,6 +81,8 @@ Each provider has a form under Settings → Authentication. Fill it in, save, th
 1. In your identity provider, create a client with the generic OIDC callback URL above.
 2. In Taskmaster, set the **issuer URL**, the **client ID**, the **client secret**, the **scopes** (usually `openid email profile`) and the name shown on the sign-in button.
 
+A sign-in at Google, Azure AD or an OIDC provider uses PKCE and can only be finished by the browser that started it: start it at the address set in `BACKEND_URL`, not at another name or IP of the same server.
+
 The issuer must resolve to a public IP. For a provider on the internal network, set `OIDC_ALLOW_PRIVATE_IPS=true`.
 
 ### Generic SAML 2.0

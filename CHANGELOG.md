@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Google, Azure AD and OIDC sign-ins** use PKCE and can only be finished by the browser that started them. The sign-in must start at the address set in `BACKEND_URL`.
 - **SAML:** an assertion is accepted once. A provider that sends no expiry date on its assertions is refused.
 - **SSO accounts** (Azure AD, Google, OIDC, SAML) are recognised by the identifier the provider gives the person, no longer by their user name. Existing accounts are tied at their next sign-in when the e-mail address matches. SAML requests no longer ask for an e-mail NameID: the provider chooses its format ([how it works](docs/authentication.md#how-an-sso-account-is-recognised)).
 - **Required MFA:** where MFA is required (Settings → Authentication), local and LDAP accounts without it now set it up at their next visit, before anything else. The setting was displayed but not applied. SSO accounts keep the rules of their identity provider.

@@ -14,6 +14,9 @@ import {
 import { mockState } from './mock-state';
 import { SettingsService } from '../src/settings/settings.service';
 
+/** The cookie of the browser that started the sign-in whose state the tests store. */
+const STARTED_HERE = 'sso_state.mock-state=1';
+
 jest.mock('openid-client', () => {
   return {
     Issuer: {
@@ -38,6 +41,8 @@ jest.mock('openid-client', () => {
     generators: {
       nonce: jest.fn().mockReturnValue('mock-nonce'),
       state: jest.fn().mockReturnValue('mock-state'),
+      codeVerifier: jest.fn().mockReturnValue('mock-verifier'),
+      codeChallenge: jest.fn().mockReturnValue('mock-challenge'),
     },
     custom: { setHttpOptionsDefaults: jest.fn() },
   };
@@ -225,6 +230,30 @@ describe('Auth Flow Non-Regression (E2E)', () => {
       expect(res.header.location).toContain(
         'https://accounts.google.com/o/oauth2/v2/auth?state=mock-state',
       );
+      expect(res.get('Set-Cookie')).toEqual([
+        expect.stringMatching(
+          /^sso_state\.mock-state=1;.*Path=\/api\/auth;.*HttpOnly;.*SameSite=Lax$/,
+        ),
+      ]);
+    });
+
+    it('refuses a return in a browser that did not start the sign-in', async () => {
+      const redis = app.get(REDIS_CLIENT);
+      await redis.set(
+        'oidc:state:mock-state',
+        JSON.stringify({
+          nonce: 'mock-nonce',
+          redirectUri: `${process.env.BACKEND_URL || 'http://localhost:3000'}/api/auth/external/callback/google`,
+        }),
+      );
+
+      await request(app.getHttpServer())
+        .get(
+          '/api/auth/external/callback/google?code=mock-code&state=mock-state',
+        )
+        .expect(401);
+      // Nothing was consumed: the person who started it can still finish.
+      expect(await redis.get('oidc:state:mock-state')).not.toBeNull();
     });
 
     it('should handle Google callback and create user', async () => {
@@ -242,6 +271,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         .get(
           '/api/auth/external/callback/google?code=mock-code&state=mock-state',
         )
+        .set('Cookie', STARTED_HERE)
         .expect(302);
       expect(res.header.location).toContain('sso_ticket=');
 
@@ -269,6 +299,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         .get(
           '/api/auth/external/callback/google?code=mock-code&state=mock-state',
         )
+        .set('Cookie', STARTED_HERE)
         .expect(401);
     });
 
@@ -290,6 +321,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         .get(
           '/api/auth/external/callback/google?code=mock-code&state=mock-state',
         )
+        .set('Cookie', STARTED_HERE)
         .expect(401);
     });
   });
@@ -336,6 +368,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
 
       const res = await request(app.getHttpServer())
         .get('/api/auth/azure/callback?code=mock-code&state=mock-state')
+        .set('Cookie', STARTED_HERE)
         .expect(302);
       expect(res.header.location).toContain('sso_ticket=');
 
@@ -360,6 +393,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
       mockState.azureClaims.email = 'multi@azure.com';
       await request(app.getHttpServer())
         .get('/api/auth/azure/callback?code=mock-code&state=mock-state')
+        .set('Cookie', STARTED_HERE)
         .expect(302);
 
       const user = await prisma.client.user.findFirst({
@@ -381,6 +415,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         mockState.azureClaims.email = email;
         await request(app.getHttpServer())
           .get('/api/auth/azure/callback?code=mock-code&state=mock-state')
+          .set('Cookie', STARTED_HERE)
           .expect(302);
       };
       const tag = Date.now().toString(36);
@@ -409,6 +444,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
       delete mockState.azureClaims.email;
       await request(app.getHttpServer())
         .get('/api/auth/azure/callback?code=mock-code&state=mock-state')
+        .set('Cookie', STARTED_HERE)
         .expect(401);
     });
   });

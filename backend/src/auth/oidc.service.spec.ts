@@ -14,6 +14,8 @@ jest.mock('openid-client', () => {
     generators: {
       state: jest.fn().mockReturnValue('mock-state'),
       nonce: jest.fn().mockReturnValue('mock-nonce'),
+      codeVerifier: jest.fn().mockReturnValue('mock-verifier'),
+      codeChallenge: jest.fn().mockReturnValue('mock-challenge'),
     },
     custom: {
       setHttpOptionsDefaults: jest.fn(),
@@ -281,15 +283,19 @@ describe('OidcService', () => {
         JSON.stringify({
           nonce: 'mock-nonce',
           redirectUri: 'http://localhost/cb',
+          codeVerifier: 'mock-verifier',
         }),
         'EX',
         300,
       );
+      expect(generators.codeChallenge).toHaveBeenCalledWith('mock-verifier');
       expect(mockClientInstance.authorizationUrl).toHaveBeenCalledWith({
         scope: 'openid email',
         redirect_uri: 'http://localhost/cb',
         state: 'mock-state',
         nonce: 'mock-nonce',
+        code_challenge: 'mock-challenge',
+        code_challenge_method: 'S256',
       });
     });
 
@@ -321,6 +327,8 @@ describe('OidcService', () => {
         redirect_uri: 'http://localhost/cb',
         state: 'mock-state',
         nonce: 'mock-nonce',
+        code_challenge: 'mock-challenge',
+        code_challenge_method: 'S256',
         hd: 'example.com',
       });
     });
@@ -358,6 +366,7 @@ describe('OidcService', () => {
         JSON.stringify({
           nonce: 'real-nonce',
           redirectUri: 'http://localhost/cb',
+          codeVerifier: 'real-verifier',
         }),
       );
 
@@ -372,7 +381,11 @@ describe('OidcService', () => {
       expect(mockClientInstance.callback).toHaveBeenCalledWith(
         'http://localhost/cb',
         { code: 'abc', state: 'real-state' },
-        { state: 'real-state', nonce: 'real-nonce' },
+        {
+          state: 'real-state',
+          nonce: 'real-nonce',
+          code_verifier: 'real-verifier',
+        },
       );
       // Username should be trimmed + lowercased
       expect(profile.username).toBe('testu');

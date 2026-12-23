@@ -59,9 +59,18 @@ describe('AuthController OIDC endpoints', () => {
         protocol: 'https',
         get: jest.fn().mockReturnValue('api.example.com'), // Should be ignored
       } as any;
-      const res = { redirect: jest.fn() } as any;
+      const res = { redirect: jest.fn(), cookie: jest.fn() } as any;
 
       await controller.externalLogin('generic', req, res);
+
+      // Lax: the provider is what sends the browser back.
+      expect(res.cookie).toHaveBeenCalledWith('sso_state.abc', '1', {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/api/auth',
+        maxAge: 300_000,
+      });
 
       expect(oidcService.getLoginUrl).toHaveBeenCalledWith(
         'generic',
@@ -97,11 +106,13 @@ describe('AuthController OIDC endpoints', () => {
         protocol: 'https',
         get: jest.fn().mockReturnValue('api.example.com'), // Ignored for redirectUri
         url: '/api/auth/external/callback/generic?code=xyz&state=abc',
+        query: { code: 'xyz', state: 'abc' },
+        cookies: { 'sso_state.abc': '1' },
         headers: { 'user-agent': 'test' },
         ip: '127.0.0.1',
         socket: { remoteAddress: '127.0.0.1' },
       } as any;
-      const res = { redirect: jest.fn() } as any;
+      const res = { redirect: jest.fn(), clearCookie: jest.fn() } as any;
 
       await controller.externalCallback('generic', req, res);
 
@@ -123,6 +134,26 @@ describe('AuthController OIDC endpoints', () => {
         expiresIn: 900,
       });
     });
+  });
+
+  it('refuses a return in a browser that did not start the sign-in', async () => {
+    const req = {
+      protocol: 'https',
+      get: jest.fn().mockReturnValue('api.example.com'),
+      url: '/api/auth/external/callback/generic?code=xyz&state=abc',
+      query: { code: 'xyz', state: 'abc' },
+      cookies: { 'sso_state.other': '1' },
+      headers: {},
+      socket: {},
+    } as any;
+
+    await expect(
+      controller.externalCallback('generic', req, {
+        redirect: jest.fn(),
+        clearCookie: jest.fn(),
+      } as any),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(oidcService.handleCallback).not.toHaveBeenCalled();
   });
 
   describe('POST /auth/external/exchange', () => {

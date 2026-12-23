@@ -8,7 +8,7 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
 import Redis from 'ioredis';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import {
   ConfidentialClientApplication,
   Configuration,
@@ -103,10 +103,12 @@ export class AzureAdService {
 
     const state = randomBytes(32).toString('hex');
     const nonce = randomBytes(32).toString('hex');
+    // PKCE: the code the provider returns is worth nothing without this.
+    const codeVerifier = randomBytes(32).toString('base64url');
 
     await this.redis.set(
       `azure-state:${state}`,
-      JSON.stringify({ nonce, redirectUri }),
+      JSON.stringify({ nonce, redirectUri, codeVerifier }),
       'EX',
       STATE_TTL,
     );
@@ -116,6 +118,10 @@ export class AzureAdService {
       redirectUri,
       state,
       nonce,
+      codeChallenge: createHash('sha256')
+        .update(codeVerifier)
+        .digest('base64url'),
+      codeChallengeMethod: 'S256',
     };
 
     return client.getAuthCodeUrl(authCodeUrlParameters);
@@ -140,6 +146,7 @@ export class AzureAdService {
     const parsedStored = JSON.parse(stored) as {
       nonce: string;
       redirectUri: string;
+      codeVerifier?: string;
     };
 
     if (parsedStored.redirectUri !== redirectUri) {
@@ -157,6 +164,7 @@ export class AzureAdService {
         code,
         redirectUri,
         scopes: ['openid', 'email', 'profile'],
+        codeVerifier: parsedStored.codeVerifier,
       });
     } catch (e) {
       this.logger.error(
