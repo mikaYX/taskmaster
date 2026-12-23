@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadError } from "@/components/load-error";
 import { restoreRecurrence } from "./utils/rrule-parser";
-import { generateRRuleFromForm } from "./utils/rrule-utils";
+import { generateRRuleFromForm, isSameRule } from "./utils/rrule-utils";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Save, ArrowLeft, Bell, CalendarClock, FileText, Loader2, Pencil, Users } from "lucide-react";
@@ -222,7 +222,7 @@ function EditTaskForm({ task }: { task: Task }) {
             if (rrule) {
                 // The form cannot show every rule (days of a daily one, an end...): the saved
                 // rule is only replaced when the recurrence was touched.
-                if (!task.rrule || rrule !== generateRRuleFromForm(formValuesOf(task))) payload.rrule = rrule;
+                if (!task.rrule || !isSameRule(rrule, generateRRuleFromForm(formValuesOf(task)))) payload.rrule = rrule;
             } else if (data.recurrenceMode === 'FROM_COMPLETION') {
                 // If from completion, we must have an RRule (or valid pattern to generate it)
                 toast.error(t('taskEdit.toasts.invalidConfig'), { description: t('taskEdit.toasts.fromCompletionNoRule') });

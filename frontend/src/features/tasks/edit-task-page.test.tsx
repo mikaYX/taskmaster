@@ -31,8 +31,8 @@ vi.mock('./wizard/steps/step-definition', async () => {
     const { useFormContext } = await import('react-hook-form');
     return {
         StepDefinition: () => {
-            const { register } = useFormContext();
-            return <><input aria-label="name" {...register('name')} /><input aria-label="interval" type="number" {...register('interval', { setValueAs: (value: string) => (value ? Number(value) : undefined) })} /></>;
+            const { register, setValue } = useFormContext();
+            return <><button type="button" onClick={() => setValue('startDate', new Date(2090, 10, 3))}>pick 3 November</button><input aria-label="name" {...register('name')} /><input aria-label="interval" type="number" {...register('interval', { setValueAs: (value: string) => (value ? Number(value) : undefined) })} /></>;
         },
     };
 });
@@ -104,6 +104,16 @@ describe('EditTaskPage - keeps what it does not know', () => {
         fireEvent.change(await nameField(), { target: { value: 'Ronde du soir' } });
         const sent = await save();
         expect(sent.name).toBe('Ronde du soir');
+        expect(sent).not.toHaveProperty('rrule');
+    });
+
+    it('leaves it alone when only the start date is changed', async () => {
+        api.getById.mockResolvedValue({ ...task, recurrenceMode: 'ON_SCHEDULE', rrule: 'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR' });
+        open();
+        await nameField();
+        fireEvent.click(screen.getByRole('button', { name: 'pick 3 November' }));
+        const sent = await save();
+        expect(sent.startDate).toBe('2090-11-03');
         expect(sent).not.toHaveProperty('rrule');
     });
 

@@ -1,6 +1,12 @@
 import { RRule } from 'rrule';
 import type { CreateTaskFormValues } from '../schemas/task-creation.schema';
 
+/** Whether two rules say the same thing. Their start is left out: a task has its own date for it. */
+export const isSameRule = (a: string | undefined, b: string | undefined): boolean => {
+    const ruleOf = (rrule = '') => rrule.replace(/^DTSTART[^\n]*\n/, '').replace(/^RRULE:/, '');
+    return ruleOf(a) === ruleOf(b);
+};
+
 /**
  * Generates an RRule string from the Task Wizard form values.
  * Used when RRule V2 is enabled to provide a standard recurrence pattern.
@@ -53,7 +59,10 @@ export const generateRRuleFromForm = (values: Partial<CreateTaskFormValues>): st
             options.freq = RRule.YEARLY;
             options.interval = values.interval || 1;
             break;
-        case 'custom':
+        case 'custom': {
+            // Only what the form shows for this type of rule: a field filled for another one
+            // is still there, and would remove dates without being visible.
+            const shows = (...types: string[]) => !values.customRuleType || types.includes(values.customRuleType);
             if (values.customRuleType === 'every_x_days') {
                 options.freq = RRule.DAILY;
             } else if (values.customRuleType === 'selected_weekdays') {
@@ -66,21 +75,22 @@ export const generateRRuleFromForm = (values: Partial<CreateTaskFormValues>): st
                 options.freq = RRule[(values.customFreq?.toUpperCase() as keyof typeof RRule)] || RRule.DAILY; // Legacy fallback
             }
             options.interval = values.interval || 1;
-            if (values.byWeekday && values.byWeekday.length > 0) {
+            if (shows('selected_weekdays', 'weeks_of_month') && values.byWeekday && values.byWeekday.length > 0) {
                 const isContinuous = values.isContinuousBlock && (values.customRuleType === 'selected_weekdays' || values.customRuleType === 'weeks_of_month');
                 const effectiveWeekdays = isContinuous ? values.byWeekday.slice(0, 1) : values.byWeekday;
                 options.byweekday = effectiveWeekdays.map((d: number) => WEEKDAYS[d]).filter(Boolean);
             }
-            if (values.byMonthDay) {
+            if (shows() && values.byMonthDay) {
                 options.bymonthday = values.byMonthDay;
             }
-            if (values.byYearDay && values.byYearDay.length > 0) {
+            if (shows('days_of_year') && values.byYearDay && values.byYearDay.length > 0) {
                 options.byyearday = values.byYearDay;
             }
-            if (values.bySetPos) {
+            if (shows('weeks_of_month') && values.bySetPos) {
                 options.bysetpos = values.bySetPos;
             }
             break;
+        }
         default:
             return undefined;
     }

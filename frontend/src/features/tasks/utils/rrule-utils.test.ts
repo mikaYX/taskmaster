@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateRRuleFromForm } from './rrule-utils';
+import { generateRRuleFromForm, isSameRule } from './rrule-utils';
 import { RRule } from 'rrule';
 
 describe('rrule-utils', () => {
@@ -156,6 +156,29 @@ describe('rrule-utils', () => {
         expect(rrule).toContain('BYDAY=TU');
         expect(rrule).not.toContain('BYDAY=TU,TH');
         expect(rrule).toContain('BYSETPOS=1');
+    });
+
+    // The day of a former monthly recurrence is still in the form, but no longer on screen.
+    it.each([
+        ['every_x_days', { interval: 3 }, 'FREQ=DAILY;INTERVAL=3'],
+        ['selected_weekdays', { interval: 1, byWeekday: [0] }, 'FREQ=WEEKLY;INTERVAL=1;BYDAY=MO'],
+        ['weeks_of_month', { interval: 1, byWeekday: [4], bySetPos: 3 }, 'FREQ=MONTHLY;INTERVAL=1;BYDAY=FR;BYSETPOS=3'],
+        ['days_of_year', { interval: 1, byYearDay: [1, 150] }, 'FREQ=YEARLY;INTERVAL=1;BYYEARDAY=1,150'],
+    ] as const)('writes only what the form shows for %s', (customRuleType, shown, expected) => {
+        const leftovers = { byMonthDay: 15, byWeekday: [2], bySetPos: 2, byYearDay: [40] };
+        const rrule = generateRRuleFromForm({
+            periodicity: 'custom', customRuleType, startDate: baseDate, ...leftovers, ...shown,
+        } as Parameters<typeof generateRRuleFromForm>[0]);
+        expect(rrule?.split('RRULE:')[1]).toBe(expected);
+    });
+
+    it('compares two rules whatever their first day', () => {
+        const from = (day: string, rule: string) => `DTSTART:${day}T000000Z\nRRULE:${rule}`;
+        const saved = from('20261027', 'FREQ=DAILY;INTERVAL=1');
+        expect(isSameRule(saved, from('20261103', 'FREQ=DAILY;INTERVAL=1'))).toBe(true);
+        expect(isSameRule(saved, 'RRULE:FREQ=DAILY;INTERVAL=1')).toBe(true);
+        expect(isSameRule(saved, from('20261027', 'FREQ=DAILY;INTERVAL=2'))).toBe(false);
+        expect(isSameRule(saved, undefined)).toBe(false);
     });
 });
 
