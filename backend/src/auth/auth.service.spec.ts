@@ -337,6 +337,90 @@ describe('AuthService', () => {
     });
   });
 
+  describe('login() refused and lockout', () => {
+    const account = {
+      id: 3,
+      username: 'sam',
+      authProvider: 'LOCAL',
+      passwordHash: 'hash',
+      groupMemberships: [],
+    };
+    /** Redis as it counts: only what the lockout uses. */
+    let store: Map<string, string>;
+
+    beforeEach(() => {
+      ldapService.authenticate.mockResolvedValue(null);
+      prismaClient.user.findFirst.mockResolvedValue(account);
+      (bcrypt.compare as jest.Mock).mockImplementation(
+        async (password: string) => password === 'right',
+      );
+      store = new Map();
+      mockRedis.get.mockImplementation(
+        async (key: string) => store.get(key) ?? null,
+      );
+      mockRedis.set.mockImplementation(async (key: string, value: string) => {
+        store.set(key, value);
+        return 'OK';
+      });
+      mockRedis.incr.mockImplementation(async (key: string) => {
+        const next = Number(store.get(key) ?? 0) + 1;
+        store.set(key, String(next));
+        return next;
+      });
+      mockRedis.del.mockImplementation(async (key: string) =>
+        store.delete(key) ? 1 : 0,
+      );
+    });
+
+    const attempt = (password: string, name = 'sam', ip = '192.0.2.1') =>
+      service.login(name, password, 'agent', ip);
+
+    it('refuses a wrong password, and says the same for an unknown name', async () => {
+      await expect(attempt('wrong')).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid credentials',
+      });
+      prismaClient.user.findFirst.mockResolvedValue(null);
+      await expect(attempt('wrong', 'nobody')).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid credentials',
+      });
+    });
+
+    it('locks the account after five failures, even with the right password', async () => {
+      for (let i = 0; i < 5; i++)
+        await expect(attempt('wrong')).rejects.toThrow('Invalid credentials');
+
+      await expect(attempt('right')).rejects.toThrow('temporarily locked');
+      // From another address too: the account is what is protected.
+      await expect(attempt('right', 'sam', '192.0.2.9')).rejects.toThrow(
+        'temporarily locked',
+      );
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'lockout:id:sam:blocked',
+        '1',
+        'EX',
+        300,
+      );
+    });
+
+    it('locks the address that tries many accounts', async () => {
+      for (let i = 0; i < 5; i++)
+        await expect(attempt('wrong', `user${i}`)).rejects.toThrow();
+      await expect(attempt('right', 'other')).rejects.toThrow(
+        'temporarily locked',
+      );
+    });
+
+    it('starts from zero after a successful sign-in', async () => {
+      for (let i = 0; i < 4; i++)
+        await expect(attempt('wrong')).rejects.toThrow();
+      await expect(attempt('right')).resolves.toHaveProperty('accessToken');
+      await expect(attempt('wrong')).rejects.toThrow('Invalid credentials');
+      await expect(attempt('right')).resolves.toHaveProperty('accessToken');
+    });
+  });
+
   describe('loginOidc() username normalization', () => {
     it('should use normalized username for both lookup and create', async () => {
       const profile = {

@@ -123,6 +123,47 @@ jobs:
       - name: PostgreSQL execution and rollback checks
         run: npm -w backend run test:execution:postgres
 
+  api-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVER: postgresql://postgres:api-test@127.0.0.1:5432
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: api-test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Each suite empties its tables: one database each, created by the migrations.
+      - name: API end-to-end, including the isolation between sites
+        run: |
+          export DATABASE_URL="$SERVER/taskmaster_e2e"
+          npm -w backend exec -- prisma migrate deploy
+          npm run test:e2e
+      - name: Todos, Kanban and notifications on PostgreSQL
+        if: always()
+        run: |
+          status=0
+          for suite in todos kanban notifications; do
+            export DATABASE_URL="$SERVER/taskmaster_${suite}_test"
+            export "TASKMASTER_${suite^^}_TEST_DATABASE_URL=$DATABASE_URL"
+            npm -w backend exec -- prisma migrate deploy
+            npm -w backend run "test:$suite:postgres" || status=1
+          done
+          exit $status
+
   upgrade-backup-postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

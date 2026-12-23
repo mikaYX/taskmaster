@@ -154,6 +154,9 @@ jobs:
           trivyignores: .trivyignore
           exit-code: '1'
 
+      - name: Start the image and wait for it to answer
+        run: bash scripts/smoke-test-image.sh taskmaster:release
+
       # No `pull` nor `no-cache-filters` here: they would rebuild layers that were not scanned.
       - name: Build and push
         uses: docker/build-push-action@v7

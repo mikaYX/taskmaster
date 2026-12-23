@@ -58,6 +58,17 @@ describe('Guest Restrictions (e2e)', () => {
     return request(app.getHttpServer()).get('/tasks/board').expect(200);
   });
 
+  it('GUEST should not be able to create a task', () => {
+    return request(app.getHttpServer())
+      .post('/tasks')
+      .send({ name: 'x', periodicity: 'daily', startDate: '2026-01-01' })
+      .expect(403);
+  });
+
+  it('GUEST should not be able to delete a task', () => {
+    return request(app.getHttpServer()).delete('/tasks/1').expect(403);
+  });
+
   it('GUEST should not be able to update a task status', () => {
     return request(app.getHttpServer())
       .post('/tasks/1/status')

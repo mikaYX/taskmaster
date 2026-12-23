@@ -23,6 +23,14 @@ if (!process.env.DATABASE_URL) {
     'postgresql://taskmaster:taskmaster_dev@localhost:5432/taskmaster_e2e';
 }
 
+// One exported by mistake must not lose its data either.
+const databaseName = new URL(process.env.DATABASE_URL).pathname.slice(1);
+if (!/(^|_)(e2e|test)(_|$)/.test(databaseName)) {
+  throw new Error(
+    `The end-to-end suite deletes data and refuses the database "${databaseName}": use a throwaway one whose name contains "_e2e" or "_test" (see CONTRIBUTING.md).`,
+  );
+}
+
 // Dummy vars to enable/mock external flows during tests
 process.env.GOOGLE_CLIENT_ID = 'dummy-google-id';
 process.env.GOOGLE_CLIENT_SECRET = 'dummy-google-secret';
