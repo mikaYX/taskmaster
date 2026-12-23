@@ -76,6 +76,7 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
 RUN --mount=type=secret,id=ca_cert,target=/tmp/ca.pem,required=0 \
     sh -c 'if [ -f /tmp/ca.pem ]; then export NODE_EXTRA_CA_CERTS=/tmp/ca.pem; fi; \
     npm -w backend run db:generate && \
+    node node_modules/@prisma/engines/scripts/postinstall.js && \
     npm -w backend run build && \
     npm -w frontend run build && \
     npm cache clean --force'
@@ -118,6 +119,9 @@ RUN apk upgrade --no-cache && \
 COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
 COPY --chown=node:node --from=prod-deps /app/backend/node_modules ./node_modules
 COPY --chown=node:node --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+# Moteur de `prisma migrate deploy` : installé avec --ignore-scripts, le paquet n'a pas
+# son binaire et l'entrypoint le téléchargerait à chaque création de conteneur.
+COPY --chown=node:node --from=builder /app/node_modules/@prisma/engines ./node_modules/@prisma/engines
 COPY --chown=node:node backend/package.json ./
 COPY --chown=node:node backend/prisma ./prisma/
 COPY --chown=node:node backend/prisma.config.cjs ./
@@ -133,13 +137,15 @@ RUN install -d -o node -g node \
     /app/backups \
     /app/public/uploads \
     /app/storage/procedures \
-    /app/storage/evidence
+    /app/storage/evidence \
+    /app/storage/todo-attachments \
+    /app/exports
 
 COPY --chown=node:node docker-entrypoint.sh /app/docker-entrypoint.sh
 # Supprimer les CRLF (Windows) pour éviter "no such file or directory" sous Linux
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh
 
-VOLUME ["/app/backups", "/app/public/uploads", "/app/storage/procedures", "/app/storage/evidence"]
+VOLUME ["/app/backups", "/app/public/uploads", "/app/storage/procedures", "/app/storage/evidence", "/app/storage/todo-attachments", "/app/exports"]
 
 USER node
 EXPOSE 3000
