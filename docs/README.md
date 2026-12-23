@@ -27,6 +27,13 @@
 | [Docker build](docker-build.md) | Building, publishing and scanning the image |
 | [Windows release checklist](windows-release-checklist.md) | Validating a Windows MSI candidate |
 
+## Design
+
+| Document | Content |
+| --- | --- |
+| [Glossary](../GLOSSARY.md) | The words of the domain, one meaning each |
+| [Decisions](adr/) | Why some things are the way they are |
+
 ## Screenshots
 
 [`screenshots/`](screenshots/) holds the README images:
