@@ -14,10 +14,10 @@ import { useTranslation } from "react-i18next";
 
 
 const PRIORITIES = [
-    { value: 'LOW', color: 'text-blue-400' },
-    { value: 'MEDIUM', color: 'text-emerald-400' },
-    { value: 'HIGH', color: 'text-orange-400' },
-    { value: 'CRITICAL', color: 'text-rose-400' },
+    { value: 'LOW', color: 'text-blue-800 dark:text-blue-400' },
+    { value: 'MEDIUM', color: 'text-emerald-800 dark:text-emerald-400' },
+    { value: 'HIGH', color: 'text-orange-800 dark:text-orange-400' },
+    { value: 'CRITICAL', color: 'text-rose-800 dark:text-rose-400' },
 ] as const;
 
 const PERIODICITIES = [

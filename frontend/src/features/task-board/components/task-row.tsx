@@ -151,22 +151,22 @@ export function TaskRow({ item, onStatusChange, onAdminAction, onExecute, readon
                     {(item.priority === 'CRITICAL' || item.priority === 'HIGH' || item.priority === 'MEDIUM' || item.priority === 'LOW') && (
                         <div className="shrink-0 w-[72px] flex justify-center">
                             {item.priority === 'CRITICAL' && (
-                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-rose-400 bg-rose-500/20 border border-rose-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
+                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-rose-800 dark:text-rose-400 bg-rose-500/20 border border-rose-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
                                     {t('taskBoard.priorityCritical')}
                                 </span>
                             )}
                             {item.priority === 'HIGH' && (
-                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-orange-400 bg-orange-500/20 border border-orange-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
+                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-orange-800 dark:text-orange-400 bg-orange-500/20 border border-orange-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
                                     {t('taskBoard.priorityHigh')}
                                 </span>
                             )}
                             {item.priority === 'MEDIUM' && (
-                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-emerald-400 bg-emerald-500/20 border border-emerald-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
+                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-emerald-800 dark:text-emerald-400 bg-emerald-500/20 border border-emerald-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
                                     {t('taskBoard.priorityMedium')}
                                 </span>
                             )}
                             {item.priority === 'LOW' && (
-                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-blue-400 bg-blue-500/20 border border-blue-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
+                                <span className="text-[9px] h-[22px] px-2 rounded font-bold text-blue-800 dark:text-blue-400 bg-blue-500/20 border border-blue-400/30 uppercase tracking-wide inline-flex items-center justify-center w-full">
                                     {t('taskBoard.priorityLow')}
                                 </span>
                             )}
@@ -307,7 +307,7 @@ export function TaskRow({ item, onStatusChange, onAdminAction, onExecute, readon
 
                 {item.status === 'FAILED' && item.validation?.comment && (
                     <div className="px-16 pb-3">
-                        <Alert variant="destructive" className="py-2 bg-rose-500/10 text-rose-400 border-rose-500/20">
+                        <Alert variant="destructive" className="py-2 bg-rose-500/10 text-rose-800 dark:text-rose-400 border-rose-500/20">
                             <AlertTriangle className="h-4 w-4" />
                             <AlertTitle className="text-xs font-semibold mb-1">{t('taskBoard.failureDetails')}</AlertTitle>
                             <AlertDescription className="text-xs opacity-90">
