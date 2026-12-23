@@ -8,13 +8,14 @@ export class BeneficiaryResolverService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Resolves the effective unique user IDs for a given task's active delegation.
+   * Resolves the effective unique user IDs for a given task's active delegations:
+   * several can run at the same time, for different people.
    * Prioritizes direct user targets, then group memberships.
    */
   async getEffectiveBeneficiaryUserIds(taskId: number): Promise<number[]> {
-    // 1. Find the active delegation for this task AT THIS MOMENT
+    // 1. Find the active delegations for this task AT THIS MOMENT
     const now = new Date();
-    const activeDelegation = await this.prisma.client.taskDelegation.findFirst({
+    const active = await this.prisma.client.taskDelegation.findMany({
       where: {
         taskId,
         startAt: { lte: now },
@@ -26,11 +27,14 @@ export class BeneficiaryResolverService {
       },
     });
 
-    if (!activeDelegation) {
+    if (active.length === 0) {
       return [];
     }
 
-    return this.resolveBeneficiaryUserIdsFromDelegation(activeDelegation);
+    return this.resolveBeneficiaryUserIdsFromDelegation({
+      targetUsers: active.flatMap((delegation) => delegation.targetUsers),
+      targetGroups: active.flatMap((delegation) => delegation.targetGroups),
+    });
   }
 
   /**
@@ -81,7 +85,7 @@ export class BeneficiaryResolverService {
     delegationId?: number;
   }> {
     const now = new Date();
-    const activeDelegation = await this.prisma.client.taskDelegation.findFirst({
+    const active = await this.prisma.client.taskDelegation.findMany({
       where: {
         taskId,
         startAt: { lte: now },
@@ -103,30 +107,28 @@ export class BeneficiaryResolverService {
           },
         },
       },
+      orderBy: { id: 'asc' },
     });
 
-    if (!activeDelegation) {
-      return { isBeneficiary: false, resolutionMode: 'none' };
-    }
-
     // 1. Check direct user match
-    if (activeDelegation.targetUsers.length > 0) {
+    const direct = active.find((delegation) => delegation.targetUsers.length);
+    if (direct) {
       return {
         isBeneficiary: true,
         resolutionMode: 'direct_user',
-        delegationId: activeDelegation.id,
+        delegationId: direct.id,
       };
     }
 
     // 2. Check group match
-    const isMemberOfTargetGroup = activeDelegation.targetGroups.some(
-      (tg: { group: { members: any[] } }) => tg.group.members.length > 0,
+    const viaGroup = active.find((delegation) =>
+      delegation.targetGroups.some((tg) => tg.group.members.length > 0),
     );
-    if (isMemberOfTargetGroup) {
+    if (viaGroup) {
       return {
         isBeneficiary: true,
         resolutionMode: 'via_group',
-        delegationId: activeDelegation.id,
+        delegationId: viaGroup.id,
       };
     }
 
