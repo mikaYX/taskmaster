@@ -8,6 +8,7 @@ import { TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma';
 import { UpsertStatusDto, StatusResponseDto, toStatusResponse } from './dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { reachableSites } from '../tasks/execution-access';
 
 /**
  * Status Service.
@@ -32,12 +33,16 @@ export class StatusService {
    */
   async upsert(
     dto: UpsertStatusDto,
-    userId: number,
+    /** Not a number for an API key: the status then only keeps its name. */
+    actorId: number | string | null | undefined,
     username: string,
   ): Promise<StatusResponseDto> {
-    // Verify task exists
+    const userId =
+      typeof actorId === 'number' && Number.isInteger(actorId) && actorId > 0
+        ? actorId
+        : null;
     const task = await this.prisma.client.task.findUnique({
-      where: { id: dto.taskId },
+      where: { id: dto.taskId, ...reachableSites(this.prisma) },
       select: { id: true, executionChecklist: true },
     });
     if (!task) throw new NotFoundException(`Task ${dto.taskId} not found`);
@@ -102,6 +107,7 @@ export class StatusService {
     const status = await this.prisma.client.status.findUnique({
       where: {
         taskId_instanceDate: { taskId, instanceDate: new Date(instanceDate) },
+        task: reachableSites(this.prisma),
       },
       include: { task: { select: { description: true } } },
     });
@@ -120,7 +126,7 @@ export class StatusService {
    */
   async findByTask(taskId: number): Promise<StatusResponseDto[]> {
     const statuses = await this.prisma.client.status.findMany({
-      where: { taskId },
+      where: { taskId, task: reachableSites(this.prisma) },
       include: { task: { select: { description: true } } },
       orderBy: { instanceDate: 'desc' },
     });
@@ -152,18 +158,33 @@ export class StatusService {
   }
 
   /**
-   * Delete a status entry.
+   * Delete a status entry. Like changing it, a completed one is for administrators only:
+   * deleting then entering it again would be the same thing.
    */
-  async remove(taskId: number, instanceDate: string): Promise<void> {
+  async remove(
+    taskId: number,
+    instanceDate: string,
+    role: string,
+  ): Promise<void> {
     const status = await this.prisma.client.status.findUnique({
       where: {
         taskId_instanceDate: { taskId, instanceDate: new Date(instanceDate) },
+        task: reachableSites(this.prisma),
       },
     });
 
     if (!status) {
       throw new NotFoundException(
         `Status for task ${taskId} on ${instanceDate} not found`,
+      );
+    }
+
+    if (
+      status.status !== 'RUNNING' &&
+      !['ADMIN', 'SUPER_ADMIN'].includes(role)
+    ) {
+      throw new BadRequestException(
+        'Only an admin can modify a completed task status',
       );
     }
 

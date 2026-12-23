@@ -31,10 +31,15 @@ describe('DelegationsService', () => {
       user: {
         findMany: jest.fn().mockResolvedValue([]),
       },
-      task: { findMany: jest.fn() },
+      task: {
+        findMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({ id: 10 }),
+      },
       $transaction: jest.fn((callback) => callback(mockPrismaService.client)),
     },
     buildSiteFilter: jest.fn().mockReturnValue({ siteId: 1 }),
+    isSuperAdmin: jest.fn().mockReturnValue(false),
+    getUserSiteIds: jest.fn().mockReturnValue([1]),
   };
 
   const mockAuditService = {

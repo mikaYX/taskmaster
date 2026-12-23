@@ -66,14 +66,17 @@ export class UsersService {
   /**
    * Authorization for acting on another account.
    * - SUPER_ADMIN: any account.
-   * - MANAGER: USER and MANAGER accounts that share at least one site with
-   *   the manager; never a SUPER_ADMIN or a guest link.
+   * - MANAGER: USER and MANAGER accounts of their sites; never a SUPER_ADMIN or a
+   *   guest link. `any-site`: one site in common is enough. `every-site`: all the
+   *   sites of the account must be theirs, so that nobody takes over, deletes or
+   *   restores an account another manager also answers for.
    * - anyone else: refused.
    * No actor means a trusted internal caller.
    */
   private async assertCanManage(
     actor: UserActor | undefined,
     target: { id: number; role: string },
+    reach: 'any-site' | 'every-site',
   ): Promise<void> {
     if (!actor || actor.role === 'SUPER_ADMIN') return;
 
@@ -98,6 +101,31 @@ export class UsersService {
         'This account does not belong to one of your sites.',
       );
     }
+    if (
+      reach === 'every-site' &&
+      !theirs.every((siteId) => mine.includes(siteId))
+    ) {
+      throw new ForbiddenException(
+        'This account also belongs to sites you do not manage. Ask a super administrator, or a manager of all its sites.',
+      );
+    }
+  }
+
+  /** Whether an edit touches the person, and not only their sites and groups. */
+  private changesIdentity(
+    existing: {
+      fullname?: string | null;
+      email?: string | null;
+      avatarUrl?: string | null;
+      role: string;
+    },
+    dto: UpdateUserDto,
+  ): boolean {
+    return (['fullname', 'email', 'avatarUrl', 'role'] as const).some(
+      (field) =>
+        dto[field] !== undefined &&
+        (dto[field] || null) !== (existing[field] || null),
+    );
   }
 
   /**
@@ -584,7 +612,13 @@ export class UsersService {
       );
     }
 
-    await this.assertCanManage(actor, existing);
+    // The sites and groups of a shared account can be arranged by any of its managers;
+    // who the person is, and how they sign in, only by someone who manages all its sites.
+    await this.assertCanManage(
+      actor,
+      existing,
+      this.changesIdentity(existing, dto) ? 'every-site' : 'any-site',
+    );
     this.assertNotDeleted(existing);
 
     if (dto.siteIds || dto.groupIds) {
@@ -648,7 +682,7 @@ export class UsersService {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
 
-    await this.assertCanManage(actor, user);
+    await this.assertCanManage(actor, user, 'every-site');
 
     await this.prisma.client.user.update({
       where: { id },
@@ -674,7 +708,7 @@ export class UsersService {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
 
-    await this.assertCanManage(actor, user);
+    await this.assertCanManage(actor, user, 'every-site');
     this.assertNotDeleted(user);
 
     if (user.authProvider !== 'LOCAL') {
@@ -709,7 +743,7 @@ export class UsersService {
       throw new NotFoundException(`Deleted user with ID ${id} not found`);
     }
 
-    await this.assertCanManage(actor, user);
+    await this.assertCanManage(actor, user, 'every-site');
 
     const restored = await this.prisma.client.user.update({
       where: { id },

@@ -113,7 +113,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     }
 
     const siteIds = this.getUserSiteIds();
-    if (siteIds.length === 0) return {};
+    // Without a site, nothing: never fall back to every site.
+    if (siteIds.length === 0) return { siteId: { in: [] } };
 
     // Si l'utilisateur a sélectionné un site qui lui est autorisé, restreindre à ce site
     if (selectedSiteId != null && siteIds.includes(selectedSiteId)) {

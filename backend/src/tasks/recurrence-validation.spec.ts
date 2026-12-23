@@ -42,6 +42,7 @@ describe('TasksService Recurrence Validation', () => {
         $transaction: jest.fn(),
       },
       getCurrentSiteId: jest.fn().mockReturnValue(1),
+      buildSiteFilter: jest.fn().mockReturnValue({}),
     };
 
     settings = {

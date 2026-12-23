@@ -9,6 +9,7 @@ import { AuditAction, AuditCategory } from '../../audit/audit.constants';
 import { AuditService } from '../../audit/audit.service';
 import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { reachableSites } from '../../tasks/execution-access';
 import { BeneficiaryResolverService } from './beneficiary-resolver.service';
 import {
   CreateBulkDelegationDto,
@@ -25,7 +26,21 @@ export class DelegationsService {
     private readonly beneficiaryResolver: BeneficiaryResolverService,
   ) {}
 
-  async create(
+  private async assertTaskReachable(taskId: number): Promise<void> {
+    const task = await this.prisma.client.task.findUnique({
+      where: { id: taskId, ...reachableSites(this.prisma) },
+      select: { id: true },
+    });
+    if (!task) throw new NotFoundException(`Task ${taskId} not found`);
+  }
+
+  async create(taskId: number, dto: CreateDelegationDto, adminId: number) {
+    await this.assertTaskReachable(taskId);
+    return this.createOn(taskId, dto, adminId);
+  }
+
+  /** The task was already checked. */
+  private async createOn(
     taskId: number,
     dto: CreateDelegationDto,
     adminId: number,
@@ -133,7 +148,7 @@ export class DelegationsService {
         continue;
       }
       try {
-        const result = await this.create(taskId, delegation, adminId, {
+        const result = await this.createOn(taskId, delegation, adminId, {
           notify: false,
         });
         first ??= result;
@@ -226,6 +241,7 @@ export class DelegationsService {
   }
 
   async findAll(taskId: number) {
+    await this.assertTaskReachable(taskId);
     return this.prisma.client.taskDelegation.findMany({
       where: { taskId },
       orderBy: { startAt: 'desc' },
@@ -257,6 +273,7 @@ export class DelegationsService {
     dto: UpdateDelegationDto,
     adminId: number,
   ) {
+    await this.assertTaskReachable(taskId);
     const existing = await this.prisma.client.taskDelegation.findUnique({
       where: { id },
       include: { targetUsers: true, targetGroups: true },
@@ -384,6 +401,7 @@ export class DelegationsService {
     adminId: number,
     _adminUsername: string,
   ) {
+    await this.assertTaskReachable(taskId);
     const existing = await this.prisma.client.taskDelegation.findUnique({
       where: { id },
     });

@@ -65,6 +65,21 @@ export class TasksController {
     private readonly config: ConfigService,
   ) {}
 
+  /**
+   * `local:` names a file stored by the upload route: accepted when it is already the one
+   * of the task, never chosen by the caller, who could name the file of another task.
+   */
+  private assertProcedureUrl(
+    requested: string | undefined,
+    current: string | null,
+  ): void {
+    if (requested?.trim().startsWith('local:') && requested !== current) {
+      throw new BadRequestException(
+        'A procedure file is attached by uploading it',
+      );
+    }
+  }
+
   @Get()
   @RequirePermission(Permission.TASK_READ)
   @Roles('SUPER_ADMIN', 'MANAGER', 'USER')
@@ -180,16 +195,21 @@ export class TasksController {
   @RequirePermission(Permission.TASK_CREATE)
   @UseInterceptors(IdempotencyInterceptor)
   create(@Body() createTaskDto: CreateTaskDto) {
+    this.assertProcedureUrl(createTaskDto.procedureUrl, null);
     return this.tasksService.create(createTaskDto);
   }
 
   @Put(':id')
   @RequirePermission(Permission.TASK_UPDATE)
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateTaskDto: UpdateTaskDto,
     @CurrentUser() user: JwtPayload,
   ) {
+    if (updateTaskDto.procedureUrl) {
+      const { procedureUrl } = await this.tasksService.findOne(id);
+      this.assertProcedureUrl(updateTaskDto.procedureUrl, procedureUrl);
+    }
     return this.tasksService.update(id, updateTaskDto, {
       id: user.sub,
       username: user.username,

@@ -52,6 +52,7 @@ describe('TasksService', () => {
         $transaction: jest.fn(),
       },
       getCurrentSiteId: jest.fn().mockReturnValue(1),
+      buildSiteFilter: jest.fn().mockReturnValue({}),
     };
 
     mockProcedureStorage = {
@@ -449,7 +450,12 @@ describe('TasksService.findOne site scope', () => {
   const isSuperAdmin = jest.fn();
   const getUserSiteIds = jest.fn();
   const service = new TasksService(
-    { client: { task: { findFirst } }, isSuperAdmin, getUserSiteIds } as never,
+    {
+      client: { task: { findFirst } },
+      isSuperAdmin,
+      getUserSiteIds,
+      buildSiteFilter: () => ({ siteId: 1 }),
+    } as never,
     {} as never,
     {} as never,
     {} as never,

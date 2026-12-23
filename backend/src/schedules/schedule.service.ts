@@ -7,6 +7,7 @@ import {
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma';
 import { SettingsService } from '../settings/settings.service';
+import { reachableSites } from '../tasks/execution-access';
 import {
   CreateScheduleDto,
   UpdateScheduleDto,
@@ -36,6 +37,18 @@ export class ScheduleService {
     }
   }
 
+  /** A schedule is always on the site of its task. */
+  private assertSiteOfTask(
+    dto: { siteId?: number },
+    taskSiteId: number | undefined,
+  ): void {
+    if (dto.siteId !== undefined && dto.siteId !== taskSiteId) {
+      throw new BadRequestException(
+        'The site of a schedule must be the site of its task',
+      );
+    }
+  }
+
   async createBulk(items: CreateScheduleDto[]): Promise<BulkCreateResponseDto> {
     await this.assertBulkEnabled();
 
@@ -49,15 +62,17 @@ export class ScheduleService {
     }
 
     const existingTasks = await this.prisma.client.task.findMany({
-      where: { id: { in: [...uniqueTaskIds] } },
-      select: { id: true },
+      where: { id: { in: [...uniqueTaskIds] }, ...reachableSites(this.prisma) },
+      select: { id: true, siteId: true },
     });
-    const existingIds = new Set(existingTasks.map((t) => t.id));
+    const taskSites = new Map(existingTasks.map((t) => [t.id, t.siteId]));
     for (const id of uniqueTaskIds) {
-      if (!existingIds.has(id)) {
+      if (!taskSites.has(id)) {
         throw new NotFoundException(`Task ${id} not found`);
       }
     }
+    for (const item of items)
+      this.assertSiteOfTask(item, taskSites.get(item.taskId));
 
     const created = await this.prisma.client.$transaction(
       items.map((dto) =>
@@ -72,15 +87,7 @@ export class ScheduleService {
             dueOffset: dto.dueOffset,
             maxOccurrences: dto.maxOccurrences,
             endsAt: dto.endsAt ? new Date(dto.endsAt) : undefined,
-            siteId: (() => {
-              const resolved = dto.siteId ?? this.prisma.getDefaultSiteId();
-              if (!resolved) {
-                throw new BadRequestException(
-                  `Cannot create schedule for task ${dto.taskId}: no siteId provided and no default site found.`,
-                );
-              }
-              return resolved;
-            })(),
+            siteId: taskSites.get(dto.taskId)!,
             label: dto.label,
           },
         }),
@@ -103,9 +110,10 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const task = await this.prisma.client.task.findUnique({
-      where: { id: dto.taskId },
+      where: { id: dto.taskId, ...reachableSites(this.prisma) },
     });
     if (!task) throw new NotFoundException(`Task ${dto.taskId} not found`);
+    this.assertSiteOfTask(dto, task.siteId);
 
     const schedule = await this.prisma.client.schedule.create({
       data: {
@@ -118,15 +126,7 @@ export class ScheduleService {
         dueOffset: dto.dueOffset,
         maxOccurrences: dto.maxOccurrences,
         endsAt: dto.endsAt ? new Date(dto.endsAt) : undefined,
-        siteId: (() => {
-          const resolved = dto.siteId ?? this.prisma.getDefaultSiteId();
-          if (!resolved) {
-            throw new BadRequestException(
-              `Cannot create schedule for task ${dto.taskId}: no siteId provided and no default site found.`,
-            );
-          }
-          return resolved;
-        })(),
+        siteId: task.siteId,
         label: dto.label,
       },
     });
@@ -142,10 +142,12 @@ export class ScheduleService {
   }): Promise<ScheduleResponseDto[]> {
     // Core feature: always enabled
 
-    const where: any = { ...this.prisma.buildSiteFilter() };
+    const where: any = {};
     if (filters.taskId) where.taskId = filters.taskId;
     if (filters.status) where.status = filters.status;
     if (filters.siteId) where.siteId = parseInt(filters.siteId, 10);
+    // The site of the task decides: an old schedule may have none.
+    where.task = this.prisma.buildSiteFilter();
 
     const schedules = await this.prisma.client.schedule.findMany({
       where,
@@ -159,7 +161,7 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const schedule = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!schedule) throw new NotFoundException(`Schedule ${id} not found`);
 
@@ -173,12 +175,19 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const existing = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!existing) throw new NotFoundException(`Schedule ${id} not found`);
 
     if (existing.status === 'CANCELLED') {
       throw new BadRequestException('Cannot update a cancelled schedule');
+    }
+    if (dto.siteId !== undefined) {
+      const task = await this.prisma.client.task.findUnique({
+        where: { id: existing.taskId },
+        select: { siteId: true },
+      });
+      this.assertSiteOfTask(dto, task?.siteId);
     }
 
     const schedule = await this.prisma.client.schedule.update({
@@ -205,7 +214,7 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const existing = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!existing) throw new NotFoundException(`Schedule ${id} not found`);
 
@@ -217,7 +226,7 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const existing = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!existing) throw new NotFoundException(`Schedule ${id} not found`);
 
@@ -240,7 +249,7 @@ export class ScheduleService {
     // Core feature: always enabled
 
     const existing = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!existing) throw new NotFoundException(`Schedule ${id} not found`);
 
@@ -261,7 +270,7 @@ export class ScheduleService {
 
   async incrementOccurrence(id: number): Promise<ScheduleResponseDto> {
     const existing = await this.prisma.client.schedule.findUnique({
-      where: { id },
+      where: { id, task: reachableSites(this.prisma) },
     });
     if (!existing) throw new NotFoundException(`Schedule ${id} not found`);
 

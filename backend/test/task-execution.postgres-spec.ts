@@ -62,6 +62,7 @@ postgresTests('execution against isolated PostgreSQL', () => {
       client,
       getUserSiteIds: () => [siteId],
       buildSiteFilter: () => ({ siteId }),
+      isSuperAdmin: () => false,
     } as unknown as PrismaService;
     const beneficiary = {
       isEffectiveBeneficiary: jest
@@ -355,6 +356,7 @@ postgresTests('execution against isolated PostgreSQL', () => {
         client,
         getUserSiteIds: () => [siteId],
         buildSiteFilter: () => ({ siteId }),
+        isSuperAdmin: () => false,
       } as unknown as PrismaService,
       { notifyActionValidation: jest.fn() } as unknown as NotificationsService,
     );

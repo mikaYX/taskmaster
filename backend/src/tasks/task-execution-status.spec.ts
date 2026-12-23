@@ -47,6 +47,7 @@ function fixture(notifications?: { notifyTaskFailure: jest.Mock }) {
     client,
     getUserSiteIds: jest.fn().mockReturnValue([1]),
     buildSiteFilter: jest.fn().mockReturnValue({ siteId: 1 }),
+    isSuperAdmin: jest.fn().mockReturnValue(false),
   };
   const instances = {
     computeInstances: jest.fn().mockReturnValue([

@@ -22,7 +22,7 @@ describe('createBulk — perf benchmark', () => {
       },
       $transaction: jest.fn(),
     },
-    getDefaultSiteId: jest.fn().mockReturnValue(1),
+    buildSiteFilter: jest.fn().mockReturnValue({}),
   };
 
   const mockSettings = {

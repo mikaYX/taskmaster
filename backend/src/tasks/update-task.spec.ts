@@ -35,6 +35,7 @@ describe('TasksService Update (V2)', () => {
           update: jest.fn(),
         },
       },
+      buildSiteFilter: jest.fn().mockReturnValue({}),
     };
 
     settings = {

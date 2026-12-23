@@ -54,9 +54,10 @@ export class AnalyticsService {
   /** For the raw queries, which alias the tasks table as `t`. */
   private siteSql(siteIds: number[] | undefined): Prisma.Sql {
     const excluded = Prisma.sql`AND t.exclude_from_analytics = false`;
-    return siteIds
-      ? Prisma.sql`${excluded} AND t.site_id IN (${Prisma.join(siteIds)})`
-      : excluded;
+    if (!siteIds) return excluded;
+    // An empty IN () is not valid SQL.
+    if (siteIds.length === 0) return Prisma.sql`${excluded} AND FALSE`;
+    return Prisma.sql`${excluded} AND t.site_id IN (${Prisma.join(siteIds)})`;
   }
 
   async getOverview(

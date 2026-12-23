@@ -1,7 +1,11 @@
 import { prepareExecutionRecord } from './execution-record';
 import { photoIdsOf } from './photo-answer';
 import { resolveNewValidation } from './corrective-validator';
-import { assertExecutionSite, isExecutionManager } from './execution-access';
+import {
+  assertExecutionSite,
+  isExecutionManager,
+  reachableSites,
+} from './execution-access';
 import type { SetStatusDto } from './dto/manage-status.dto';
 import {
   Injectable,
@@ -662,14 +666,8 @@ export class TasksService {
   }
 
   async findOne(id: number): Promise<TaskResponseDto> {
-    // Any site the caller is assigned to, not only the selected one: a link from a
-    // notification must still open while another site is selected. A task outside
-    // the caller's sites is reported as not found.
-    const siteIds = this.prisma.isSuperAdmin()
-      ? []
-      : this.prisma.getUserSiteIds();
     const task = await this.prisma.client.task.findFirst({
-      where: { id, ...(siteIds.length ? { siteId: { in: siteIds } } : {}) },
+      where: { id, ...reachableSites(this.prisma) },
       include: this.includeRelations,
     });
     if (!task) throw new NotFoundException(`Task ${id} not found`);
@@ -768,9 +766,8 @@ export class TasksService {
     dto: UpdateTaskDto,
     actor?: { id: number; username: string },
   ): Promise<TaskResponseDto> {
-    // await this.verifyExists(id); // Use findUnique to get task for logic check
     const task = await this.prisma.client.task.findUnique({
-      where: { id },
+      where: { id, ...reachableSites(this.prisma) },
       include: this.includeRelations,
     });
 
@@ -923,7 +920,7 @@ export class TasksService {
   /** Soft delete task. */
   async softDelete(taskId: number, userId: number | null): Promise<void> {
     const task = await this.prisma.client.task.findUnique({
-      where: { id: taskId },
+      where: { id: taskId, ...reachableSites(this.prisma) },
       include: {
         userAssignments: true,
         groupAssignments: {
@@ -967,7 +964,7 @@ export class TasksService {
   /** Restore soft-deleted task. */
   async restore(taskId: number, userId: number) {
     const task = await this.prisma.client.task.findUnique({
-      where: { id: taskId },
+      where: { id: taskId, ...reachableSites(this.prisma) },
     });
 
     if (!task) {
@@ -1003,7 +1000,7 @@ export class TasksService {
   /** Hard delete task. */
   async hardDelete(taskId: number): Promise<void> {
     const task = await this.prisma.client.task.findUnique({
-      where: { id: taskId },
+      where: { id: taskId, ...reachableSites(this.prisma) },
     });
 
     if (!task || !task.deletedAt) {
@@ -1080,7 +1077,7 @@ export class TasksService {
     }
 
     const task = await this.prisma.client.task.findUnique({
-      where: { id: taskId },
+      where: { id: taskId, ...reachableSites(this.prisma) },
     });
 
     if (!task) {
@@ -1155,6 +1152,7 @@ export class TasksService {
     if (!flag) {
       throw new BadRequestException('Single occurrence overrides are disabled');
     }
+    await this.verifyExists(taskId);
 
     const originalDate = new Date(originalDateStr);
     if (isNaN(originalDate.getTime())) {
@@ -1530,9 +1528,10 @@ export class TasksService {
     return status;
   }
 
+  /** The task exists and the caller may reach it. */
   private async verifyExists(id: number): Promise<void> {
     const task = await this.prisma.client.task.findUnique({
-      where: { id },
+      where: { id, ...reachableSites(this.prisma) },
       select: { id: true },
     });
     if (!task) throw new NotFoundException(`Task ${id} not found`);

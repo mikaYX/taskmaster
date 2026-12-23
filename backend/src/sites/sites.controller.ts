@@ -112,7 +112,12 @@ export class SitesController {
       }
     }
 
-    return this.sitesService.assignUserToSite(userId, siteId, dto.isDefault);
+    return this.sitesService.assignUserToSite(
+      userId,
+      siteId,
+      dto.isDefault,
+      user,
+    );
   }
 
   @Delete(':siteId/users/:userId')
@@ -133,6 +138,6 @@ export class SitesController {
       }
     }
 
-    return this.sitesService.removeUserFromSite(userId, siteId);
+    return this.sitesService.removeUserFromSite(userId, siteId, user);
   }
 }

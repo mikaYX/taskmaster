@@ -1415,6 +1415,10 @@
         }
     },
     "sites": {
+        "none": {
+            "title": "Aucun site ne vous est attribué",
+            "description": "Les tâches sont rangées par site : vous n'en voyez donc aucune. Demandez à un administrateur ou à un responsable de vous ajouter à un site."
+        },
         "selectSite": "Sélectionner un site",
         "allSites": "Tous les sites",
         "created": "Site créé",

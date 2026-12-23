@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppHeader } from '@/components/app-header';
+import { NoSiteNotice } from '@/components/no-site-notice';
 import { TodoFab } from '@/components/todos/todo-fab';
 import { TodoOpenReminder } from '@/components/todos/todo-open-reminder';
 import { PasskeyOnboardingModal } from '@/features/auth/components/passkey-onboarding-modal';
@@ -103,6 +104,7 @@ export function AppLayout({ titleKey, subtitleKey }: AppLayoutProps) {
                     {/* Radix lays its content out as a table, which lets wide content stretch the page past the screen. */}
                     <ScrollArea className="h-full w-full [&_[data-slot=scroll-area-viewport]>div]:!block">
                         <div className={cn(isTvMode ? "p-0" : "p-4")}>
+                            {!isBlocked && <NoSiteNotice />}
                             {!isBlocked && <Outlet />}
                         </div>
                     </ScrollArea>

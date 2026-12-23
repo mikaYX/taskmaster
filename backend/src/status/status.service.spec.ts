@@ -27,7 +27,7 @@ function fixture(previous: { status: string } | null) {
   };
   const notifications = { notifyTaskFailure: jest.fn() };
   const service = new StatusService(
-    { client } as unknown as PrismaService,
+    { client, buildSiteFilter: () => ({}) } as unknown as PrismaService,
     notifications as unknown as NotificationsService,
   );
   return { service, client, notifications };

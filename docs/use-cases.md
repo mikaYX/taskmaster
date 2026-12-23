@@ -33,7 +33,8 @@ Typical task definitions, to copy or adapt. The **Rule** column is the recurrenc
 
 ## Several sites
 
-- Every task and every user belongs to a site. Users only see the tasks of their sites.
+- Every task and every user belongs to a site. Users only see the tasks of their sites; an account without a site sees none, and is told so.
+- A manager arranges the sites and teams of the people who share one of their sites. They change the person (name, email, role), reset the password, delete or restore the account only when they manage all its sites.
 - Groups belong to a site and restrict assignments and delegations to it.
 - Guest TV links are created per site.
 

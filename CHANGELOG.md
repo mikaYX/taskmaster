@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Password changed or reset:** the account is signed out on its other devices.
 - **Setup wizard:** it asks for the installation secret, the value of `BOOTSTRAP_SECRET` in the `.env` file of the server. Installed servers are not concerned.
 - **Behind a reverse proxy:** sign-in limits now use the client address only when `TRUST_PROXY` covers the proxy. Set `TRUST_PROXY=1` behind a single one; otherwise everyone shares the same limit. The server says so in its log.
+- **Accounts without a site** see no task instead of the tasks of every site, and a message invites them to ask for one.
+- **Managers and shared accounts:** a manager changes the name, email or role of an account, resets its password, deletes or restores it only when they manage all its sites. Its sites and teams can still be arranged by any of its managers.
+- **`POST /status` and `DELETE /status`** follow the rules of the board: assigned people only, and a completed status is changed by an administrator.
 
 ### Fixed
 
@@ -28,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Large databases:** a backup or restore step can take one hour instead of five minutes, and Docker waits up to two minutes for a running backup when it stops the application.
 - **Interrupted backups:** their unencrypted working files are deleted at the next start or backup, once they are six hours old.
 - **Docker without Internet access:** the image contains the migration engine. It was downloaded at the first start of each container.
+- **Sites:** tasks, statuses, schedules and delegations of another site are out of reach whatever the route, and members are added only from the sites of the manager.
+- **Webhook called with an API key:** completing or deleting a task works. It failed because a key is not a user.
+- **Analytics** opened without any site no longer fails.
 
 ### Security
 

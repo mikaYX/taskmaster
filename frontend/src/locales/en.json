@@ -1415,6 +1415,10 @@
         }
     },
     "sites": {
+        "none": {
+            "title": "No site is assigned to you",
+            "description": "Tasks belong to a site, so you see none of them. Ask an administrator or a manager to add you to a site."
+        },
         "selectSite": "Select site",
         "allSites": "All Sites",
         "created": "Site created",

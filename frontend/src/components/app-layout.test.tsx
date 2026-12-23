@@ -110,3 +110,19 @@ describe('AppLayout: compulsory account steps', () => {
         expect(screen.getByRole('dialog')).toBeDefined();
     });
 });
+
+describe('AppLayout: account without a site', () => {
+    const site = { siteId: 1, siteName: 'Main', siteCode: 'MAIN', isDefault: true };
+
+    it.each(['USER', 'MANAGER'] as const)('tells a %s why no task is shown, and keeps the page', (role) => {
+        open({ role, sites: [] });
+        expect(screen.getByText('sites.none.title')).toBeDefined();
+        expect(screen.getByText(page)).toBeDefined();
+    });
+
+    it('says nothing to an account with a site, nor to a super administrator', () => {
+        open({ role: 'USER', sites: [site] });
+        open({ role: 'SUPER_ADMIN', sites: [] });
+        expect(screen.queryByText('sites.none.title')).toBeNull();
+    });
+});

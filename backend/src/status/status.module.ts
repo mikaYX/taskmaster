@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { StatusService } from './status.service';
 import { StatusController } from './status.controller';
+import { TasksModule } from '../tasks/tasks.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
@@ -14,7 +15,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
  * No instance calculation, no scheduler.
  */
 @Module({
-  imports: [NotificationsModule],
+  imports: [NotificationsModule, TasksModule],
   controllers: [StatusController],
   providers: [StatusService],
   exports: [StatusService],

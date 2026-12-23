@@ -3,10 +3,14 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSiteDto } from './dto/create-site.dto';
 import { UpdateSiteDto } from './dto/update-site.dto';
+
+/** The signed-in user changing the members of a site. */
+type SiteActor = { sub: number; role: string };
 
 @Injectable()
 export class SitesService {
@@ -164,8 +168,41 @@ export class SitesService {
     }));
   }
 
-  async assignUserToSite(userId: number, siteId: number, isDefault = false) {
+  /**
+   * A manager arranges the sites of the people they already work with: a USER or a
+   * MANAGER with at least one site in common.
+   */
+  private async assertCanManageMember(
+    actor: SiteActor | undefined,
+    userId: number,
+  ): Promise<void> {
+    if (!actor || actor.role === 'SUPER_ADMIN') return;
+
+    const shared = await this.prisma.client.user.findFirst({
+      where: {
+        id: userId,
+        role: { in: ['USER', 'MANAGER'] },
+        sites: {
+          some: { site: { users: { some: { userId: actor.sub } } } },
+        },
+      },
+      select: { id: true },
+    });
+    if (!shared) {
+      throw new ForbiddenException(
+        'This account does not belong to one of your sites.',
+      );
+    }
+  }
+
+  async assignUserToSite(
+    userId: number,
+    siteId: number,
+    isDefault = false,
+    actor?: SiteActor,
+  ) {
     await this.findOne(siteId);
+    await this.assertCanManageMember(actor, userId);
 
     const user = await this.prisma.client.user.findUnique({
       where: { id: userId },
@@ -196,7 +233,8 @@ export class SitesService {
     });
   }
 
-  async removeUserFromSite(userId: number, siteId: number) {
+  async removeUserFromSite(userId: number, siteId: number, actor?: SiteActor) {
+    await this.assertCanManageMember(actor, userId);
     const assignment = await this.prisma.client.userSiteAssignment.findUnique({
       where: { userId_siteId: { userId, siteId } },
     });

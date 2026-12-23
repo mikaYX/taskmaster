@@ -97,6 +97,23 @@ describe('UsersService - manager scope', () => {
     });
 
     it('allows a manager on a USER of their site', async () => {
+      setTarget(2, 'USER', [1]);
+
+      await expect(run(2, manager)).resolves.not.toThrow();
+      expect(user.update).toHaveBeenCalled();
+    });
+
+    it('refuses an account that also belongs to a site of somebody else', async () => {
+      setTarget(2, 'USER', [1, 3]);
+
+      await expect(run(2, manager)).rejects.toThrow(
+        /also belongs to sites you do not manage/,
+      );
+      expect(user.update).not.toHaveBeenCalled();
+    });
+
+    it('allows it to a manager of all the sites of the account', async () => {
+      sites[manager.id] = [1, 2, 3];
       setTarget(2, 'USER', [1, 3]);
 
       await expect(run(2, manager)).resolves.not.toThrow();
@@ -123,6 +140,25 @@ describe('UsersService - manager scope', () => {
         run(2, { id: 5, username: 'u', role: 'USER' }),
       ).rejects.toThrow(ForbiddenException);
     });
+  });
+
+  it('lets any manager of a shared account arrange its groups, the person being unchanged', async () => {
+    setTarget(2, 'USER', [1, 3]);
+    user.findFirst.mockResolvedValue({
+      id: 2,
+      username: 'u2',
+      role: 'USER',
+      fullname: 'Alex',
+      email: null,
+      avatarUrl: null,
+      deletedAt: null,
+    });
+    const form = { fullname: 'Alex', email: '', role: 'USER' as const };
+
+    await expect(service.update(2, form, manager)).resolves.toBeDefined();
+    await expect(
+      service.update(2, { ...form, email: 'other@example.test' }, manager),
+    ).rejects.toThrow(/also belongs to sites you do not manage/);
   });
 
   it('refuses a manager managing a guest link account', async () => {

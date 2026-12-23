@@ -151,7 +151,7 @@ export class IntegrationsService {
           status: 'SUCCESS',
           comment: comment || `Completed via ${dto.source}`,
         },
-        user?.sub || 0,
+        user?.sub,
         user?.username || dto.source,
       );
       return { success: true, result };
@@ -198,7 +198,11 @@ export class IntegrationsService {
     await this.assertTaskBelongsToTenant(taskId);
 
     try {
-      await this.tasksService.softDelete(taskId, user?.sub || 0);
+      // An API key ("apikey:<id>") is not a user: nobody is recorded as the deleter.
+      await this.tasksService.softDelete(
+        taskId,
+        Number.isInteger(user?.sub) ? user.sub : null,
+      );
       this.logger.log(
         `Task ${taskId} deleted via webhook from ${dto.source} by ${user?.id || 'unknown'}`,
       );

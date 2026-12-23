@@ -12,6 +12,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { TaskStatus } from '@prisma/client';
+import { TasksService } from '../tasks/tasks.service';
 import { StatusService } from './status.service';
 import { UpsertStatusDto } from './dto';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
@@ -28,15 +29,33 @@ import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'MANAGER')
 export class StatusController {
-  constructor(private readonly statusService: StatusService) {}
+  constructor(
+    private readonly statusService: StatusService,
+    private readonly tasksService: TasksService,
+  ) {}
 
   /**
    * Upsert status - idempotent create/update.
+   * Same rules as POST /tasks/:id/status, which the application uses.
    */
   @Post()
+  @Audit({
+    action: AuditAction.TASK_STATUS_UPDATED,
+    category: AuditCategory.TASK,
+  })
   @HttpCode(HttpStatus.OK)
-  upsert(@Body() dto: UpsertStatusDto, @CurrentUser() user: JwtPayload) {
-    return this.statusService.upsert(dto, user.sub, user.username);
+  async upsert(@Body() dto: UpsertStatusDto, @CurrentUser() user: JwtPayload) {
+    await this.tasksService.setStatus(
+      dto.taskId,
+      {
+        date: dto.instanceDate,
+        status: dto.status,
+        comment: dto.comment,
+      },
+      user.sub,
+      user.role,
+    );
+    return this.statusService.findOne(dto.taskId, dto.instanceDate);
   }
 
   /**
@@ -97,7 +116,8 @@ export class StatusController {
   remove(
     @Param('taskId', ParseIntPipe) taskId: number,
     @Param('date') date: string,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.statusService.remove(taskId, date);
+    return this.statusService.remove(taskId, date, user.role);
   }
 }

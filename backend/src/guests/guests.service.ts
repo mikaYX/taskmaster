@@ -39,7 +39,7 @@ export class GuestsService {
   ) {}
 
   /**
-   * A manager only handles guest links of the sites they are assigned to;
+   * A manager only handles guest links whose sites are all assigned to them;
    * super administrators handle all of them. Without a role (internal
    * caller) nothing is restricted.
    */
@@ -53,7 +53,10 @@ export class GuestsService {
     }
     const mine = await this.getManagerSiteIds(actor.id);
     const target = typeof siteIds === 'function' ? await siteIds() : siteIds;
-    if (!target.some((siteId) => mine.includes(siteId))) {
+    if (
+      target.length === 0 ||
+      !target.every((siteId) => mine.includes(siteId))
+    ) {
       throw new ForbiddenException('This site is not one of your sites.');
     }
   }
