@@ -43,7 +43,7 @@ npm -w frontend run check:i18n
 
 ### End-to-end tests
 
-`npm run test:e2e` starts the API against a real PostgreSQL and **deletes data**. Never point it at a database you care about. Use a throwaway one:
+`npm run test:e2e` starts the API against a real PostgreSQL and **deletes data**. Never point it at a database you care about: it refuses a name without `_e2e` or `_test`. Use a throwaway one:
 
 ```bash
 docker run -d --rm --name taskmaster-e2e -e POSTGRES_USER=taskmaster -e POSTGRES_PASSWORD=e2e \
@@ -61,6 +61,8 @@ The PostgreSQL-specific suites each need their own explicit database URL:
 | --- | --- |
 | `npm -w backend run test:execution:postgres` | `TASKMASTER_EXECUTION_TEST_DATABASE_URL` |
 | `npm -w backend run test:todos:postgres` | `TASKMASTER_TODOS_TEST_DATABASE_URL` |
+| `npm -w backend run test:kanban:postgres` | `TASKMASTER_KANBAN_TEST_DATABASE_URL` |
+| `npm -w backend run test:notifications:postgres` | `TASKMASTER_NOTIFICATIONS_TEST_DATABASE_URL` |
 | `npm -w backend run test:upgrade:postgres` | `TASKMASTER_UPGRADE_TEST_DATABASE_URL` |
 
 The upgrade suite dumps and restores for real. With a database newer than your local PostgreSQL client, it uses the database container (`taskmaster_local_db` by default, or `BACKUP_DOCKER_CONTAINER`); otherwise install a client of the same major version or set `PG_BIN_PATH`.
