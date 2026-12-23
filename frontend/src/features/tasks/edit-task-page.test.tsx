@@ -32,7 +32,7 @@ vi.mock('./wizard/steps/step-definition', async () => {
     return {
         StepDefinition: () => {
             const { register, setValue } = useFormContext();
-            return <><button type="button" onClick={() => setValue('startDate', new Date(2090, 10, 3))}>pick 3 November</button><input aria-label="name" {...register('name')} /><input aria-label="interval" type="number" {...register('interval', { setValueAs: (value: string) => (value ? Number(value) : undefined) })} /></>;
+            return <><button type="button" onClick={() => setValue('startDate', new Date(2090, 10, 3))}>pick 3 November</button><button type="button" onClick={() => { setValue('periodicity', 'custom'); setValue('customRuleType', 'every_x_days'); }}>make it custom</button><input aria-label="name" {...register('name')} /><input aria-label="interval" type="number" {...register('interval', { setValueAs: (value: string) => (value ? Number(value) : undefined) })} /></>;
         },
     };
 });
@@ -122,6 +122,15 @@ describe('EditTaskPage - keeps what it does not know', () => {
         await nameField();
         fireEvent.change(screen.getByLabelText('interval'), { target: { value: '5' } });
         expect((await save()).rrule).toContain('FREQ=DAILY;INTERVAL=5');
+    });
+
+    it('sends the rule with another periodicity, even when it reads the same', async () => {
+        open();
+        await nameField();
+        fireEvent.click(screen.getByRole('button', { name: 'make it custom' }));
+        const sent = await save();
+        expect(sent.periodicity).toBe('custom');
+        expect(sent.rrule).toContain('FREQ=DAILY;INTERVAL=3');
     });
 
     it('gives a rule to a task that has none', async () => {

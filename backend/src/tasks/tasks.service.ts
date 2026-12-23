@@ -819,6 +819,16 @@ export class TasksService {
       isContinuousBlock?: boolean;
     };
 
+    // The former rule would contradict a new periodicity.
+    if (
+      updates.periodicity !== undefined &&
+      updates.periodicity !== task.periodicity &&
+      updates.periodicity !== 'once' &&
+      !updates.rrule
+    ) {
+      throw new BadRequestException('A new periodicity requires its rrule');
+    }
+
     // V2 Validation
     if (updates.recurrenceMode === 'FROM_COMPLETION') {
       if (!fcEnabled) {

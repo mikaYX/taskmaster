@@ -101,7 +101,7 @@ export class CreateTaskDto {
   @IsIn(['ON_SCHEDULE', 'FROM_COMPLETION'])
   recurrenceMode?: string;
 
-  @ValidateIf((o: any) => o.periodicity !== 'once')
+  @ValidateIf((o: any) => o.periodicity !== 'once' || !!o.rrule)
   @IsString()
   @IsRRule()
   rrule?: string;

@@ -487,6 +487,25 @@ describe('Site isolation (E2E)', () => {
   });
 
   describe('what stays allowed', () => {
+    // The page sends every field it shows, and the rule only when it was changed.
+    it('a manager saves a task without touching its recurrence', async () => {
+      const edit = (body: object) =>
+        as('managerA', http().put(`/api/tasks/${mine}`).send(body));
+      const saved = await edit({ periodicity: 'daily', rrule: 'FREQ=DAILY' });
+      expect(saved.status).toBe(200);
+
+      const { body } = await edit({
+        name: 'Task of A',
+        periodicity: 'daily',
+        skipWeekends: false,
+      }).expect(200);
+      expect(body.rrule).toBe('FREQ=DAILY');
+
+      await edit({ rrule: 'FREQ=DAILY;INTERVAL=0' }).expect(400);
+      // Another periodicity with the former rule would contradict it.
+      await edit({ periodicity: 'weekly' }).expect(400);
+    });
+
     it('a manager handles a task of their site from end to end', async () => {
       const on = (req: request.Test) => as('managerA', req);
       await on(http().get(`/api/tasks/${mine}`)).expect(200);

@@ -100,8 +100,9 @@ export class UpdateTaskDto {
   @IsIn(['ON_SCHEDULE', 'FROM_COMPLETION'])
   recurrenceMode?: string;
 
-  @ValidateIf(
-    (o: any) => o.periodicity !== 'once' && o.periodicity !== undefined,
+  /** Left out when the recurrence is not edited: the task keeps its rule. */
+  @ValidateIf((o: any, rrule: unknown) =>
+    o.periodicity === 'once' ? !!rrule : rrule !== undefined,
   )
   @IsString()
   @IsRRule()
