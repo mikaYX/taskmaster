@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4-beta.3] - 2026-12-23
+
+**Database migration:** the migrations are folded into one file, `20261223193001_baseline`. Compared with 1.2.4-beta.2 it adds `tasks.planned_since` and `api_keys.site_ids` and removes four indexes that repeated other ones. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
+
 ### Added
 
 - **Reset MFA:** a super administrator can remove the MFA of an account whose owner lost both the phone and the recovery codes (Users → ⋯ → Reset MFA).
@@ -32,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Managers** see in the lists of people those of their sites and the super administrators, no longer everyone.
 - **Managers and shared accounts:** a manager changes the name, email or role of an account, resets its password, deletes or restores it only when they manage all its sites. Its sites and teams can still be arranged by any of its managers.
 - **`POST /status` and `DELETE /status`** follow the rules of the board: assigned people only, and a completed status is changed by an administrator.
-- **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC, on the first day. A weekly or monthly task can be done until the end of its week or month, so its grace period now starts there: a monthly task with two days of grace is late two days after the end of the month, no longer on the 3rd. **Check the tasks that have a grace period**, above all those where it was used to be warned earlier.
+- **Grace period:** it is counted from the end of the time window, as the help of the form says: with a window ending at 18:00 and 120 minutes, the task is late from 20:00. It was counted from midnight UTC, on the first day. A weekly or monthly task can be done until the end of its week or month, so its grace period now starts there: a monthly task with two days of grace is late two days after the end of the month, no longer on the 3rd. **Check the tasks that have a grace period**, above all those where you relied on the earlier warning.
 - **Recurrence from the last completion:** the occurrence is due within the time window of its day, and skips weekends and holidays when the task does. It was missed as soon as it appeared.
 - **Plain users** no longer see the buttons that create, edit, run, assign, deactivate or delete a task: the server refused them.
 - **After signing in,** you come back to the page you had asked for, for example the task of an e-mail link.
