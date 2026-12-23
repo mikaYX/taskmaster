@@ -98,8 +98,7 @@ export class MfaService {
       throw new BadRequestException('MFA is already enabled');
     }
 
-    const secret = this.encryption.decrypt(user.mfaSecretEncrypted);
-    if (!(await this.isTotpValid(token, secret))) {
+    if (!(await this.isTotpValid(token, user.mfaSecretEncrypted))) {
       throw new BadRequestException('Invalid verification code');
     }
 
@@ -122,8 +121,12 @@ export class MfaService {
   }
 
   /** The library throws on anything but six digits, so the format is checked first. */
-  private async isTotpValid(token: string, secret: string): Promise<boolean> {
+  private async isTotpValid(
+    token: string,
+    encryptedSecret: string,
+  ): Promise<boolean> {
     if (!TOTP_FORMAT.test(token)) return false;
+    const secret = this.encryption.decrypt(encryptedSecret);
     const result = await this.totp.verify(token, { secret });
     return typeof result === 'object' ? result.valid : result;
   }
@@ -140,9 +143,7 @@ export class MfaService {
       return false;
     }
 
-    const secret = this.encryption.decrypt(user.mfaSecretEncrypted);
-
-    if (await this.isTotpValid(token, secret)) {
+    if (await this.isTotpValid(token, user.mfaSecretEncrypted)) {
       return true;
     }
 

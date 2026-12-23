@@ -83,6 +83,19 @@ describe('FileValidationPipe', () => {
     expect(fs.unlinkSync).toHaveBeenCalledWith('/tmp/test.svg'); // cleanup
   });
 
+  it('replaces the declared type with the one read in the content', async () => {
+    pipe = createPipe();
+    mockFromBuffer.mockResolvedValue({ mime: 'image/png' });
+    const file = {
+      size: 100,
+      buffer: Buffer.from('png'),
+      mimetype: 'text/html',
+    };
+    await expect(pipe.transform(file)).resolves.toMatchObject({
+      mimetype: 'image/png',
+    });
+  });
+
   it('should allow valid mimetypes based on file path (disk storage)', async () => {
     pipe = createPipe();
     const file = { size: 100, path: '/tmp/test.png' };

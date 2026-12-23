@@ -110,6 +110,9 @@ export class FileValidationPipe implements PipeTransform {
       );
     }
 
+    // From here on, the declared type is the one read in the content.
+    if (detectedType) value.mimetype = detectedType.mime;
+
     return value;
   }
 }

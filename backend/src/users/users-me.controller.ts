@@ -26,6 +26,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Audit } from '../audit/decorators/audit.decorator';
 import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import { getUploadsDir } from '../config/app-paths';
+import { imageExtension } from '../common/utils/image-extension.util';
 
 /**
  * Controller for "current user" (me) routes.
@@ -76,8 +77,7 @@ export class UsersMeController {
         throw new BadRequestException('No file uploaded');
       }
       const uploadsDir = getUploadsDir();
-      const ext = path.extname(file.originalname) || '.jpg';
-      const filename = `avatar-${user.sub}-${Date.now()}${ext}`;
+      const filename = `avatar-${user.sub}-${Date.now()}${imageExtension(file)}`;
       const filepath = path.join(uploadsDir, filename);
       fs.writeFileSync(filepath, file.buffer);
       const url = `/public/uploads/${filename}`;

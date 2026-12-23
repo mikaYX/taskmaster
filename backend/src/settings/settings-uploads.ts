@@ -2,6 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getUploadsDir } from '../config/app-paths';
+import { imageExtension } from '../common/utils/image-extension.util';
 
 @Injectable()
 export class SettingsUploads {
@@ -13,6 +14,9 @@ export class SettingsUploads {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+
+    // Checked before the previous file is removed
+    const ext = imageExtension(file);
 
     // Save file (simple local storage)
     const uploadsDir = getUploadsDir();
@@ -30,7 +34,6 @@ export class SettingsUploads {
       console.warn(`Failed to cleanup old ${type} files:`, error);
     }
 
-    const ext = path.extname(file.originalname);
     const filename = `${type}-${Date.now()}${ext}`;
     const filepath = path.join(uploadsDir, filename);
 

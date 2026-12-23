@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Turning MFA off** asks for the account password, a 6-digit code or a recovery code.
 - **Password changed or reset:** the account is signed out on its other devices.
 - **Setup wizard:** it asks for the installation secret, the value of `BOOTSTRAP_SECRET` in the `.env` file of the server. Installed servers are not concerned.
+- **Behind a reverse proxy:** sign-in limits now use the client address only when `TRUST_PROXY` covers the proxy. Set `TRUST_PROXY=1` behind a single one; otherwise everyone shares the same limit. The server says so in its log.
 
 ### Fixed
 
@@ -26,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secret values are masked before they are written to the audit log. Those already recorded are masked once, at the first start; the entries, their dates and authors are kept. Audit files exported earlier are not changed.
 - More actions are recorded in the audit log: MFA, passkeys, API keys, site members, backups and restores.
 - Session handling hardened. Updating is recommended for every installation that uses MFA.
+- Uploaded images are named after their real content and served with headers that prevent the browser from running them.
+- The server warns at startup when a secret still has the value of the example file. See `docs/configuration.md` before you change one.
 
 ## [1.2.4-beta.2] - 2026-12-22
 

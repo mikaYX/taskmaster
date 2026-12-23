@@ -188,13 +188,7 @@ export class AuthRateLimitGuard implements CanActivate {
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
   private extractIp(req: Request): string {
-    const forwarded = req.headers['x-forwarded-for'];
-    if (forwarded) {
-      const first = Array.isArray(forwarded)
-        ? forwarded[0]
-        : forwarded.split(',')[0];
-      return first.trim();
-    }
+    // Express reads X-Forwarded-For itself, only from the proxies TRUST_PROXY names.
     return req.ip ?? req.socket?.remoteAddress ?? 'unknown';
   }
 

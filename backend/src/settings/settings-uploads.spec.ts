@@ -46,4 +46,26 @@ describe('SettingsUploads', () => {
       expect(readdirSync(directory)).toHaveLength(4);
     },
   );
+
+  it('names the file after its content, not after the name sent', () => {
+    const file = {
+      mimetype: 'image/jpeg',
+      originalname: 'picture.html',
+      buffer: Buffer.from('image'),
+    };
+    expect(uploads.save(file, 'logo').url).toBe(
+      '/public/uploads/logo-1234.jpg',
+    );
+  });
+
+  it('keeps the current file when the new one is refused', () => {
+    writeFileSync(join(directory, 'logo-old.png'), 'old');
+    const file = {
+      mimetype: 'text/html',
+      originalname: 'picture.png',
+      buffer: Buffer.from('<html>'),
+    };
+    expect(() => uploads.save(file, 'logo')).toThrow('Unsupported image type');
+    expect(readdirSync(directory)).toEqual(['logo-old.png']);
+  });
 });

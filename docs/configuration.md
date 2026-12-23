@@ -18,9 +18,18 @@ Most functional settings (sign-in methods, email, notifications, backups, brandi
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string. Built by Docker Compose from `POSTGRES_*`. |
 | `AUTH_SECRET` | Signs the session tokens and derives the encryption key of sensitive settings. At least 32 characters. Changing it signs everyone out and makes encrypted settings unreadable. |
-| `BOOTSTRAP_SECRET` | Must be set for the setup wizard to create the first administrator. At least 16 characters. Required when `NODE_ENV=production`. |
+| `BOOTSTRAP_SECRET` | The setup wizard asks for it before it creates the first administrator, and is of no use afterwards. At least 16 characters; the value of the example file is refused in production. Required when `NODE_ENV=production`. |
 | `BACKUP_ENCRYPTION_KEY` | Encrypts and signs backups. Required when `NODE_ENV=production`. Keep a copy outside the server: a backup cannot be restored without it. |
 | `CORS_ORIGIN` | Comma-separated origins allowed to call the API, for example `https://taskmaster.example.com`. Required when `NODE_ENV=production`. |
+
+### Example secrets
+
+The values in `.env.docker.example` and `.env.local.example` are public. In production, the server warns at startup about those still in use:
+
+- `BOOTSTRAP_SECRET`: replace it at any time.
+- `BACKUP_ENCRYPTION_KEY`: replace it, then make a new backup. Backups made earlier are restored with the former value.
+- `AUTH_SECRET`: replacing it signs everyone out and makes the encrypted settings (SMTP, LDAP and SSO secrets…) and the MFA enrolments unreadable. Write those settings down first and enter them again afterwards. People with MFA sign in with a recovery code, then set MFA up again.
+- `POSTGRES_PASSWORD`: change it in PostgreSQL first (`ALTER USER`), then in `.env`.
 
 ## Server and URLs
 
@@ -31,7 +40,7 @@ Most functional settings (sign-in methods, email, notifications, backups, brandi
 | `PORT` | `3000` | HTTP port. |
 | `FRONTEND_URL` | | Public address of the web interface. Used in links sent by email and as the default passkey domain. |
 | `BACKEND_URL` | `http://localhost:3000` | Public address of the site, without `/api`. Used to build the SSO callback URLs (see [Authentication](authentication.md#public-urls)). |
-| `TRUST_PROXY` | `loopback` | Proxies to trust for `X-Forwarded-For`, using the Express `trust proxy` syntax. Set `1` behind a single reverse proxy, so rate limiting and the audit log see the real client IP. |
+| `TRUST_PROXY` | `loopback` | Proxies to trust for `X-Forwarded-For`, using the Express `trust proxy` syntax. Set `1` behind a single reverse proxy: otherwise sign-in limits and the audit log see the address of the proxy for everyone. The server says so in its log. |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | | Paths to a certificate and its key. When both are set, the server answers in HTTPS itself. |
 | `RP_ID` | Domain of `FRONTEND_URL` | Passkey (WebAuthn) relying party ID. A domain only: no scheme, port or path. |
 | `OFFLINE_MODE` | `false` | `true` disables the update checks against GitHub and Docker Hub. The Windows MSI overrides this to `true` on a fresh installation unless Offline mode is unticked; upgrades keep the existing `.env`. |

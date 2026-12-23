@@ -15,6 +15,9 @@ import { GlobalExceptionFilter, GlobalValidationPipe } from './common';
 import { bootstrapOTel } from './otel-sdk';
 import { getClientDir, getPublicDir } from './config/app-paths';
 import { waitForDependencies } from './config/wait-for-dependencies';
+import { findExampleSecrets } from './config/example-secrets';
+import { setPublicFileHeaders } from './config/public-files';
+import { warnAboutUntrustedProxy } from './config/untrusted-proxy';
 
 // Node 18+ resolves "localhost" preferring whatever order the OS resolver
 // returns, which on Windows (especially running as a service account) often
@@ -64,6 +67,7 @@ async function bootstrap(): Promise<void> {
   // Serve static assets (uploads, etc)
   app.useStaticAssets(getPublicDir(), {
     prefix: '/public/',
+    setHeaders: setPublicFileHeaders,
   });
 
   const configService = app.get(ConfigService);
@@ -82,6 +86,12 @@ async function bootstrap(): Promise<void> {
     // e.g 'loopback', 'linklocal', ou une IP spécifique
     app.set('trust proxy', trustProxy);
   }
+
+  app.use(
+    warnAboutUntrustedProxy((message) =>
+      app.get(Logger).warn(message, 'Bootstrap'),
+    ),
+  );
 
   // Parse cookies (required for HttpOnly refresh token cookie)
   app.use(cookieParser());
@@ -138,6 +148,14 @@ async function bootstrap(): Promise<void> {
 
   const logger = app.get(Logger);
   logger.log(`Application running on port ${port} [${nodeEnv}]`, 'Bootstrap');
+  const exampleSecrets = findExampleSecrets(process.env);
+  if (nodeEnv === 'production' && exampleSecrets.length > 0) {
+    logger.warn(
+      `${exampleSecrets.join(', ')} still have the public value of the example file. ` +
+        'See "Example secrets" in docs/configuration.md before you change them.',
+      'Bootstrap',
+    );
+  }
   logger.log(
     `API available at ${process.env.TLS_CERT_FILE ? 'https' : 'http'}://localhost:${port}/api`,
     'Bootstrap',
