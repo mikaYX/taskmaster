@@ -140,7 +140,6 @@ model UserSiteAssignment {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, siteId])
-  @@index([userId])
   @@index([siteId])
   @@map("user_site_assignments")
 }
@@ -289,7 +288,6 @@ model TaskOccurrenceOverride {
   task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, originalDate])
-  @@index([taskId, originalDate])
   @@map("task_occurrence_overrides")
 }
 
@@ -505,7 +503,6 @@ model TaskNotification {
   task                  Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, channelId])
-  @@index([taskId])
   @@index([channelId])
   @@map("task_notifications")
 }
@@ -599,7 +596,6 @@ model Todo {
   subtasks            Todo[]            @relation("TodoSubtasks")
 
   @@index([userId])
-  @@index([siteId])
   @@index([groupId])
   @@index([siteId, scope, isCompleted])
   @@index([parentId])
