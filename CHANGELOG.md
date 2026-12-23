@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Interface:** the messages at the top right follow the theme chosen in Taskmaster, not the theme of the computer.
 - **Administration tools:** `backend/scripts/admin/reset_password.js` and `clear.ts` work again.
 - **Server logs:** without an OpenTelemetry collector (`OTEL_EXPORTER_OTLP_ENDPOINT`), the server no longer prints every trace on the console. The logs keep only what the application says, and the server starts faster.
+- **Editing a task:** its recurrence is sent only when it was changed. A rule that the form cannot show in full, such as "every day, Monday to Friday" created through the API, is no longer simplified by an unrelated edit.
 
 ### Performance
 

@@ -29,7 +29,12 @@ vi.mock('@/api/users', () => ({ usersApi: { getAll: async () => [] } }));
 vi.mock('@/api/groups', () => ({ groupsApi: { getAll: async () => [] } }));
 vi.mock('./wizard/steps/step-definition', async () => {
     const { useFormContext } = await import('react-hook-form');
-    return { StepDefinition: () => <input aria-label="name" {...useFormContext().register('name')} /> };
+    return {
+        StepDefinition: () => {
+            const { register } = useFormContext();
+            return <><input aria-label="name" {...register('name')} /><input aria-label="interval" type="number" {...register('interval', { setValueAs: (value: string) => (value ? Number(value) : undefined) })} /></>;
+        },
+    };
 });
 vi.mock('./wizard/steps/step-scheduling', () => ({ StepScheduling: () => null }));
 vi.mock('./wizard/steps/step-assignment', () => ({ StepAssignment: () => null }));
@@ -90,6 +95,30 @@ describe('EditTaskPage - keeps what it does not know', () => {
         await nameField();
         await waitFor(() => expect(api.getSettings).toHaveBeenCalled());
         expect((await save()).recurrenceMode).toBe('FROM_COMPLETION');
+    });
+
+    // The form shows this rule as "every day": writing it back would add the weekend.
+    it('leaves a rule the form cannot show alone when the recurrence is not touched', async () => {
+        api.getById.mockResolvedValue({ ...task, recurrenceMode: 'ON_SCHEDULE', rrule: 'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR' });
+        open();
+        fireEvent.change(await nameField(), { target: { value: 'Ronde du soir' } });
+        const sent = await save();
+        expect(sent.name).toBe('Ronde du soir');
+        expect(sent).not.toHaveProperty('rrule');
+    });
+
+    it('sends the rule when the recurrence is changed', async () => {
+        open();
+        await nameField();
+        fireEvent.change(screen.getByLabelText('interval'), { target: { value: '5' } });
+        expect((await save()).rrule).toContain('FREQ=DAILY;INTERVAL=5');
+    });
+
+    it('gives a rule to a task that has none', async () => {
+        api.getById.mockResolvedValue({ ...task, rrule: null });
+        open();
+        await nameField();
+        expect((await save()).rrule).toContain('FREQ=DAILY;INTERVAL=1');
     });
 
     it('does not touch the notifications it could not load', async () => {

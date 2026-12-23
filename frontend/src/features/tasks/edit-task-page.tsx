@@ -220,7 +220,9 @@ function EditTaskForm({ task }: { task: Task }) {
 
             const rrule = generateRRuleFromForm(data);
             if (rrule) {
-                payload.rrule = rrule;
+                // The form cannot show every rule (days of a daily one, an end...): the saved
+                // rule is only replaced when the recurrence was touched.
+                if (!task.rrule || rrule !== generateRRuleFromForm(formValuesOf(task))) payload.rrule = rrule;
             } else if (data.recurrenceMode === 'FROM_COMPLETION') {
                 // If from completion, we must have an RRule (or valid pattern to generate it)
                 toast.error(t('taskEdit.toasts.invalidConfig'), { description: t('taskEdit.toasts.fromCompletionNoRule') });
