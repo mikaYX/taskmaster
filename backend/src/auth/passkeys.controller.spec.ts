@@ -109,7 +109,7 @@ describe('PasskeysController', () => {
   });
 
   it('should verify authentication', async () => {
-    const req = {} as any;
+    const req = { headers: { 'user-agent': 'Firefox' }, ip: '10.0.0.8' } as any;
     passkeysService.verifyAuthentication.mockResolvedValue(mockUser);
     authService.completeLogin.mockResolvedValue({
       accessToken: 'token',
@@ -128,7 +128,11 @@ describe('PasskeysController', () => {
       'session123',
       req,
     );
-    expect(authService.completeLogin).toHaveBeenCalledWith(mockUser.id);
+    expect(authService.completeLogin).toHaveBeenCalledWith(
+      mockUser.id,
+      'Firefox',
+      '10.0.0.8',
+    );
     expect(res.cookie).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ expiresIn: 900 });
   });

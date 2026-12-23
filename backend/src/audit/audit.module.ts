@@ -1,6 +1,7 @@
 import { Module, Global } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditService } from './audit.service';
+import { AuditSecretsCleanupService } from './audit-secrets-cleanup.service';
 import { AuditInterceptor } from './audit.interceptor';
 import { AuditController } from './audit.controller';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -11,6 +12,7 @@ import { PrismaModule } from '../prisma/prisma.module';
   controllers: [AuditController],
   providers: [
     AuditService,
+    AuditSecretsCleanupService,
     AuditInterceptor,
     {
       provide: APP_INTERCEPTOR,

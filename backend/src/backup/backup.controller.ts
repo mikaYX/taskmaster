@@ -24,6 +24,8 @@ import { getBackupTempUploadsDir } from '../config/app-paths';
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth';
 import { IdempotencyInterceptor } from '../common/interceptors/idempotency.interceptor';
 import { FileValidationPipe } from '../common/pipes/file-validation.pipe';
+import { Audit } from '../audit/decorators/audit.decorator';
+import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import { EmailService } from '../email';
 import { SettingsService } from '../settings';
 import { BackupService } from './backup.service';
@@ -87,6 +89,10 @@ export class BackupController {
   }
 
   @Post('system')
+  @Audit({
+    action: AuditAction.SYSTEM_BACKUP_REQUESTED,
+    category: AuditCategory.SYSTEM,
+  })
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(IdempotencyInterceptor)
   async createSystemSnapshot(@Body() body: { type: 'DB' | 'FULL' }) {
@@ -94,6 +100,10 @@ export class BackupController {
   }
 
   @Post('restore')
+  @Audit({
+    action: AuditAction.SYSTEM_RESTORE_REQUESTED,
+    category: AuditCategory.SYSTEM,
+  })
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -228,6 +238,10 @@ export class BackupController {
   }
 
   @Post('import')
+  @Audit({
+    action: AuditAction.SYSTEM_DATA_IMPORTED,
+    category: AuditCategory.SYSTEM,
+  })
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -314,6 +328,10 @@ export class BackupController {
   }
 
   @Delete(':filename')
+  @Audit({
+    action: AuditAction.SYSTEM_BACKUP_DELETED,
+    category: AuditCategory.SYSTEM,
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(@Param('filename') filename: string) {
     return await this.backupService.deleteBackup(filename);

@@ -15,6 +15,8 @@ import { JwtAuthGuard, RolesGuard } from '../auth/guards';
 import { Roles } from '../auth/decorators';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { Permission } from '../auth/permissions.enum';
+import { Audit } from '../audit/decorators/audit.decorator';
+import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import { CreateApiKeyDto } from './dto/create-api-key.dto';
 
 @Controller('settings/api-keys')
@@ -24,6 +26,10 @@ export class ApiKeysController {
   constructor(private apiKeysService: ApiKeysService) {}
 
   @Post()
+  @Audit({
+    action: AuditAction.API_KEY_CREATE,
+    category: AuditCategory.AUTH,
+  })
   @RequirePermission(Permission.SETTINGS_WRITE)
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateApiKeyDto) {
@@ -37,6 +43,10 @@ export class ApiKeysController {
   }
 
   @Delete(':id')
+  @Audit({
+    action: AuditAction.API_KEY_REVOKE,
+    category: AuditCategory.AUTH,
+  })
   @RequirePermission(Permission.SETTINGS_WRITE)
   @HttpCode(HttpStatus.NO_CONTENT)
   async revoke(@Param('id', ParseIntPipe) id: number) {
@@ -44,6 +54,10 @@ export class ApiKeysController {
   }
 
   @Post(':id/rotate')
+  @Audit({
+    action: AuditAction.API_KEY_ROTATE,
+    category: AuditCategory.AUTH,
+  })
   @RequirePermission(Permission.SETTINGS_WRITE)
   async rotate(@Param('id', ParseIntPipe) id: number) {
     return this.apiKeysService.rotate(id);

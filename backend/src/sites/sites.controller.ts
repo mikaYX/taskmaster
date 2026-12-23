@@ -18,6 +18,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Audit } from '../audit/decorators/audit.decorator';
+import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 
 @Controller('sites')
@@ -92,6 +94,10 @@ export class SitesController {
   }
 
   @Post(':siteId/users/:userId')
+  @Audit({
+    action: AuditAction.SITE_MEMBER_ADDED,
+    category: AuditCategory.USER,
+  })
   @Roles('SUPER_ADMIN', 'MANAGER')
   async assignUser(
     @Param('siteId', ParseIntPipe) siteId: number,
@@ -110,6 +116,10 @@ export class SitesController {
   }
 
   @Delete(':siteId/users/:userId')
+  @Audit({
+    action: AuditAction.SITE_MEMBER_REMOVED,
+    category: AuditCategory.USER,
+  })
   @Roles('SUPER_ADMIN', 'MANAGER')
   async removeUser(
     @Param('siteId', ParseIntPipe) siteId: number,

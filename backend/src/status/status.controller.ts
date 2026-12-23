@@ -15,6 +15,8 @@ import { TaskStatus } from '@prisma/client';
 import { StatusService } from './status.service';
 import { UpsertStatusDto } from './dto';
 import { JwtAuthGuard, RolesGuard, Roles, CurrentUser } from '../auth';
+import { Audit } from '../audit/decorators/audit.decorator';
+import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 
 /**
@@ -87,6 +89,10 @@ export class StatusController {
    * Delete a status entry.
    */
   @Delete('task/:taskId/date/:date')
+  @Audit({
+    action: AuditAction.TASK_STATUS_CLEARED,
+    category: AuditCategory.TASK,
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @Param('taskId', ParseIntPipe) taskId: number,

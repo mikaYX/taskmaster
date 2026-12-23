@@ -17,6 +17,8 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards';
 import { CurrentUser } from './decorators';
 import { PasskeyExempt } from './decorators/passkey-exempt.decorator';
+import { Audit } from '../audit/decorators/audit.decorator';
+import { AuditAction, AuditCategory } from '../audit/audit.constants';
 import type { User } from '@prisma/client';
 import { RegistrationResponseDto, AuthenticationResponseDto } from './dto';
 import type { Request, Response } from 'express';
@@ -43,6 +45,10 @@ export class PasskeysController {
 
   @UseGuards(JwtAuthGuard)
   @PasskeyExempt()
+  @Audit({
+    action: AuditAction.AUTH_PASSKEY_REGISTERED,
+    category: AuditCategory.AUTH,
+  })
   @Post('register/verify')
   async verifyRegistration(
     @CurrentUser() user: User,
@@ -63,6 +69,11 @@ export class PasskeysController {
   }
 
   @HttpCode(HttpStatus.OK)
+  @Audit({
+    action: AuditAction.AUTH_LOGIN_SUCCESS,
+    category: AuditCategory.AUTH,
+    failureAction: AuditAction.AUTH_LOGIN_FAILURE,
+  })
   @Post('login/verify')
   async verifyAuthentication(
     @Body() body: AuthenticationResponseDto,
@@ -75,7 +86,11 @@ export class PasskeysController {
       req,
     );
     // Complete login, skipping TOTP MFA since Passkey provides strong authentication
-    const result = await this.authService.completeLogin(user.id);
+    const result = await this.authService.completeLogin(
+      user.id,
+      req.headers['user-agent'],
+      req.ip,
+    );
     const { refreshToken, accessToken, expiresIn, mustChangePassword } = result;
     setRefreshCookie(res, refreshToken, this.isProd, result.refreshExpiresAt);
     setAccessCookie(res, accessToken, expiresIn, this.isProd);
@@ -92,6 +107,10 @@ export class PasskeysController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Audit({
+    action: AuditAction.AUTH_PASSKEY_REMOVED,
+    category: AuditCategory.AUTH,
+  })
   @Delete(':id')
   async deletePasskey(@CurrentUser() user: User, @Param('id') id: string) {
     return this.passkeysService.deletePasskey(user.id, id);

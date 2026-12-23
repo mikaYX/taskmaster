@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Temporary passwords, MFA and passkeys that must be set up first are now checked on every API route.
+- Secret values are masked before they are written to the audit log. Those already recorded are masked once, at the first start; the entries, their dates and authors are kept. Audit files exported earlier are not changed.
+- More actions are recorded in the audit log: MFA, passkeys, API keys, site members, backups and restores.
 - Session handling hardened. Updating is recommended for every installation that uses MFA.
 
 ## [1.2.4-beta.2] - 2026-12-22

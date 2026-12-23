@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { maskSecrets } from './audit-secrets';
 import { anonymizeIp } from '../common/utils/ip-anonymizer.util';
 import {
   AuditActionType,
@@ -36,7 +37,9 @@ export class AuditService {
           target: payload.target,
           category: payload.category,
           severity: payload.severity || AuditSeverity.INFO,
-          details: payload.details ? JSON.stringify(payload.details) : null,
+          details: payload.details
+            ? JSON.stringify(maskSecrets(payload.details))
+            : null,
           ipAddress: anonymizeIp(payload.ipAddress) ?? undefined,
         },
       });
