@@ -81,6 +81,8 @@ describe('AuthController OIDC endpoints', () => {
         username: 'testuser',
         email: 'test@example.com',
         fullname: 'Test',
+        issuer: 'https://idp.example',
+        providerUserId: 'sub-1',
       };
       oidcService.handleCallback.mockResolvedValue(profile);
       authService.loginOidc.mockResolvedValue({

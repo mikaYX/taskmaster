@@ -427,6 +427,8 @@ describe('AuthService', () => {
         username: ' OidcUser ',
         email: 'oidc@example.com',
         fullname: 'OIDC User',
+        issuer: 'https://idp.example',
+        providerUserId: 'sub-10',
       };
 
       const createdUser = {
@@ -437,16 +439,17 @@ describe('AuthService', () => {
         mustChangePassword: false,
       };
 
-      // findFirst returns null (new user) then returns createdUser for completeLogin
+      // No account under this identifier nor this name; then createdUser for completeLogin
       prismaClient.user.findFirst
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(createdUser);
+      prismaClient.user.findUnique.mockResolvedValue(null);
       prismaClient.user.create.mockResolvedValue(createdUser);
 
       const result = await service.loginOidc(profile);
 
       // Lookup should use normalized username
-      expect(prismaClient.user.findFirst).toHaveBeenCalledWith(
+      expect(prismaClient.user.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             username: 'oidcuser',
@@ -470,6 +473,8 @@ describe('AuthService', () => {
         username: 'existingOidc',
         email: 'updated@example.com',
         fullname: 'Updated Name',
+        issuer: 'https://idp.example',
+        providerUserId: 'sub-11',
       };
 
       const existingUser = {
@@ -501,9 +506,12 @@ describe('AuthService', () => {
         username: 'localUser',
         email: 'local@example.com',
         fullname: 'Local User',
+        issuer: 'https://idp.example',
+        providerUserId: 'sub-12',
       };
 
-      prismaClient.user.findFirst.mockResolvedValue({
+      prismaClient.user.findFirst.mockResolvedValue(null);
+      prismaClient.user.findUnique.mockResolvedValue({
         id: 12,
         username: 'localuser',
         authProvider: 'LOCAL',

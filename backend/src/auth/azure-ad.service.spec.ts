@@ -18,6 +18,7 @@ jest.mock('@azure/msal-node', () => {
             preferred_username: 'testu@example.com',
             name: 'Test User',
             oid: 'provider-uid',
+            tid: 'tenant-uid',
           },
         }),
       };
@@ -156,7 +157,34 @@ describe('AzureAdService', () => {
       expect(profile.email).toBe('testu@example.com');
       expect(profile.fullname).toBe('Test User');
       expect(profile.username).toBe('testu');
+      expect(profile.issuer).toBe('tenant-uid');
+      expect(profile.providerUserId).toBe('provider-uid');
+      expect(profile.emailProvesOwnership).toBe(true);
     });
+
+    it.each(['common', 'Organizations', 'consumers'])(
+      'does not trust an address when any tenant may sign in (%s)',
+      async (tenant) => {
+        setupMockClient();
+        redis.get.mockResolvedValue(
+          JSON.stringify({
+            nonce: 'real-nonce',
+            redirectUri: 'http://localhost/cb',
+          }),
+        );
+        settingsService.getRawValue.mockImplementation(async (key: string) =>
+          key === 'auth.azureAd.tenantId' ? tenant : true,
+        );
+
+        const profile = await service.handleCallback(
+          'dummy-code',
+          'real-state',
+          'http://localhost/cb',
+        );
+
+        expect(profile.emailProvesOwnership).toBe(false);
+      },
+    );
 
     it('should throw UnauthorizedException if no email in claims', async () => {
       setupMockClient();

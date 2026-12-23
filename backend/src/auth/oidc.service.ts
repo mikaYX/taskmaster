@@ -17,6 +17,9 @@ export interface OidcProfile {
   username: string;
   email: string;
   fullname: string;
+  issuer: string;
+  /** The `sub` claim. */
+  providerUserId: string;
 }
 
 interface OidcClientCacheEntry {
@@ -313,6 +316,8 @@ export class OidcService implements OnModuleInit {
         email: claims.email,
         username: rawUsername.trim().toLowerCase(),
         fullname: claims.name || claims.email,
+        issuer: claims.iss,
+        providerUserId: claims.sub,
       };
     } catch (e) {
       if (

@@ -20,6 +20,9 @@ export interface AzureAdProfile {
   username: string;
   fullname: string;
   providerUserId: string;
+  /** The tenant of the person. */
+  issuer: string;
+  emailProvesOwnership?: boolean;
 }
 
 const STATE_TTL = 300; // 5 mins
@@ -177,7 +180,12 @@ export class AzureAdService {
       `[AZURE_AD_SUCCESS] Successful authentication for ${profile.email} from tenant ${tenantId}`,
     );
 
-    return profile;
+    // Open to any tenant, an address says nothing about who the person is.
+    const anyTenant = ['common', 'organizations', 'consumers'].includes(
+      tenantId.toLowerCase(),
+    );
+
+    return { ...profile, emailProvesOwnership: !anyTenant };
   }
 
   normalizeProfile(idTokenClaims: Record<string, any>): AzureAdProfile {
@@ -202,6 +210,11 @@ export class AzureAdService {
       );
     }
 
+    const issuer = idTokenClaims.tid || idTokenClaims.iss;
+    if (!issuer) {
+      throw new UnauthorizedException('No tenant ID (tid) found in claims');
+    }
+
     const displayName = idTokenClaims.name || email;
     const username = email.split('@')[0].trim().toLowerCase();
 
@@ -210,6 +223,7 @@ export class AzureAdService {
       username,
       fullname: displayName,
       providerUserId,
+      issuer,
     };
   }
 }

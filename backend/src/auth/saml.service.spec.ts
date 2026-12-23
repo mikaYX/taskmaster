@@ -216,4 +216,26 @@ describe('SamlService', () => {
       );
     });
   });
+
+  describe('normalizeProfile: identifier of the person', () => {
+    const claims = {
+      issuer: 'https://idp.example',
+      email: 'Jane.Doe@Example.test',
+    };
+
+    it.each([
+      ['persistent', 'AbC123', 'AbC123'],
+      ['emailAddress', 'Jane.Doe@Example.test', 'jane.doe@example.test'],
+      ['transient', '_random-at-every-sign-in', 'jane.doe@example.test'],
+    ])('reads a %s NameID', (format, nameID, expected) => {
+      const profile = service.normalizeProfile({
+        ...claims,
+        nameID,
+        nameIDFormat: `urn:oasis:names:tc:SAML:2.0:nameid-format:${format}`,
+      });
+
+      expect(profile.issuer).toBe('https://idp.example');
+      expect(profile.providerUserId).toBe(expected);
+    });
+  });
 });

@@ -188,6 +188,8 @@ describe('Auth Flow Non-Regression (E2E)', () => {
   describe('Google OAuth Flow', () => {
     beforeEach(async () => {
       mockState.googleClaims = {
+        iss: 'https://accounts.google.com',
+        sub: 'google-user',
         email: 'google.user@google.com',
         email_verified: true,
         hd: 'google.com',
@@ -364,6 +366,43 @@ describe('Auth Flow Non-Regression (E2E)', () => {
         where: { email: 'multi@azure.com' },
       });
       expect(user?.authProvider).toBe('AZURE_AD');
+    });
+
+    it('tells two people with the same short name apart, by their identifier', async () => {
+      const signIn = async (oid: string, email: string) => {
+        await app.get(REDIS_CLIENT).set(
+          'azure-state:mock-state',
+          JSON.stringify({
+            nonce: 'mock-nonce',
+            redirectUri: `${process.env.BACKEND_URL || 'http://localhost:3000'}/api/auth/azure/callback`,
+          }),
+        );
+        mockState.azureClaims.oid = oid;
+        mockState.azureClaims.email = email;
+        await request(app.getHttpServer())
+          .get('/api/auth/azure/callback?code=mock-code&state=mock-state')
+          .expect(302);
+      };
+      const tag = Date.now().toString(36);
+      const accounts = () =>
+        prisma.client.user.findMany({
+          where: { username: { startsWith: `jane${tag}` } },
+          orderBy: { id: 'asc' },
+          select: { username: true, email: true, externalId: true },
+        });
+
+      await signIn(`a-${tag}`, `jane${tag}@one.example`);
+      await signIn(`b-${tag}`, `jane${tag}@two.example`);
+      // The first one, renamed at the provider: still the same account.
+      await signIn(`a-${tag}`, `jane${tag}.doe@one.example`);
+
+      const found = await accounts();
+      expect(found.map((u) => u.username)).toEqual([
+        `jane${tag}`,
+        `jane${tag}@two.example`,
+      ]);
+      expect(found[0].email).toBe(`jane${tag}.doe@one.example`);
+      expect(found[0].externalId).not.toBe(found[1].externalId);
     });
 
     it('should reject if email missing in claims', async () => {

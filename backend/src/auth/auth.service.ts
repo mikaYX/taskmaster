@@ -14,6 +14,11 @@ import { PrismaService } from '../prisma';
 import { SettingsService } from '../settings/settings.service';
 import { BCRYPT_ROUNDS, type GuestViewName } from './auth.constants';
 import { AzureAdProfile } from './azure-ad.service';
+import {
+  ExternalIdentity,
+  ExternalProvider,
+  resolveExternalAccount,
+} from './external-account';
 import { LdapService, LdapUnavailableError } from './ldap.service';
 import { isMfaRequired } from './mfa-policy';
 import { MfaService } from './mfa.service';
@@ -412,83 +417,7 @@ export class AuthService {
     userAgent?: string,
     ipAddress?: string,
   ): Promise<TokenResponse> {
-    const normalizedUsername = profile.username.trim().toLowerCase();
-
-    let user = await this.prisma.client.user.findFirst({
-      where: {
-        username: normalizedUsername,
-        deletedAt: null,
-      },
-      include: {
-        groupMemberships: {
-          include: {
-            group: true,
-          },
-        },
-      },
-    });
-
-    if (user) {
-      if (user.authProvider !== 'OIDC') {
-        this.logger.warn(
-          `Account collision: Local user exists with same username '${normalizedUsername}' but provider is not OIDC.`,
-        );
-        throw new UnauthorizedException(
-          'Please authenticate using your regular credentials.',
-        );
-      }
-
-      this.logger.debug(
-        `Updating OIDC profile for user: ${normalizedUsername}`,
-      );
-      user = await this.prisma.client.user.update({
-        where: { id: user.id },
-        data: {
-          email: profile.email,
-          fullname: profile.fullname,
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    } else {
-      this.logger.log(`JIT provisioning user from OIDC: ${normalizedUsername}`);
-      user = await this.prisma.client.user.create({
-        data: {
-          username: normalizedUsername,
-          email: profile.email,
-          fullname: profile.fullname,
-          authProvider: 'OIDC',
-          role: 'USER',
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    }
-
-    if (!user) {
-      throw new UnauthorizedException('Failed to retrieve or create user');
-    }
-
-    await this.recordSuccessfulLogin(
-      normalizedUsername,
-      ipAddress || 'unknown',
-    );
-
-    return this.completeLogin(
-      user.id,
-      userAgent,
-      ipAddress,
-    ) as Promise<TokenResponse>;
+    return this.loginExternal('OIDC', profile, userAgent, ipAddress);
   }
 
   /**
@@ -499,85 +428,7 @@ export class AuthService {
     userAgent?: string,
     ipAddress?: string,
   ): Promise<TokenResponse> {
-    const normalizedUsername = profile.username.trim().toLowerCase();
-
-    let user = await this.prisma.client.user.findFirst({
-      where: {
-        username: normalizedUsername,
-        deletedAt: null,
-      },
-      include: {
-        groupMemberships: {
-          include: {
-            group: true,
-          },
-        },
-      },
-    });
-
-    if (user) {
-      if (user.authProvider !== 'AZURE_AD') {
-        this.logger.warn(
-          `Account collision: Local user exists with same username '${normalizedUsername}' but provider is not AZURE_AD.`,
-        );
-        throw new UnauthorizedException(
-          'Please authenticate using your regular credentials or the correct Identity Provider.',
-        );
-      }
-
-      this.logger.debug(
-        `Updating Azure AD profile for user: ${normalizedUsername}`,
-      );
-      user = await this.prisma.client.user.update({
-        where: { id: user.id },
-        data: {
-          email: profile.email,
-          fullname: profile.fullname,
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    } else {
-      this.logger.log(
-        `JIT provisioning user from Azure AD: ${normalizedUsername}`,
-      );
-      user = await this.prisma.client.user.create({
-        data: {
-          username: normalizedUsername,
-          email: profile.email,
-          fullname: profile.fullname,
-          authProvider: 'AZURE_AD',
-          role: 'USER',
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    }
-
-    if (!user) {
-      throw new UnauthorizedException('Failed to retrieve or create user');
-    }
-
-    await this.recordSuccessfulLogin(
-      normalizedUsername,
-      ipAddress || 'unknown',
-    );
-
-    return this.completeLogin(
-      user.id,
-      userAgent,
-      ipAddress,
-    ) as Promise<TokenResponse>;
+    return this.loginExternal('AZURE_AD', profile, userAgent, ipAddress);
   }
 
   /**
@@ -588,80 +439,26 @@ export class AuthService {
     userAgent?: string,
     ipAddress?: string,
   ): Promise<TokenResponse> {
-    const normalizedUsername = profile.username.trim().toLowerCase();
+    return this.loginExternal('SAML', profile, userAgent, ipAddress);
+  }
 
-    let user = await this.prisma.client.user.findFirst({
-      where: {
-        username: normalizedUsername,
-        deletedAt: null,
-      },
-      include: {
-        groupMemberships: {
-          include: {
-            group: true,
-          },
-        },
-      },
-    });
-
-    if (user) {
-      if (user.authProvider !== 'SAML') {
-        this.logger.warn(
-          `Account collision: Local user exists with same username '${normalizedUsername}' but provider is not SAML.`,
-        );
-        throw new UnauthorizedException(
-          'Please authenticate using your regular credentials or the correct Identity Provider.',
-        );
-      }
-
-      this.logger.debug(
-        `Updating SAML profile for user: ${normalizedUsername}`,
-      );
-      user = await this.prisma.client.user.update({
-        where: { id: user.id },
-        data: {
-          email: profile.email,
-          fullname: profile.fullname,
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    } else {
-      this.logger.log(`JIT provisioning user from SAML: ${normalizedUsername}`);
-      user = await this.prisma.client.user.create({
-        data: {
-          username: normalizedUsername,
-          email: profile.email,
-          fullname: profile.fullname,
-          authProvider: 'SAML',
-          role: 'USER',
-        },
-        include: {
-          groupMemberships: {
-            include: {
-              group: true,
-            },
-          },
-        },
-      });
-    }
-
-    if (!user) {
-      throw new UnauthorizedException('Failed to retrieve or create user');
-    }
-
-    await this.recordSuccessfulLogin(
-      normalizedUsername,
-      ipAddress || 'unknown',
+  private async loginExternal(
+    provider: ExternalProvider,
+    identity: ExternalIdentity,
+    userAgent?: string,
+    ipAddress?: string,
+  ): Promise<TokenResponse> {
+    const account = await resolveExternalAccount(
+      this.prisma.client.user,
+      provider,
+      identity,
+      this.logger,
     );
 
+    await this.recordSuccessfulLogin(account.username, ipAddress || 'unknown');
+
     return this.completeLogin(
-      user.id,
+      account.id,
       userAgent,
       ipAddress,
     ) as Promise<TokenResponse>;

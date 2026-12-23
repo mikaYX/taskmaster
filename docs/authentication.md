@@ -88,7 +88,19 @@ The issuer must resolve to a public IP. For a provider on the internal network, 
 1. In your identity provider, create a SAML application with the ACS URL above.
 2. In Taskmaster, set the **entity ID**, the identity provider **SSO URL** and its **X.509 signing certificate**.
 
-Assertions must be signed.
+Assertions must be signed. Prefer a *persistent* NameID: with an e-mail NameID (the default asked for), changing someone's address at the provider creates a new account.
+
+### How an SSO account is recognised
+
+The account is created at the first sign-in and tied to the identifier the provider gives the person (`sub` for OIDC and Google, `oid` in its tenant for Azure AD, the NameID for SAML), not to their name: a renamed person keeps their account, and `john@a.example` and `john@b.example` get one account each (the second one is named after the full address).
+
+An account created by an earlier version is tied at its next sign-in, if the e-mail address matches. With an Azure AD tenant set to `common`, `organizations` or `consumers`, it is not, because the address proves nothing there.
+
+A sign-in that does not match is refused, and the log says why (`[AUTH-AUDIT] … sign-in refused`). After changing provider, or when a person was deleted and recreated there, check who it is, set the right e-mail address on the account under Users, then forget its identifier in the database:
+
+```sql
+UPDATE users SET external_id = NULL WHERE username = 'the.account';
+```
 
 ## MFA and passkeys
 

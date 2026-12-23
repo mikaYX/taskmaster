@@ -17,6 +17,8 @@ export interface SamlProfile {
   username: string;
   fullname: string;
   providerUserId: string;
+  /** The issuer of the assertion. */
+  issuer: string;
 }
 
 const STATE_TTL = 300; // 5 mins
@@ -187,7 +189,8 @@ export class SamlService {
 
     // Usually 'nameID' or 'nameIDFormat' exist in the root of profile,
     // or as 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'
-    const providerUserId =
+    const format = String(profile.nameIDFormat ?? '').toLowerCase();
+    const nameId: string =
       profile.nameID ||
       profile.nameId ||
       getAttr([
@@ -195,6 +198,12 @@ export class SamlService {
         'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier',
       ]) ||
       email;
+    // A transient NameID changes at every sign-in; an address is not case sensitive.
+    const providerUserId = format.endsWith(':transient')
+      ? email.toLowerCase()
+      : format.endsWith(':emailaddress')
+        ? nameId.toLowerCase()
+        : nameId;
 
     const username = email.split('@')[0].trim().toLowerCase();
 
@@ -203,6 +212,7 @@ export class SamlService {
       username,
       fullname: displayName || email,
       providerUserId,
+      issuer: String(profile.issuer ?? ''),
     };
   }
 }
