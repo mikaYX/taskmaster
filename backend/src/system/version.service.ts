@@ -1,11 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { readFileSync } from 'fs';
 import { type RequestInit, Response } from 'node-fetch';
-import { join } from 'path';
 import * as semver from 'semver';
 import { safeFetch } from '../common/utils/url-validator.util';
-import { getAppPackageJsonPath } from '../config/app-paths';
+import { resolveAppVersion } from '../config/app-version';
 
 const GITHUB_API_BASE = 'https://api.github.com/repos';
 const GITHUB_WEB_BASE = 'https://github.com';
@@ -518,25 +516,6 @@ export class VersionService {
   }
 
   resolveCurrentVersion(): string {
-    const candidates = [
-      getAppPackageJsonPath(),
-      join(process.cwd(), 'package.json'),
-      join(__dirname, '..', '..', 'package.json'),
-      join(__dirname, '..', '..', '..', 'package.json'),
-    ];
-
-    for (const candidate of candidates) {
-      try {
-        const content = readFileSync(candidate, 'utf-8');
-        const pkg = JSON.parse(content) as { version?: string };
-        if (pkg.version && semver.valid(pkg.version)) {
-          return pkg.version;
-        }
-      } catch {
-        // Try next candidate
-      }
-    }
-
-    return process.env.npm_package_version || 'unknown';
+    return resolveAppVersion();
   }
 }

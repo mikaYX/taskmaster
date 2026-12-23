@@ -972,7 +972,7 @@
         "databaseOnly": "Base de données uniquement",
         "databaseDescription": "Rapide. Inclut toutes les données applicatives et les utilisateurs.",
         "systemSnapshot": "Instantané système",
-        "systemDescription": "Inclut la base de données, la configuration, les fichiers importés et les secrets.",
+        "systemDescription": "Inclut la base de données, les images, les procédures, les photos de preuve et les pièces jointes des todos. Les secrets du fichier .env ne sont jamais inclus : conservez-les ailleurs.",
         "requiresEncryptionKey": "Nécessite une clé de chiffrement.",
         "disabledMissingKey": "Les sauvegardes sont désactivées car BACKUP_ENCRYPTION_KEY est manquant.",
         "runBackup": "Lancer la sauvegarde",
@@ -3016,7 +3016,8 @@
             "analyseFailed": "Échec de l'analyse du fichier",
             "externalRejected": "Fichier externe refusé",
             "restored": "Système restauré. Redirection...",
-            "restoreFailed": "Échec de la restauration."
+            "restoreFailed": "Échec de la restauration.",
+            "migrationsPending": "Données restaurées, mais la base n'a pas pu être mise à la version de l'application. Appliquez les migrations, puis redémarrez Taskmaster (voir le guide d'exploitation)."
         },
         "types": {
             "system": "Système",

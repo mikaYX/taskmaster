@@ -20,6 +20,13 @@ describe('waitForBackupJob', () => {
         expect(get).toHaveBeenCalledTimes(3);
     });
 
+    it('returns what the job produced', async () => {
+        vi.spyOn(http, 'get').mockResolvedValue({
+            jobId: '1', state: 'completed', result: { migrationsPending: true },
+        });
+        await expect(waitForBackupJob('1')).resolves.toEqual({ migrationsPending: true });
+    });
+
     it('throws the error of a failed job', async () => {
         vi.spyOn(http, 'get').mockResolvedValue({ jobId: '1', state: 'failed', error: 'Invalid key' });
         await expect(waitForBackupJob('1')).rejects.toThrow('Invalid key');

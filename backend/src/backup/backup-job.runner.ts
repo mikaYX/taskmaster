@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
+import { BackupOutcomeService } from './backup-outcome.service';
 import { BackupProcessor, type BackupJobName } from './backup.processor';
 
 export type BackupJobState =
@@ -50,6 +51,7 @@ export class BackupJobRunner implements OnModuleDestroy {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly processor: BackupProcessor,
+    private readonly outcome: BackupOutcomeService,
   ) {}
 
   /** Records the job and returns its id; the work starts after the previous ones. */
@@ -144,6 +146,12 @@ export class BackupJobRunner implements OnModuleDestroy {
     }
 
     if (job.state === 'completed') delete job.error;
+    await this.outcome.report({
+      name,
+      data,
+      result: job.result,
+      error: job.error,
+    });
     job.finishedAt = Date.now();
     await this.save(job);
     this.pending.delete(job.jobId);

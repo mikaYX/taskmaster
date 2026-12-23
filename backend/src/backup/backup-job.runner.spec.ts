@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { BackupJobRunner, MAX_ATTEMPTS } from './backup-job.runner';
+import type { BackupOutcomeService } from './backup-outcome.service';
 import type { BackupProcessor, BackupJob } from './backup.processor';
 import { BackupService } from './backup.service';
 
@@ -23,16 +24,19 @@ const flush = () => jest.advanceTimersByTimeAsync(0);
 describe('BackupJobRunner', () => {
   let redis: FakeRedis;
   let process: jest.Mock<Promise<unknown>, [BackupJob]>;
+  let report: jest.Mock;
   const runner = () =>
     new BackupJobRunner(
       redis as never,
       { process } as unknown as BackupProcessor,
+      { report } as unknown as BackupOutcomeService,
     );
 
   beforeEach(() => {
     jest.useFakeTimers();
     redis = new FakeRedis();
     process = jest.fn();
+    report = jest.fn();
   });
 
   afterEach(() => jest.useRealTimers());
@@ -91,6 +95,40 @@ describe('BackupJobRunner', () => {
       state: 'failed',
       error: 'pg_dump failed',
     });
+  });
+
+  it('reports the end of a job once, not each attempt', async () => {
+    process.mockRejectedValue(new Error('pg_dump failed'));
+    const jobs = runner();
+
+    await jobs.add('create', { type: 'FULL', scheduled: true });
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(report).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(2_000);
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({
+      name: 'create',
+      data: { type: 'FULL', scheduled: true },
+      result: undefined,
+      error: 'pg_dump failed',
+    });
+  });
+
+  it('reports a success after a retry without the earlier error', async () => {
+    process
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue({ filename: 'a.enc' });
+
+    await runner().add('create', {});
+    await jest.advanceTimersByTimeAsync(1_000);
+
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result: { filename: 'a.enc' },
+        error: undefined,
+      }),
+    );
   });
 
   it('tries a restore only once and keeps its real error', async () => {

@@ -21,29 +21,48 @@ import {
   openSync,
   readSync,
   closeSync,
-  cpSync,
   copyFileSync,
   renameSync,
 } from 'fs';
-import { spawn } from 'child_process';
+import { cp, readdir, rm } from 'fs/promises';
+import { execFile, spawn } from 'child_process';
 import { pipeline } from 'stream/promises';
+import { promisify } from 'util';
 import * as archiver from 'archiver';
 import * as crypto from 'crypto';
 import { SettingsService } from '../settings';
 import { EncryptionService } from './encryption.service';
+import { removeBackupLeftovers } from './backup-leftovers';
+import { commitRestoreSql, emptySchemaSql } from './replace-database';
+import { isFromNewerVersion, resolveAppVersion } from '../config/app-version';
 
 import {
   getBackupSystemDir,
   getBackupTempUploadsDir,
+  getInstallDir,
   getPgBinaryPath,
   getTarBinaryPath,
   getProcedureStorageDir,
   getEvidenceStorageDir,
+  getTodoAttachmentsDir,
   getUploadsDir,
   resolveDataPath,
 } from '../config/app-paths';
 
 export type BackupSourceType = 'backup_name' | 'temp_upload_path';
+
+/** One step (dump, archive, restore): long enough for a large database. */
+const TOOL_TIMEOUT_MS = 3600_000;
+const USUAL_DATABASE_CONTAINERS = ['taskmaster_db', 'taskmaster_local_db'];
+
+export interface RestoreResult {
+  status: string;
+  message: string;
+  /** The data is there, but the migrations of this version could not be applied. */
+  migrationsPending: boolean;
+  backupVersion?: string;
+  backupDate?: string;
+}
 
 @Injectable()
 export class BackupLogicService {
@@ -143,7 +162,7 @@ export class BackupLogicService {
         version: '2.0',
         type,
         timestamp: new Date(),
-        appVersion: process.env.npm_package_version || 'unknown',
+        appVersion: resolveAppVersion(),
         checksum: 'pending', // Calculated during streaming
       };
       writeFileSync(
@@ -153,7 +172,7 @@ export class BackupLogicService {
 
       // 3. Collect Artifacts (if FULL)
       if (type === 'FULL') {
-        this.collectSystemArtifacts(tempDir);
+        await this.collectSystemArtifacts(tempDir);
       }
 
       // 4. Create Archive & Encrypt Stream
@@ -174,6 +193,8 @@ export class BackupLogicService {
       this.logger.log(
         `Backup created successfully: ${finalFilename} (${(stats.size / 1024 / 1024).toFixed(2)} MB)`,
       );
+
+      await this.removeLeftovers();
 
       // A retention failure must not delete a successfully signed backup.
       try {
@@ -231,7 +252,7 @@ export class BackupLogicService {
         const child = spawn(executable, args, {
           env,
           windowsHide: true,
-          timeout: 300000,
+          timeout: TOOL_TIMEOUT_MS,
           stdio: [inputFd ?? 'ignore', outputFd ?? 'ignore', 'pipe'],
         });
         let stderr = '';
@@ -309,8 +330,9 @@ export class BackupLogicService {
         throw new Error(`pg_dump failed: ${message}`);
       }
 
-      const fallbackErrors: string[] = [];
-      for (const container of this.getDockerPgDumpContainerCandidates(env)) {
+      const { containers, refused } = await this.getDatabaseContainers(env);
+      const fallbackErrors = refused;
+      for (const container of containers) {
         try {
           // Docker inherits PGPASSWORD from env; never put its value in argv.
           await this.runTool(
@@ -349,24 +371,50 @@ export class BackupLogicService {
     }
   }
 
-  private getDockerPgDumpContainerCandidates(env: NodeJS.ProcessEnv): string[] {
-    const configuredContainer = this.configService
+  /**
+   * Containers that can stand in for the client tools of this server. The database
+   * reached inside one must be the one of DATABASE_URL, or a backup would save, and a
+   * restore overwrite, someone else's data: a container found by its usual name only
+   * counts when it publishes the port the application connects to.
+   */
+  private async getDatabaseContainers(
+    env: NodeJS.ProcessEnv,
+  ): Promise<{ containers: string[]; refused: string[] }> {
+    const configured = this.configService
       .get<string>('BACKUP_DOCKER_CONTAINER')
       ?.trim();
-    const hostContainer = this.isNonLocalHost(env.PGHOST)
-      ? env.PGHOST?.trim()
-      : undefined;
+    if (configured) return { containers: [configured], refused: [] };
+    if (this.isNonLocalHost(env.PGHOST))
+      return { containers: [env.PGHOST!.trim()], refused: [] };
 
-    return Array.from(
-      new Set(
-        [
-          configuredContainer,
-          hostContainer,
-          'taskmaster_db',
-          'taskmaster_local_db',
-        ].filter((value): value is string => !!value && value.length > 0),
-      ),
+    const containers: string[] = [];
+    const refused: string[] = [];
+    for (const name of USUAL_DATABASE_CONTAINERS) {
+      try {
+        const ports = await this.publishedPorts(name);
+        if (ports.includes(env.PGPORT || '5432')) containers.push(name);
+        else
+          refused.push(
+            `${name}: does not publish port ${env.PGPORT || '5432'} of DATABASE_URL`,
+          );
+      } catch (error) {
+        refused.push(`${name}: ${this.safeToolError(error, env)}`);
+      }
+    }
+    return { containers, refused };
+  }
+
+  /** Host ports leading to PostgreSQL in a container. */
+  private async publishedPorts(container: string): Promise<string[]> {
+    const { stdout } = await promisify(execFile)(
+      'docker',
+      ['port', container, '5432/tcp'],
+      { timeout: 15_000, windowsHide: true },
     );
+    return stdout
+      .split('\n')
+      .map((line) => line.trim().split(':').pop() ?? '')
+      .filter(Boolean);
   }
 
   private isNonLocalHost(host?: string): boolean {
@@ -378,28 +426,19 @@ export class BackupLogicService {
     );
   }
 
-  private collectSystemArtifacts(targetDir: string): void {
-    // Resolve artifacts from the same data root as uploads and procedures.
-    const uploadsSrc = getUploadsDir();
-
-    this.logger.log(`Collecting artifacts from: ${uploadsSrc}`);
-
-    if (existsSync(uploadsSrc)) {
-      try {
-        mkdirSync(join(targetDir, 'uploads'), { recursive: true });
-        cpSync(uploadsSrc, join(targetDir, 'uploads'), { recursive: true });
-        this.logger.log('Uploads collected successfully');
-      } catch (err) {
-        this.logger.error('Failed to copy uploads', err);
-        throw err; // A FULL snapshot must not silently omit files.
-      }
+  private async collectSystemArtifacts(targetDir: string): Promise<void> {
+    // Resolve artifacts from the same data root as the features that write them. Any
+    // failure is fatal: a FULL snapshot must not silently omit files.
+    for (const { name, source } of [
+      { name: 'uploads', source: getUploadsDir() },
+      { name: 'evidence', source: getEvidenceStorageDir(false) },
+      { name: 'procedures', source: getProcedureStorageDir() },
+      { name: 'todo-attachments', source: getTodoAttachmentsDir(false) },
+    ]) {
+      if (!existsSync(source)) continue;
+      this.logger.log(`Collecting ${name} from: ${source}`);
+      await cp(source, join(targetDir, name), { recursive: true });
     }
-
-    const evidenceSrc = getEvidenceStorageDir(false);
-    if (existsSync(evidenceSrc))
-      cpSync(evidenceSrc, join(targetDir, 'evidence'), { recursive: true });
-    const proceduresSrc = getProcedureStorageDir();
-    cpSync(proceduresSrc, join(targetDir, 'procedures'), { recursive: true });
 
     // SECURITY (AUDIT.md Finding #4): .env is NEVER included in a FULL backup.
     // Rationale: an exfiltrated archive must not bootstrap an attack — the .env
@@ -649,16 +688,24 @@ export class BackupLogicService {
       const manifestContent = readFileSync(manifestPath, 'utf-8');
       const manifest = JSON.parse(manifestContent) as { appVersion?: string };
       this.requireDatabaseDump(extractDir);
-      const currentVersion = process.env.npm_package_version || 'unknown';
-      const versionMismatch = manifest.appVersion !== currentVersion;
+      const currentVersion = resolveAppVersion();
+      if (isFromNewerVersion(manifest.appVersion, currentVersion)) {
+        return {
+          isValid: false,
+          needsDecryptionKey: false,
+          manifest,
+          error: this.newerVersionMessage(manifest.appVersion, currentVersion),
+        };
+      }
 
       return {
         isValid: true,
         needsDecryptionKey: false,
         manifest,
-        details: versionMismatch
-          ? `Version mismatch (Backup: ${manifest.appVersion}, Current: ${currentVersion})`
-          : undefined,
+        details:
+          manifest.appVersion !== currentVersion
+            ? `Version mismatch (Backup: ${manifest.appVersion}, Current: ${currentVersion})`
+            : undefined,
       };
     } catch (error: unknown) {
       this.logger.error(`Validation failed for ${sourceRef}`, error);
@@ -671,6 +718,13 @@ export class BackupLogicService {
       if (existsSync(tempDir))
         rmSync(tempDir, { recursive: true, force: true });
     }
+  }
+
+  private newerVersionMessage(backup: string | undefined, app: string): string {
+    return (
+      `Version Mismatch: Backup is ${backup}, App is ${app}. ` +
+      `Update Taskmaster to that version first, or use force to override.`
+    );
   }
 
   private requireDatabaseDump(directory: string): string {
@@ -689,7 +743,7 @@ export class BackupLogicService {
     sourceRef: string,
     options: { decryptionKey?: string; force?: boolean } = {},
     source: BackupSourceType = 'backup_name',
-  ): Promise<{ status: string; message: string }> {
+  ): Promise<RestoreResult> {
     const filepath = await this.resolveSourcePath(sourceRef, source);
 
     const backupDir = await this.getStoragePath();
@@ -730,39 +784,37 @@ export class BackupLogicService {
       }
 
       const manifestContent = readFileSync(manifestPath, 'utf-8');
-      const manifest = JSON.parse(manifestContent) as { appVersion?: string };
+      const manifest = JSON.parse(manifestContent) as {
+        appVersion?: string;
+        timestamp?: string;
+      };
 
       const dumpPath = this.requireDatabaseDump(extractDir);
-      const currentVersion = process.env.npm_package_version || 'unknown';
-      if (manifest.appVersion !== currentVersion && !options.force) {
+      const currentVersion = resolveAppVersion();
+      if (
+        !options.force &&
+        isFromNewerVersion(manifest.appVersion, currentVersion)
+      ) {
         throw new BadRequestException(
-          `Version Mismatch: Backup is ${manifest.appVersion}, App is ${currentVersion}. Use force to override.`,
+          this.newerVersionMessage(manifest.appVersion, currentVersion),
         );
       }
 
-      if (existsSync(join(extractDir, 'uploads'))) {
-        const destUploads = getUploadsDir();
-        if (existsSync(destUploads))
-          rmSync(destUploads, { recursive: true, force: true });
-        cpSync(join(extractDir, 'uploads'), destUploads, { recursive: true });
-      }
-
-      if (existsSync(join(extractDir, 'evidence'))) {
-        cpSync(join(extractDir, 'evidence'), getEvidenceStorageDir(), {
-          recursive: true,
-        });
-      }
-
-      if (existsSync(join(extractDir, 'procedures'))) {
-        const destProcedures = getProcedureStorageDir();
-        cpSync(join(extractDir, 'procedures'), destProcedures, {
-          recursive: true,
-        });
-      }
-
+      // The database first: it is replaced whole or not at all, so a failure here
+      // leaves the installation exactly as it was, files included.
       await this.restoreDatabase(dumpPath);
+      const migrationsPending = !(await this.applyMigrations());
+      await this.restoreFiles(extractDir);
 
-      return { status: 'success', message: 'System restored successfully' };
+      return {
+        status: 'success',
+        message: migrationsPending
+          ? 'Data restored, but the database could not be brought to the current version: apply the migrations, then restart Taskmaster'
+          : 'System restored successfully',
+        migrationsPending,
+        backupVersion: manifest.appVersion,
+        backupDate: manifest.timestamp,
+      };
     } catch (error) {
       this.logger.error('Restore failed', error);
       throw error;
@@ -827,9 +879,104 @@ export class BackupLogicService {
     }
   }
 
+  /** Puts the files of an archive back. Older archives do not have every folder. */
+  private async restoreFiles(extractDir: string): Promise<void> {
+    for (const { name, target } of [
+      { name: 'uploads', target: getUploadsDir },
+      { name: 'evidence', target: getEvidenceStorageDir },
+      { name: 'procedures', target: getProcedureStorageDir },
+      { name: 'todo-attachments', target: getTodoAttachmentsDir },
+    ]) {
+      const source = join(extractDir, name);
+      if (!existsSync(source)) continue;
+      const destination = target();
+      await cp(source, destination, { recursive: true });
+      // Uploads are replaced, but only once the copy is complete, and entry by entry:
+      // the folder itself is a mount point under Docker and cannot be removed.
+      if (name === 'uploads') {
+        const kept = new Set(await readdir(source));
+        for (const entry of await readdir(destination)) {
+          if (!kept.has(entry))
+            await rm(join(destination, entry), {
+              recursive: true,
+              force: true,
+            });
+        }
+      }
+    }
+  }
+
+  /**
+   * Replaces the content of the database by the one of the dump, in one transaction.
+   * The dump is first turned into a complete SQL file: feeding one tool with the
+   * output of the other would commit whatever was read before a failure.
+   */
   private async restoreDatabase(dumpPath: string): Promise<void> {
     const env = this.getDatabaseEnv();
+    const sqlPath = `${dumpPath}.sql`;
+    const schema = this.getDatabaseSchema();
     let message: string;
+    try {
+      await this.runTool(
+        getPgBinaryPath('pg_restore'),
+        [...this.toSqlArgs(schema), '--file', sqlPath, dumpPath],
+        env,
+      );
+      appendFileSync(sqlPath, commitRestoreSql(schema));
+      await this.runTool(
+        getPgBinaryPath('psql'),
+        [...this.replaceArgs(schema), '--file', sqlPath],
+        env,
+      );
+      return;
+    } catch (error) {
+      message = this.safeToolError(error, env);
+      const { code, path } = error as NodeJS.ErrnoException;
+      if (code === 'ENOENT' && path === getPgBinaryPath('psql')) {
+        return this.restoreWithoutPsql(dumpPath, env);
+      }
+      // Only a client that is missing or older than the one that made the dump can be
+      // helped by the database container; any other failure is reported as it is.
+      if (code !== 'ENOENT' && !message.includes('unsupported version')) {
+        throw new Error(
+          `Database restore failed, nothing was changed: ${message}. Check PG_BIN_PATH and service account permissions.`,
+        );
+      }
+    }
+    await this.restoreThroughDocker(dumpPath, sqlPath, schema, env, message);
+  }
+
+  /** Schema the application works in (`?schema=` of DATABASE_URL). */
+  private getDatabaseSchema(): string {
+    const url = new URL(this.configService.get<string>('DATABASE_URL')!);
+    return url.searchParams.get('schema') || 'public';
+  }
+
+  private toSqlArgs(schema: string): string[] {
+    return ['--no-owner', '--exit-on-error', '--schema', schema];
+  }
+
+  private replaceArgs(schema: string): string[] {
+    return [
+      '--no-psqlrc',
+      '--quiet',
+      '--set',
+      'ON_ERROR_STOP=1',
+      '--command',
+      'BEGIN',
+      '--command',
+      emptySchemaSql(schema),
+    ];
+  }
+
+  /**
+   * A server that only has pg_dump and pg_restore. This cannot remove the tables added
+   * since the archive was made: it then fails, still without changing anything.
+   */
+  private async restoreWithoutPsql(
+    dumpPath: string,
+    env: NodeJS.ProcessEnv,
+  ): Promise<void> {
     try {
       await this.runTool(
         getPgBinaryPath('pg_restore'),
@@ -838,39 +985,52 @@ export class BackupLogicService {
           '--if-exists',
           '--no-owner',
           '--exit-on-error',
+          '--single-transaction',
           '--dbname',
           env.PGDATABASE || 'taskmaster',
           dumpPath,
         ],
         env,
       );
-      return;
     } catch (error) {
-      message = this.safeToolError(error, env);
-      const code = (error as NodeJS.ErrnoException).code;
-      // Only a client that is missing or older than the one that made the dump can be
-      // helped by the database container; any other failure is reported as it is.
-      if (code !== 'ENOENT' && !message.includes('unsupported version')) {
-        throw new Error(
-          `Database restore failed: ${message}. Check PG_BIN_PATH and service account permissions.`,
-        );
-      }
+      throw new Error(
+        `Database restore failed, nothing was changed: ${this.safeToolError(error, env)}. ` +
+          `Install psql next to pg_restore (PG_BIN_PATH): it is needed to restore a backup made by another version.`,
+      );
     }
-    await this.restoreThroughDocker(dumpPath, env, message);
   }
 
   /**
-   * Same fallback as the dump: the database container has the right client version. The
-   * dump is fed on its standard input, and the password stays out of the arguments.
+   * Same fallback as the dump: the database container has the right client version. Files
+   * go through the standard streams, and the password stays out of the arguments.
    */
   private async restoreThroughDocker(
     dumpPath: string,
+    sqlPath: string,
+    schema: string,
     env: NodeJS.ProcessEnv,
     hostError: string,
   ): Promise<void> {
-    const fallbackErrors: string[] = [];
-    for (const container of this.getDockerPgDumpContainerCandidates(env)) {
+    const { containers, refused } = await this.getDatabaseContainers(env);
+    const fallbackErrors = refused;
+    for (const container of containers) {
       try {
+        await this.runTool(
+          'docker',
+          [
+            'exec',
+            '-i',
+            container,
+            'pg_restore',
+            ...this.toSqlArgs(schema),
+            '--file',
+            '-',
+          ],
+          env,
+          sqlPath,
+          dumpPath,
+        );
+        appendFileSync(sqlPath, commitRestoreSql(schema));
         await this.runTool(
           'docker',
           [
@@ -879,26 +1039,24 @@ export class BackupLogicService {
             '-e',
             'PGPASSWORD',
             container,
-            'pg_restore',
-            '--clean',
-            '--if-exists',
-            '--no-owner',
-            '--exit-on-error',
-            '-U',
+            'psql',
+            ...this.replaceArgs(schema),
+            '--username',
             env.PGUSER || 'taskmaster',
-            '-d',
+            '--dbname',
             env.PGDATABASE || 'taskmaster',
+            '--file',
+            '-',
           ],
           env,
           undefined,
-          dumpPath,
+          sqlPath,
         );
         return;
       } catch (dockerError) {
         const detail = this.safeToolError(dockerError, env);
         fallbackErrors.push(`${container}: ${detail}`);
-        // This one is destructive (--clean): when the container did run it, never try
-        // another one on top of a half restored database.
+        // When the container did run it, its answer is the right one.
         const unreachable =
           (dockerError as NodeJS.ErrnoException).code === 'ENOENT' ||
           /No such container|is not running/i.test(detail);
@@ -906,11 +1064,64 @@ export class BackupLogicService {
       }
     }
     throw new Error(
-      `Database restore failed: ${hostError}. The PostgreSQL client tools of this server are older than the backup: ` +
+      `Database restore failed, nothing was changed: ${hostError}. The PostgreSQL client tools of this server are missing or older than the backup: ` +
         `install the client of the same major version as the database, set PG_BIN_PATH, ` +
         `or set BACKUP_DOCKER_CONTAINER to the database container. ` +
         `Docker fallback failed: ${fallbackErrors.join(' | ')}`,
     );
+  }
+
+  /**
+   * Brings a restored database to the version of the application, as an update does.
+   * The data is already in place: a failure is reported, not thrown.
+   */
+  private async applyMigrations(): Promise<boolean> {
+    const databaseUrl = this.configService.get<string>('DATABASE_URL');
+    if (!databaseUrl) return false;
+    try {
+      await this.runTool(
+        process.execPath,
+        [
+          require.resolve('prisma/build/index.js', {
+            paths: [getInstallDir()],
+          }),
+          'migrate',
+          'deploy',
+          '--config',
+          join(getInstallDir(), 'prisma.config.cjs'),
+        ],
+        // CHECKPOINT_DISABLE: no call to the outside from the Prisma CLI.
+        {
+          ...process.env,
+          DATABASE_URL: databaseUrl,
+          CHECKPOINT_DISABLE: '1',
+        },
+      );
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `The restored database is not migrated: ${this.safeToolError(error, this.getDatabaseEnv())}`,
+      );
+      return false;
+    }
+  }
+
+  /** Deletes what interrupted backups and restores left behind. Never throws. */
+  async removeLeftovers(): Promise<void> {
+    try {
+      const removed = await removeBackupLeftovers(
+        await this.resolveStoragePath(),
+        getBackupTempUploadsDir(),
+      );
+      if (removed.length > 0)
+        this.logger.warn(
+          `Removed the leftovers of interrupted backup jobs: ${removed.join(', ')}`,
+        );
+    } catch (error) {
+      this.logger.warn(
+        `Could not look for backup leftovers: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async signFile(filePath: string, key: string): Promise<string> {

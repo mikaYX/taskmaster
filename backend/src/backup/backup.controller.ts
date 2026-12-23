@@ -21,7 +21,7 @@ import { createReadStream } from 'fs';
 import { randomBytes } from 'crypto';
 import { basename, extname } from 'path';
 import { getBackupTempUploadsDir } from '../config/app-paths';
-import { JwtAuthGuard, Roles, RolesGuard } from '../auth';
+import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth';
 import { IdempotencyInterceptor } from '../common/interceptors/idempotency.interceptor';
 import { FileValidationPipe } from '../common/pipes/file-validation.pipe';
 import { Audit } from '../audit/decorators/audit.decorator';
@@ -135,6 +135,7 @@ export class BackupController {
       filename?: string;
       tempFilename?: string;
     },
+    @CurrentUser('username') requestedBy?: string,
   ) {
     let sourceRef = '';
     let source: 'backup_name' | 'temp_upload_path' = 'backup_name';
@@ -159,6 +160,7 @@ export class BackupController {
         force,
       },
       source,
+      requestedBy,
     );
   }
 

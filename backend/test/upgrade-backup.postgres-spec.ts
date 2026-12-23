@@ -26,6 +26,8 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
   let root: string;
   let backup: BackupLogicService;
   let legacy: { users: unknown[]; tasks: unknown[]; statuses: unknown[] };
+  /** Taken by the previous version, before the update. */
+  let legacySnapshot: string;
   let environment: NodeJS.ProcessEnv;
   const evidenceId = 'af273756-e1e8-4a86-83e9-c6f13ecc1892';
   // The migrations folded into the single migration: they build the "previous" database.
@@ -123,6 +125,7 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
       tasks: await rows('tasks'),
       statuses: await rows('statuses'),
     };
+    legacySnapshot = (await backup.createSystemSnapshot('DB')).filename;
   });
   afterAll(async () => {
     await pool?.end();
@@ -257,5 +260,95 @@ suite('legacy upgrade and real encrypted PostgreSQL restore', () => {
       "INSERT INTO tasks(name, description, periodicity, start_date, site_id, updated_at) VALUES ('After restore', '', 'daily', '2026-10-16', 1, NOW()) RETURNING id",
     );
     expect(next.rows[0].id).toBeGreaterThan(1);
+  });
+
+  type Internals = {
+    runTool(
+      tool: string,
+      args: string[],
+      env: NodeJS.ProcessEnv,
+    ): Promise<void>;
+    getDatabaseEnv(): NodeJS.ProcessEnv;
+    replaceArgs(schema: string): string[];
+    restoreDatabase(dump: string): Promise<void>;
+  };
+
+  it('changes nothing when what it replays stops halfway or is not a Taskmaster database', async () => {
+    const internal = backup as unknown as Internals;
+    const env = internal.getDatabaseEnv();
+    const state = async () => ({
+      tables: (
+        await pool.query(
+          "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1",
+        )
+      ).rows,
+      constraints: (
+        await pool.query(
+          "SELECT conname FROM pg_constraint WHERE connamespace='public'::regnamespace ORDER BY 1",
+        )
+      ).rows,
+      tasks: await rows('tasks'),
+    });
+    const before = await state();
+
+    // Cut before its end, as a killed `docker exec` would leave it: no COMMIT.
+    const cut = join(root, 'cut.sql');
+    writeFileSync(
+      cut,
+      'CREATE TABLE users (id int);\nCOPY users FROM stdin;\n1\n',
+    );
+    await internal.runTool(
+      'psql',
+      [...internal.replaceArgs('public'), '--file', cut],
+      env,
+    );
+    expect(await state()).toEqual(before);
+
+    const partial = join(root, 'partial.dump');
+    await internal.runTool(
+      'pg_dump',
+      ['--format=c', '--table=sites', '--file', partial],
+      env,
+    );
+    await expect(internal.restoreDatabase(partial)).rejects.toThrow(
+      'nothing was changed',
+    );
+    expect(await state()).toEqual(before);
+  });
+
+  it('restores a backup made before the update, then brings it to the current version', async () => {
+    // Nothing links this one to an older table: only a full replacement removes it.
+    await pool.query('CREATE TABLE added_since (id int)');
+
+    expect(await backup.restoreSystemSnapshot(legacySnapshot)).toMatchObject({
+      status: 'success',
+      migrationsPending: false,
+    });
+
+    expect(await rows('statuses', "- 'execution_record'")).toEqual(
+      legacy.statuses,
+    );
+    expect((await rows('users')).length).toBe(legacy.users.length);
+    expect(await rows('corrective_actions')).toEqual([]);
+    expect(
+      (await pool.query("SELECT to_regclass('public.added_since') AS t"))
+        .rows[0].t,
+    ).toBeNull();
+    expect(
+      (
+        await pool.query(
+          'SELECT migration_name FROM _prisma_migrations ORDER BY migration_name',
+        )
+      ).rows,
+    ).toEqual(migrations.map((name) => ({ migration_name: name })));
+    // The schema is exactly the one of this version.
+    await prisma([
+      'migrate',
+      'diff',
+      '--exit-code',
+      '--from-config-datasource',
+      '--to-schema',
+      'prisma/schema.prisma',
+    ]);
   });
 });

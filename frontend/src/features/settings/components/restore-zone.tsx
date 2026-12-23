@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { TriangleAlert, Upload, Loader2, ShieldCheck, KeyRound, X, Database, FolderArchive, Lock } from 'lucide-react';
 import type { BackupFile, BackupManifest } from '@/api/backup';
 import { backupApi, waitForBackupJob } from '@/api/backup';
-import { getErrorMessage } from '@/api/http';
+import { ApiError, getErrorMessage } from '@/api/http';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 import { Trans, useTranslation } from 'react-i18next';
@@ -155,10 +155,20 @@ export const RestoreZone = forwardRef<RestoreZoneRef, RestoreZoneProps>(
                     isExternal ? 'temp' : 'backup',
                 ); // force not implemented in UI yet but flow allows it
                 // The server only queued the restore: wait for its outcome.
-                await waitForBackupJob(jobId);
+                const result = await waitForBackupJob(jobId).catch((error: unknown) => {
+                    // The accounts are part of what is restored. A session refused while waiting
+                    // was replaced with them: a restore that fails changes nothing.
+                    if (error instanceof ApiError && [401, 403].includes(error.status)) return undefined;
+                    throw error;
+                });
 
-                toast.success(t('restoreZone.toasts.restored'));
                 setShowConfirmDialog(false);
+                if (result?.migrationsPending) {
+                    toast.warning(t('restoreZone.toasts.migrationsPending'), { duration: Infinity });
+                    setIsRestoring(false);
+                    return;
+                }
+                toast.success(t('restoreZone.toasts.restored'));
 
                 setTimeout(() => {
                     window.location.href = '/login';

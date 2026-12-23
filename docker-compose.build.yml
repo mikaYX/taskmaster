@@ -61,6 +61,8 @@ services:
     image: taskmaster:local
     container_name: ${APP_CONTAINER_NAME:-taskmaster_app}
     restart: unless-stopped
+    # A backup in progress is finished before the container stops.
+    stop_grace_period: 2m
     ports:
       - "${PORT:-3000}:3000"
     env_file:

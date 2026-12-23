@@ -112,7 +112,9 @@ export function getLogsDir(): string {
  * account's PATH rarely includes PostgreSQL). Otherwise returns just the
  * binary name so it resolves via PATH (existing Linux/Docker/dev behavior).
  */
-export function getPgBinaryPath(binaryName: 'pg_dump' | 'pg_restore'): string {
+export function getPgBinaryPath(
+  binaryName: 'pg_dump' | 'pg_restore' | 'psql',
+): string {
   const binDir = process.env.PG_BIN_PATH;
   const exeName =
     process.platform === 'win32' ? `${binaryName}.exe` : binaryName;

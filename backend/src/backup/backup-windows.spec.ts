@@ -21,6 +21,7 @@ type Internals = {
   dumpDatabase(dir: string): Promise<void>;
   restoreDatabase(path: string): Promise<void>;
   getStoragePath(): Promise<string>;
+  publishedPorts(container: string): Promise<string[]>;
 };
 
 describe('Windows service backups', () => {
@@ -115,6 +116,7 @@ describe('Windows service backups', () => {
   });
 
   it('preserves binary Docker dump bytes and keeps the password out of arguments', async () => {
+    jest.spyOn(internal, 'publishedPorts').mockResolvedValue(['5433']);
     const dump = Buffer.from([
       0x50, 0x47, 0x44, 0x4d, 0x50, 0, 255, 128, 10, 13,
     ]);
@@ -160,20 +162,17 @@ describe('Windows service backups', () => {
     simulateProcess(() => undefined);
     const dump = join(root, 'restore dump');
     await internal.restoreDatabase(dump);
-    expect(spawnMock).toHaveBeenCalledWith(
+    expect(spawnMock.mock.calls.map(([binary]) => binary)).toEqual([
       join(process.env.PG_BIN_PATH!, 'pg_restore.exe'),
-      [
-        '--clean',
-        '--if-exists',
-        '--no-owner',
-        '--exit-on-error',
-        '--dbname',
-        'task master',
-        dump,
-      ],
-      expect.objectContaining({
-        env: expect.objectContaining({ PGPASSWORD: 'p@ss%&word' }),
-      }),
-    );
+      join(process.env.PG_BIN_PATH!, 'psql.exe'),
+    ]);
+    for (const [, args, options] of spawnMock.mock.calls) {
+      expect(args.join(' ')).not.toMatch(/p@ss|postgresql:/);
+      expect(options.env).toMatchObject({
+        PGPASSWORD: 'p@ss%&word',
+        PGDATABASE: 'task master',
+      });
+      expect(options).not.toHaveProperty('shell');
+    }
   });
 });

@@ -73,8 +73,8 @@ The inactivity timeout is a setting, under Settings → Authentication. See [Aut
 | --- | --- | --- |
 | `TASKMASTER_DATA_DIR` | Current folder (`C:\ProgramData\Taskmaster` on Windows) | Root of the writable data: uploads, procedures, photo evidence, backups. Relative paths below resolve against it. |
 | `BACKUP_STORAGE_PATH` | `./backups` | Backup folder. Takes precedence over the folder set in Settings → Backup. |
-| `BACKUP_DOCKER_CONTAINER` | | PostgreSQL container used to run `pg_dump` and `pg_restore` through `docker exec` when the host has no client, or one older than the database. |
-| `PG_BIN_PATH` | | Folder holding `pg_dump` and `pg_restore`, for example `C:\Program Files\PostgreSQL\18\bin`. Without it they are looked up on the `PATH`. On Windows, the newest version under `C:\Program Files\PostgreSQL` is used. |
+| `BACKUP_DOCKER_CONTAINER` | | PostgreSQL container used to run `pg_dump`, `pg_restore` and `psql` through `docker exec` when the host has no client, or one older than the database. When empty, `taskmaster_db` and `taskmaster_local_db` are tried, only if they publish the port of `DATABASE_URL`. |
+| `PG_BIN_PATH` | | Folder holding `pg_dump`, `pg_restore` and `psql`, for example `C:\Program Files\PostgreSQL\18\bin`. Without it they are looked up on the `PATH`. On Windows, the newest version under `C:\Program Files\PostgreSQL` is used. |
 | `PROCEDURE_STORAGE_PATH` | `<data>/storage/procedures` | Folder for uploaded procedure files. |
 | `PROCEDURE_MAX_SIZE_MB` | `5` | Maximum size of an uploaded procedure. |
 

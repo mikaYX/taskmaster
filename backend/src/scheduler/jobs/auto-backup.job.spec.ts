@@ -26,6 +26,9 @@ describe('AutoBackupJob default', () => {
       expect(backup.createSystemSnapshot).toHaveBeenCalledTimes(
         enabled ? 1 : 0,
       );
+      // Marked as scheduled, so that a failure is reported to somebody.
+      if (enabled)
+        expect(backup.createSystemSnapshot).toHaveBeenCalledWith('FULL', true);
     },
   );
 });

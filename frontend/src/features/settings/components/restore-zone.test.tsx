@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RestoreZone } from './restore-zone';
 import { backupApi, waitForBackupJob } from '@/api/backup';
+import { ApiError } from '@/api/http';
 import { toast } from 'sonner';
 
 vi.mock('@/api/backup', () => ({
@@ -44,6 +45,29 @@ describe('restore outcome', () => {
         vi.mocked(waitForBackupJob).mockRejectedValue(new Error('Invalid key'));
         await confirmRestore();
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Invalid key'));
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('says that the migrations are still to be applied', async () => {
+        vi.mocked(waitForBackupJob).mockResolvedValue({ migrationsPending: true });
+        await confirmRestore();
+        await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+            'restoreZone.toasts.migrationsPending', { duration: Infinity },
+        ));
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('takes a session replaced with the accounts for a success', async () => {
+        vi.mocked(waitForBackupJob).mockRejectedValue(new ApiError(401, 'Unauthorized'));
+        await confirmRestore();
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('restoreZone.toasts.restored'));
+        expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('does not hide a restore that was refused', async () => {
+        vi.mocked(backupApi.restore).mockRejectedValue(new ApiError(403, 'Forbidden'));
+        await confirmRestore();
+        await waitFor(() => expect(toast.error).toHaveBeenCalled());
         expect(toast.success).not.toHaveBeenCalled();
     });
 });

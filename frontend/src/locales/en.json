@@ -972,7 +972,7 @@
         "databaseOnly": "Database Only",
         "databaseDescription": "Fast. Includes all application data and users.",
         "systemSnapshot": "System Snapshot",
-        "systemDescription": "Includes Database + Config + Uploaded Files + Secrets.",
+        "systemDescription": "Includes the database, images, procedures, photo evidence and todo attachments. The secrets of the .env file are never included: keep them elsewhere.",
         "requiresEncryptionKey": "Requires Encryption Key.",
         "disabledMissingKey": "Backups are disabled because BACKUP_ENCRYPTION_KEY is missing.",
         "runBackup": "Run Backup",
@@ -3016,7 +3016,8 @@
             "analyseFailed": "Failed to analyse the file",
             "externalRejected": "External file rejected",
             "restored": "System restored. Redirecting...",
-            "restoreFailed": "Restore failed."
+            "restoreFailed": "Restore failed.",
+            "migrationsPending": "Data restored, but the database could not be brought to the version of the application. Apply the migrations, then restart Taskmaster (see the operations guide)."
         },
         "types": {
             "system": "System",

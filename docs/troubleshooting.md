@@ -104,13 +104,13 @@ The backup dialog waits for the end of the job and shows its error. A job accept
 
 | Cause | Fix |
 | --- | --- |
-| `pg_dump` or `pg_restore` missing or older than the server | Install the PostgreSQL client of the same major version, or set `PG_BIN_PATH`. With Docker, `BACKUP_DOCKER_CONTAINER` runs both inside the database container instead. A restore error `unsupported version in file header` means the same thing. |
+| `pg_dump` or `pg_restore` missing or older than the server | Install the PostgreSQL client of the same major version, or set `PG_BIN_PATH`. With Docker, `BACKUP_DOCKER_CONTAINER` runs them inside the database container instead. A restore error `unsupported version in file header` means the same thing. |
 | Backup folder not writable | The account running the app must be able to create, change and delete files in `BACKUP_STORAGE_PATH`. |
 | Retention error | It is logged, but the new backup is kept. |
 
 `BACKUP_STORAGE_PATH` takes precedence over the folder set in Settings → Backup, and the Backup screen shows the folder actually used.
 
-FULL backups include the uploads and procedures (including a custom `PROCEDURE_STORAGE_PATH`) and the photo evidence. They never include the `.env` secrets: keep `BACKUP_ENCRYPTION_KEY` separately.
+FULL backups include the uploads and procedures (including a custom `PROCEDURE_STORAGE_PATH`), the photo evidence and the todo attachments. They never include the `.env` secrets: keep `BACKUP_ENCRYPTION_KEY` separately.
 
 ### On a Windows service
 

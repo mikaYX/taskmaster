@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Recovery codes on screen:** the dialog that shows them once no longer closes with Escape or a click outside.
 - **Sign-in page:** fully translated, and a failed SSO sign-in now says so.
 - **LDAP:** a search filter can use `{{username}}` several times, and names with special characters are found.
+- **Restoring a full backup with Docker:** it deleted the uploaded images, then stopped before the database. The database is now replaced first, whole or not at all, and the files after it.
+- **Restoring a backup made before an update:** it failed and left the database without some of its links. The database is now fully replaced, then brought to the current version.
+- **Full backups** contain the attachments of todos, and the real version of the application. An archive made by a newer version is refused.
+- **Scheduled backup that fails:** it was shown as a success. It is recorded in the audit log and super admins are notified.
+- **Large databases:** a backup or restore step can take one hour instead of five minutes, and Docker waits up to two minutes for a running backup when it stops the application.
+- **Interrupted backups:** their unencrypted working files are deleted at the next start or backup, once they are six hours old.
+- **Docker without Internet access:** the image contains the migration engine. It was downloaded at the first start of each container.
 
 ### Security
 
@@ -31,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Uploaded images are named after their real content and served with headers that prevent the browser from running them.
 - The server warns at startup when a secret still has the value of the example file. See `docs/configuration.md` before you change one.
 - Accounts of TV screens are returned without their password hash, a team is readable only from its own site, and CSV reports write a name that looks like a formula as text.
+- The database container used when the server has no PostgreSQL client must be the one the application connects to.
 
 ## [1.2.4-beta.2] - 2026-12-22
 

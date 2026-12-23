@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
@@ -13,6 +14,7 @@ import { join } from 'path';
 import { BackupLogicService } from './backup.logic';
 import { EncryptionService } from './encryption.service';
 import { SettingsService } from '../settings';
+import * as appVersionModule from '../config/app-version';
 
 describe('Encrypted snapshot round trip', () => {
   let root: string;
@@ -194,4 +196,129 @@ describe('Encrypted snapshot round trip', () => {
       );
     },
   );
+
+  describe('restore', () => {
+    const write = (path: string, content: string) => {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), content);
+    };
+    const read = (path: string) => readFileSync(join(root, path), 'utf8');
+    const database = () =>
+      jest.spyOn(
+        service as unknown as { restoreDatabase(path: string): Promise<void> },
+        'restoreDatabase',
+      );
+    const manifestOf = async (appVersion: string) => {
+      jest
+        .spyOn(appVersionModule, 'resolveAppVersion')
+        .mockReturnValue(appVersion);
+      const snapshot = await service.createSystemSnapshot('DB');
+      jest.restoreAllMocks();
+      return snapshot.filename;
+    };
+
+    it('does not touch the files when the database cannot be restored', async () => {
+      write('public/uploads/logo.png', 'saved');
+      const snapshot = await service.createSystemSnapshot('FULL');
+      write('public/uploads/logo.png', 'current');
+      write('public/uploads/recent.png', 'current');
+      database().mockRejectedValue(new Error('psql failed'));
+
+      await expect(
+        service.restoreSystemSnapshot(snapshot.filename),
+      ).rejects.toThrow('psql failed');
+
+      expect(read('public/uploads/logo.png')).toBe('current');
+      expect(read('public/uploads/recent.png')).toBe('current');
+    });
+
+    it('replaces the uploads without removing their folder, a mount point under Docker', async () => {
+      write('public/uploads/logo.png', 'saved');
+      write('public/uploads/avatars/1.png', 'saved');
+      const snapshot = await service.createSystemSnapshot('FULL');
+      write('public/uploads/logo.png', 'current');
+      write('public/uploads/recent.png', 'current');
+      const folder = join(root, 'public', 'uploads');
+      const { ino } = statSync(folder);
+      database().mockResolvedValue(undefined);
+
+      await service.restoreSystemSnapshot(snapshot.filename);
+
+      expect(statSync(folder).ino).toBe(ino);
+      expect(readdirSync(folder).sort()).toEqual(['avatars', 'logo.png']);
+      expect(read('public/uploads/logo.png')).toBe('saved');
+      expect(read('public/uploads/avatars/1.png')).toBe('saved');
+    });
+
+    it('saves and restores the attachments of todos', async () => {
+      write('storage/todo-attachments/id-1', 'saved');
+      const snapshot = await service.createSystemSnapshot('FULL');
+      rmSync(join(root, 'storage'), { recursive: true });
+      database().mockResolvedValue(undefined);
+
+      await service.restoreSystemSnapshot(snapshot.filename);
+
+      expect(read('storage/todo-attachments/id-1')).toBe('saved');
+    });
+
+    it('keeps the folders an older archive does not know', async () => {
+      const snapshot = await service.createSystemSnapshot('FULL');
+      write('storage/todo-attachments/id-1', 'current');
+      database().mockResolvedValue(undefined);
+
+      await service.restoreSystemSnapshot(snapshot.filename);
+
+      expect(read('storage/todo-attachments/id-1')).toBe('current');
+    });
+
+    it.each(['unknown', '1.0.0'])(
+      'accepts an archive of version %s without being forced',
+      async (version) => {
+        const filename = await manifestOf(version);
+        const restore = database().mockResolvedValue(undefined);
+
+        expect((await service.validateBackup(filename)).isValid).toBe(true);
+        const result = await service.restoreSystemSnapshot(filename);
+
+        expect(restore).toHaveBeenCalledTimes(1);
+        expect(result.backupVersion).toBe(version);
+      },
+    );
+
+    it('refuses an archive of a newer version, unless forced', async () => {
+      const filename = await manifestOf('99.0.0');
+      const restore = database().mockResolvedValue(undefined);
+
+      expect(await service.validateBackup(filename)).toMatchObject({
+        isValid: false,
+        error: expect.stringContaining('Backup is 99.0.0'),
+      });
+      await expect(service.restoreSystemSnapshot(filename)).rejects.toThrow(
+        'Update Taskmaster to that version first',
+      );
+      expect(restore).not.toHaveBeenCalled();
+
+      await service.restoreSystemSnapshot(filename, { force: true });
+      expect(restore).toHaveBeenCalledTimes(1);
+    });
+
+    it('says when the data is back but its migrations are not applied', async () => {
+      const snapshot = await service.createSystemSnapshot('DB');
+      database().mockResolvedValue(undefined);
+      const migrate = jest.spyOn(
+        service as unknown as { applyMigrations(): Promise<boolean> },
+        'applyMigrations',
+      );
+
+      migrate.mockResolvedValue(false);
+      expect(
+        await service.restoreSystemSnapshot(snapshot.filename),
+      ).toMatchObject({ status: 'success', migrationsPending: true });
+
+      migrate.mockResolvedValue(true);
+      expect(
+        await service.restoreSystemSnapshot(snapshot.filename),
+      ).toMatchObject({ status: 'success', migrationsPending: false });
+    });
+  });
 });

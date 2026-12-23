@@ -8,6 +8,12 @@ export interface BackupFile {
 
 export type BackupManifest = Record<string, unknown>;
 
+export interface BackupJobResult {
+    filename?: string;
+    /** Restore only: the data is back, but the database is not at the version of the application. */
+    migrationsPending?: boolean;
+}
+
 export const backupApi = {
     /**
      * List available backups.
@@ -112,7 +118,7 @@ export const backupApi = {
         http.post<{ jobId: string; status: string }>('/backup/system', { type }),
 
     getJobStatus: (jobId: string) => http.get<{
-        jobId: string; state: string; error?: string; result?: { filename: string };
+        jobId: string; state: string; error?: string; result?: BackupJobResult;
     }>(`/backup/status/${encodeURIComponent(jobId)}`),
 
     /**
@@ -140,7 +146,7 @@ const JOB_POLL_MAX_FAILURES = 150;
  * A restore replaces the database under the server's feet, so a poll that is
  * not answered is retried. A lost session or an unknown job is final.
  */
-export async function waitForBackupJob(jobId: string): Promise<void> {
+export async function waitForBackupJob(jobId: string): Promise<BackupJobResult | undefined> {
     let failures = 0;
     for (;;) {
         let job: Awaited<ReturnType<typeof backupApi.getJobStatus>> | undefined;
@@ -151,7 +157,7 @@ export async function waitForBackupJob(jobId: string): Promise<void> {
             const final = error instanceof ApiError && [401, 403, 404].includes(error.status);
             if (final || ++failures >= JOB_POLL_MAX_FAILURES) throw error;
         }
-        if (job?.state === 'completed') return;
+        if (job?.state === 'completed') return job.result;
         if (job?.state === 'failed') throw new Error(job.error || 'Backup job failed');
         await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
     }

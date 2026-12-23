@@ -7,7 +7,7 @@ Taskmaster installs on Windows 11 x64 or later, or Windows Server 2019 x64 or la
 - Windows 11 x64 or later, or Windows Server 2019 x64 or later, with administrator rights.
 - **PostgreSQL**, installed beforehand on this server or another one. Version 18 matches the Docker stack.
 - **No Redis or Memurai to install:** the MSI ships its own Redis-compatible cache (see [Cache](#cache)). To use a Redis server you manage instead, give its address at installation.
-- **The PostgreSQL client tools** (`pg_dump.exe`, `pg_restore.exe`) on this server, same major version as the database, for backups.
+- **The PostgreSQL client tools** (`pg_dump.exe`, `pg_restore.exe`, `psql.exe`) on this server, same major version as the database, for backups.
 
 ## Install
 

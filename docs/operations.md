@@ -45,13 +45,15 @@ Behind a reverse proxy (nginx, Traefik…):
 
 See [Version updates](version-updates.md). Always back up first.
 
-Migrations only move forward. Rolling back to an older image after a migration is not supported: restore the backup taken before the update instead.
+Migrations only move forward: an older image cannot use a database that a newer one has migrated. To go back, start the older image on an empty database and restore the backup taken before the update.
 
 ## Back up the database
 
 **From the application.** In **Settings → Backup**, a super admin can:
 - create, schedule, download, validate and restore backups;
-- choose a **DB** backup (database only) or a **FULL** one (database plus uploads, procedures and photo evidence).
+- choose a **DB** backup (database only) or a **FULL** one (database plus uploads, procedures, photo evidence and todo attachments).
+
+A scheduled backup that fails is recorded in the audit log, and every super admin is notified in the application.
 
 Archives are encrypted with AES-256-GCM and signed with `BACKUP_ENCRYPTION_KEY`. Taskmaster refuses to restore an altered or unsigned archive. Keep the key outside the server: it is never stored in the archive, and the `.env` secrets are not backed up either.
 
@@ -62,6 +64,27 @@ docker exec taskmaster_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 
 ```
 
 A database dump does not contain the files (uploads, procedures, photos). Back up the `app_*` volumes as well, or use a FULL backup.
+
+## Restore a backup from the application
+
+In **Settings → Backup**, choose an archive and confirm. Taskmaster then:
+
+1. checks the signature and the version of the archive. One made by a newer version is refused: update Taskmaster first. An older one is accepted;
+2. replaces the database in a single transaction. If anything fails, or if the server stops, the database and the files stay as they were;
+3. applies the migrations added since the archive was made;
+4. puts the files back. Uploaded images are replaced; evidence, procedures and attachments absent from the archive are kept.
+
+Nobody can work during step 2: requests wait for its end. `pg_restore` and `psql` are both needed (the Docker image has them).
+
+If step 3 fails, the data is restored but the application says that the migrations are still to be applied. With Docker, restart the `app` container. On Windows, in an administrator PowerShell, with the paths of your installation:
+
+```powershell
+cd "C:\Program Files\Taskmaster\app"
+$env:DATABASE_URL = "<DATABASE_URL of C:\ProgramData\Taskmaster\config\.env>"
+& ..\runtime\node\node.exe node_modules\prisma\build\index.js migrate deploy --config=prisma.config.cjs
+```
+
+Then restart the service.
 
 ## Restore a manual dump
 

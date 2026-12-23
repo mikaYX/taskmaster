@@ -74,7 +74,10 @@ export class AutoBackupJob implements SchedulerJob {
     const start = Date.now();
 
     try {
-      const result = await this.backupService.createSystemSnapshot('FULL');
+      const result = await this.backupService.createSystemSnapshot(
+        'FULL',
+        true,
+      );
       const duration = Date.now() - start;
       this.logger.log(
         `[${this.name}] Job dispatched: Job ID ${result.jobId} (${duration}ms)`,

@@ -27,15 +27,18 @@ export class BackupService implements OnModuleInit {
           'A secure, unique key MUST be defined to sign backups.',
       );
     }
+    await this.backupLogic.removeLeftovers();
   }
 
   /**
    * Dispatch Backup Job (Async)
+   * @param scheduled started by the schedule: nobody is there to see it fail
    */
   async createSystemSnapshot(
     type: 'DB' | 'FULL' = 'FULL',
+    scheduled = false,
   ): Promise<{ jobId: string; status: string }> {
-    const jobId = await this.jobs.add('create', { type });
+    const jobId = await this.jobs.add('create', { type, scheduled });
     return { jobId, status: 'queued' };
   }
 
@@ -46,11 +49,13 @@ export class BackupService implements OnModuleInit {
     filename: string,
     options: { decryptionKey?: string; force?: boolean } = {},
     source: BackupSourceType = 'backup_name',
+    requestedBy?: string,
   ): Promise<{ jobId: string; status: string }> {
     const jobId = await this.jobs.add('restore', {
       filename,
       options,
       source,
+      requestedBy,
     });
     return { jobId, status: 'queued' };
   }

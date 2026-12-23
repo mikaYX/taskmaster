@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -17,7 +17,14 @@ describe('POST /backup/restore', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const allow = { canActivate: () => true };
+    const allow = {
+      canActivate: (context: ExecutionContext) => {
+        context.switchToHttp().getRequest<{ user: unknown }>().user = {
+          username: 'admin',
+        };
+        return true;
+      },
+    };
     const moduleRef = await Test.createTestingModule({
       controllers: [BackupController],
       providers: [
@@ -61,6 +68,7 @@ describe('POST /backup/restore', () => {
       ref,
       { decryptionKey: 'k', force: false },
       source,
+      'admin',
     );
   });
 
