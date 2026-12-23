@@ -9,7 +9,22 @@ describe('GuestsService - one TV link per screen and site', () => {
   const user = { findFirst: jest.fn(), create: jest.fn() };
   const userSiteAssignment = { findMany: jest.fn(), create: jest.fn() };
   const site = { findUnique: jest.fn() };
-  const prisma = { client: { user, userSiteAssignment, site } };
+  let inTransaction = false;
+  const prisma = {
+    client: {
+      user,
+      userSiteAssignment,
+      site,
+      $transaction: async <T>(run: (tx: unknown) => Promise<T>) => {
+        inTransaction = true;
+        try {
+          return await run(prisma.client);
+        } finally {
+          inTransaction = false;
+        }
+      },
+    },
+  };
   const auth = { hashPassword: jest.fn(), logout: jest.fn() };
   const audit = { log: jest.fn() };
   const service = new GuestsService(
@@ -89,6 +104,21 @@ describe('GuestsService - one TV link per screen and site', () => {
     expect(new Set(created.map((guest) => guest.rawPassword)).size).toBe(2);
     expect(userSiteAssignment.create).toHaveBeenCalledTimes(2);
     expect(audit.log).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes the screens and their site in one transaction', async () => {
+    const writes: boolean[] = [];
+    user.create.mockImplementation(async ({ data }) => {
+      writes.push(inTransaction);
+      return { id: nextId++, ...data };
+    });
+    userSiteAssignment.create.mockImplementation(async () => {
+      writes.push(inTransaction);
+    });
+
+    await service.createForSite(1, admin, ['DASHBOARD', 'ANALYTICS']);
+
+    expect(writes).toEqual([true, true, true, true]);
   });
 
   it('ignores a view requested twice', async () => {

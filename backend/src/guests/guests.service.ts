@@ -118,45 +118,55 @@ export class GuestsService {
       throw new NotFoundException(`Site with ID ${siteId} not found`);
     }
 
-    const created: (Omit<User, keyof typeof HIDDEN_FIELDS> & {
-      rawPassword: string;
-    })[] = [];
-
+    // 2. A site holds at most one account per screen.
+    // 3. Credentials are generated first: hashing is too slow for a transaction.
+    const drafts: {
+      view: GuestView;
+      username: string;
+      password: string;
+      passwordHash: string;
+    }[] = [];
     for (const view of [...new Set(views)]) {
-      // 2. A site holds at most one account per screen
       if (await this.findBySite(siteId, undefined, view)) continue;
 
-      // 3. Generate credentials
       const timestamp = Date.now();
       const suffix = view === GuestView.ANALYTICS ? '_analytics' : '';
       const username = `guest_${site.code.toLowerCase()}${suffix}_${timestamp}`;
       const password = randomBytes(12).toString('hex');
       const passwordHash = await this.authService.hashPassword(password);
+      drafts.push({ view, username, password, passwordHash });
+    }
 
-      // 4. Create user
-      const guest = await this.prisma.client.user.create({
-        omit: HIDDEN_FIELDS,
-        data: {
-          username,
-          fullname: `${view === GuestView.ANALYTICS ? 'TV Analytics' : 'TV Mode'} - ${site.name}`,
-          email: `${username}@tv.local`,
-          passwordHash,
-          role: UserRole.GUEST,
-          guestView: view,
-          authProvider: 'LOCAL',
-          mustChangePassword: false, // Guests don't change passwords
-        },
-      });
+    // 4. Every requested account with its site, or none.
+    const guests = await this.prisma.client.$transaction(async (tx) => {
+      const written: Omit<User, keyof typeof HIDDEN_FIELDS>[] = [];
+      for (const { view, username, passwordHash } of drafts) {
+        const guest = await tx.user.create({
+          omit: HIDDEN_FIELDS,
+          data: {
+            username,
+            fullname: `${view === GuestView.ANALYTICS ? 'TV Analytics' : 'TV Mode'} - ${site.name}`,
+            email: `${username}@tv.local`,
+            passwordHash,
+            role: UserRole.GUEST,
+            guestView: view,
+            authProvider: 'LOCAL',
+            mustChangePassword: false, // Guests don't change passwords
+          },
+        });
+        await tx.userSiteAssignment.create({
+          data: { userId: guest.id, siteId, isDefault: true },
+        });
+        written.push(guest);
+      }
+      return written;
+    });
 
-      // 5. Assign to site
-      await this.prisma.client.userSiteAssignment.create({
-        data: {
-          userId: guest.id,
-          siteId: siteId,
-          isDefault: true,
-        },
-      });
-
+    const created: (Omit<User, keyof typeof HIDDEN_FIELDS> & {
+      rawPassword: string;
+    })[] = [];
+    for (const [index, guest] of guests.entries()) {
+      const { view, username, password } = drafts[index];
       await this.auditService.log({
         action: AuditAction.USER_CREATED,
         actorId: actor.id,

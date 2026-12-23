@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getProcedureStorageDir } from '../config/app-paths';
@@ -37,15 +38,12 @@ export class ProcedureStorageService {
   }
 
   /**
-   * Builds a safe, deterministic filename enforcing task ID bound logic.
-   * Prevents path traversal by strictly defining format without injection.
+   * A new name for each upload, bound to the task: the file in use is never overwritten.
+   * The fixed format leaves no room for path traversal.
    */
-  private getDeterministicFilename(
-    taskId: number,
-    originalExt: string,
-  ): string {
+  private newFilename(taskId: number, originalExt: string): string {
     const cleanExt = originalExt.replace(/[^a-zA-Z0-9.-]/g, ''); // Basic sanitization
-    return `${taskId}_procedure${cleanExt}`;
+    return `${taskId}_procedure-${randomUUID().slice(0, 8)}${cleanExt}`;
   }
 
   private getFilePath(filename: string): string {
@@ -61,25 +59,20 @@ export class ProcedureStorageService {
   }
 
   /**
-   * Store file deterministically on disk.
-   * Guaranteed to overwrite any existing file with same taskId/ext automatically.
+   * Stores an uploaded file. The caller removes the previous one once the task points
+   * at this one.
    */
   async storeProcedureFile(
     taskId: number,
     fileBuffer: Buffer,
     originalExt: string,
   ): Promise<string> {
-    // Ne pas supprimer tout de suite pour permettre un rollback si la DB échoue.
-    // L'ancien fichier ne sera écrasé direct que si l'extension est la même.
-
-    const filename = this.getDeterministicFilename(taskId, originalExt);
+    const filename = this.newFilename(taskId, originalExt);
     const filePath = this.getFilePath(filename);
 
     try {
       await fs.promises.writeFile(filePath, fileBuffer);
-      this.logger.log(
-        `Stored deterministic procedure file for Task ${taskId}: ${filename}`,
-      );
+      this.logger.log(`Stored procedure file for Task ${taskId}: ${filename}`);
       return `local:${filename}`;
     } catch (error) {
       this.logger.error(
