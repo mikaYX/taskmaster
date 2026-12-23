@@ -106,3 +106,6 @@ installer/payloads/*.exe
 
 # Playwright output
 frontend/test-results/
+
+# Rapports d'audit internes (détails de sécurité), comme AUDIT.md
+docs/audit/
