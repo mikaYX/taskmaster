@@ -98,6 +98,12 @@ export class DashboardService {
       }
     }
 
+    // Only the sites of the caller, administrators of a site included.
+    whereClause.task = {
+      ...whereClause.task,
+      ...this.prisma.buildSiteFilter(),
+    };
+
     const counts = await this.prisma.client.status.groupBy({
       by: ['status'],
       where: whereClause,

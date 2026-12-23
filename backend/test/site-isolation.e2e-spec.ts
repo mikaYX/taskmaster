@@ -347,6 +347,23 @@ describe('Site isolation (E2E)', () => {
     },
   );
 
+  it('counts the occurrences of the day within the sites of the caller', async () => {
+    const day = new Date(new Date().toISOString().slice(0, 10));
+    for (const taskId of [mine, theirs]) {
+      await prisma.client.status.create({
+        data: { taskId, instanceDate: day, status: 'FAILED' },
+      });
+    }
+
+    const failed = async (who: string) => {
+      const res = await as(who, http().get('/api/dashboard/stats')).expect(200);
+      return res.body.failed as number;
+    };
+    expect(await failed('managerA')).toBe(1);
+    expect(await failed('managerAB')).toBe(2);
+    expect(await failed('managerNone')).toBe(0);
+  });
+
   it.each(['managerNone', 'workerNone'])(
     '%s has no site and sees no task at all',
     async (who) => {

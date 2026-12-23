@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Docker without Internet access:** the image contains the migration engine. It was downloaded at the first start of each container.
 - **Sites:** tasks, statuses, schedules and delegations of another site are out of reach whatever the route, and members are added only from the sites of the manager.
 - **Webhook called with an API key:** completing or deleting a task works. It failed because a key is not a user.
+- **Counters of the day** (`GET /dashboard/stats`) cover the sites of the caller only.
 - **Analytics** opened without any site no longer fails.
 - **Task put back in service, restored or rescheduled:** the days before are no longer marked as missed. Neither are those before the creation of a task that starts in the past. This adds a nullable column to the database.
 - **Yearly tasks over several months** stay on the board until their deadline and are marked as missed after it. A period from November to January ends in January.
