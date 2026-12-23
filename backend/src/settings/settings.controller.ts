@@ -237,7 +237,12 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN')
   @RequirePermission(Permission.SETTINGS_WRITE)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    // Cut off while it arrives: the pipe below only sees a file already in memory.
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
   uploadLogo(
     @UploadedFile(
       new FileValidationPipe({
@@ -266,7 +271,12 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN')
   @RequirePermission(Permission.SETTINGS_WRITE)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    // Cut off while it arrives: the pipe below only sees a file already in memory.
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
   uploadLogoDark(
     @UploadedFile(
       new FileValidationPipe({
@@ -290,7 +300,12 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN')
   @RequirePermission(Permission.SETTINGS_WRITE)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    // Cut off while it arrives: the pipe below only sees a file already in memory.
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
   uploadFavicon(
     @UploadedFile(
       new FileValidationPipe({
@@ -319,7 +334,12 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN')
   @RequirePermission(Permission.SETTINGS_WRITE)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    // Cut off while it arrives: the pipe below only sees a file already in memory.
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    }),
+  )
   uploadWallpaper(
     @UploadedFile(
       new FileValidationPipe({

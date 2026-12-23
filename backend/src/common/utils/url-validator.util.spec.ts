@@ -51,6 +51,27 @@ describe('UrlValidator', () => {
     });
   });
 
+  describe('isPrivateIp, the other reserved ranges', () => {
+    it.each([
+      '0.1.2.3',
+      '100.100.100.200', // shared address space, used by a cloud metadata service
+      'fd12:3456::1',
+      'fcff::1',
+      'febf::1',
+      '::ffff:10.0.0.1',
+      '::ffff:127.0.0.1',
+    ])('refuses %s', (address) => {
+      expect(isPrivateIp(address)).toBe(true);
+    });
+
+    it.each(['100.128.0.1', '172.32.0.1', '2606:4700::1111', '::ffff:8.8.8.8'])(
+      'allows %s',
+      (address) => {
+        expect(isPrivateIp(address)).toBe(false);
+      },
+    );
+  });
+
   describe('validateUrl', () => {
     it('should reject invalid URL strings', async () => {
       await expect(validateUrl('not-a-url')).rejects.toThrow(
@@ -183,6 +204,70 @@ describe('UrlValidator', () => {
       await expect(
         safeFetch('https://google.com', undefined, { timeoutMs: 100 }),
       ).rejects.toThrow('Request timeout after 100ms');
+    });
+
+    const answer = (status: number, location?: string) => ({
+      status,
+      ok: status < 300,
+      headers: { get: () => location ?? null },
+    });
+
+    it('checks the address a redirect leads to', async () => {
+      (fetch as unknown as jest.Mock).mockResolvedValueOnce(
+        answer(302, 'https://169.254.169.254/latest/meta-data/'),
+      );
+
+      await expect(safeFetch('https://google.com')).rejects.toThrow(
+        /private or reserved IP/,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect((fetch as unknown as jest.Mock).mock.calls[0][1]).toMatchObject({
+        redirect: 'manual',
+      });
+    });
+
+    it('follows a redirect the way fetch does', async () => {
+      (fetch as unknown as jest.Mock)
+        .mockResolvedValueOnce(answer(302, '/moved'))
+        .mockResolvedValueOnce(answer(200));
+
+      const res = await safeFetch('https://google.com/old', {
+        method: 'POST',
+        body: '{}',
+        headers: { Authorization: 'token', 'Content-Type': 'application/json' },
+      });
+
+      expect(res.status).toBe(200);
+      const [url, init] = (fetch as unknown as jest.Mock).mock.calls[1];
+      expect(url).toBe('https://google.com/moved');
+      expect(init.method).toBe('GET');
+      expect(init.body).toBeUndefined();
+      expect(init.headers).toEqual({ Authorization: 'token' });
+    });
+
+    it('does not take credentials to another host, and keeps the body of a 307', async () => {
+      (fetch as unknown as jest.Mock)
+        .mockResolvedValueOnce(answer(307, 'https://elsewhere.example/hook'))
+        .mockResolvedValueOnce(answer(200));
+
+      await safeFetch('https://google.com/hook', {
+        method: 'POST',
+        body: '{}',
+        headers: { authorization: 'token', Accept: 'application/json' },
+      });
+
+      const [, init] = (fetch as unknown as jest.Mock).mock.calls[1];
+      expect(init).toMatchObject({ method: 'POST', body: '{}' });
+      expect(init.headers).toEqual({ Accept: 'application/json' });
+    });
+
+    it('gives up after five redirects', async () => {
+      (fetch as unknown as jest.Mock).mockResolvedValue(answer(302, '/again'));
+
+      await expect(safeFetch('https://google.com')).rejects.toThrow(
+        'Too many redirects',
+      );
+      expect(fetch).toHaveBeenCalledTimes(6);
     });
 
     it('should reject SSRF attempt before calling fetch', async () => {

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
 import { PrismaService } from '../prisma';
@@ -156,6 +157,23 @@ export class AuthService {
     throw new UnauthorizedException('Invalid credentials');
   }
 
+  private decoyHash?: Promise<string>;
+
+  /**
+   * Refuses where there is no password to check, after the same work as for a wrong one:
+   * the time of the answer must not tell whether a name is a local account.
+   */
+  private async refuseUnchecked(
+    identity: string,
+    password: string,
+    ip: string,
+    motif: string,
+  ): Promise<never> {
+    this.decoyHash ??= bcrypt.hash(randomUUID(), BCRYPT_ROUNDS);
+    await bcrypt.compare(password, await this.decoyHash);
+    return this.recordFailedLogin(identity, ip, motif);
+  }
+
   private async recordSuccessfulLogin(
     identity: string,
     ip: string,
@@ -282,15 +300,30 @@ export class AuthService {
     } else {
       // 2. Fallback to Local Auth (or if LDAP disabled)
       if (!user) {
-        return this.recordFailedLogin(normalizedUsername, ip, 'USER_NOT_FOUND');
+        return this.refuseUnchecked(
+          normalizedUsername,
+          password,
+          ip,
+          'USER_NOT_FOUND',
+        );
       }
 
       if (user.authProvider !== 'LOCAL') {
-        return this.recordFailedLogin(normalizedUsername, ip, 'WRONG_PROVIDER');
+        return this.refuseUnchecked(
+          normalizedUsername,
+          password,
+          ip,
+          'WRONG_PROVIDER',
+        );
       }
 
       if (!user.passwordHash) {
-        return this.recordFailedLogin(normalizedUsername, ip, 'NO_PASSWORD');
+        return this.refuseUnchecked(
+          normalizedUsername,
+          password,
+          ip,
+          'NO_PASSWORD',
+        );
       }
 
       const isPasswordValid = await bcrypt.compare(password, user.passwordHash);

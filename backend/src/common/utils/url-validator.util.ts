@@ -23,43 +23,30 @@ const DEFAULT_OPTIONS: UrlValidationOptions = {
   timeoutMs: 5000,
 };
 
+/** Everything that is not a public address. */
+const RESERVED = new net.BlockList();
+for (const [address, prefix] of [
+  ['0.0.0.0', 8], // unspecified
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10], // shared address space, not reachable from the Internet
+  ['127.0.0.0', 8], // loopback
+  ['169.254.0.0', 16], // link-local, cloud metadata
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+] as const) {
+  RESERVED.addSubnet(address, prefix, 'ipv4');
+}
+RESERVED.addAddress('::', 'ipv6');
+RESERVED.addAddress('::1', 'ipv6');
+RESERVED.addSubnet('fc00::', 7, 'ipv6'); // unique local
+RESERVED.addSubnet('fe80::', 10, 'ipv6'); // link-local
+
 /**
- * Validates if an IP address is considered private or reserved.
- * Covers IPv4 and IPv6 loopback, site-local, link-local, and specific AWS/Cloud metadata IPs.
+ * True for a private or reserved IP address, in IPv4, IPv6 or IPv4 written as IPv6.
  */
 export function isPrivateIp(ip: string): boolean {
-  // IPv4 ranges
-  if (
-    ip.startsWith('127.') || // Loopback (127.0.0.0/8)
-    ip.startsWith('10.') || // Private (10.0.0.0/8)
-    ip.startsWith('192.168.') || // Private (192.168.0.0/16)
-    ip.startsWith('169.254.') || // Link-local (AWS Metadata) (169.254.0.0/16)
-    ip === '0.0.0.0' // Unspecified
-  ) {
-    return true;
-  }
-
-  // IPv4 Private 172.16.0.0/12
-  if (ip.startsWith('172.')) {
-    const secondOctet = parseInt(ip.split('.')[1], 10);
-    if (secondOctet >= 16 && secondOctet <= 31) {
-      return true;
-    }
-  }
-
-  // IPv6
-  if (
-    ip === '::1' || // Loopback
-    ip === '::' || // Unspecified
-    ip.toLowerCase().startsWith('fc00:') || // Unique local
-    ip.toLowerCase().startsWith('fd00:') || // Unique local
-    ip.toLowerCase().startsWith('fe80:') // Link-local
-  ) {
-    return true;
-  }
-
-  // Known metadata hostnames bypassing IP check (if DNS resolves locally to cache)
-  return false;
+  const family = net.isIP(ip);
+  return family !== 0 && RESERVED.check(ip, family === 6 ? 'ipv6' : 'ipv4');
 }
 
 /**
@@ -135,21 +122,8 @@ export async function validateUrl(
   return { parsedUrl, ipAddress: address };
 }
 
-/**
- * A safe fetch wrapper that validates the URL against SSRF before execution,
- * and enforces a request timeout.
- */
-export async function safeFetch(
-  url: string,
-  init?: RequestInit,
-  options?: UrlValidationOptions,
-): Promise<Response> {
-  const opts = { ...DEFAULT_OPTIONS, ...options };
-
-  // 1. Validate the URL (DNS lookup & private IP check)
-  const { parsedUrl, ipAddress } = await validateUrl(url, opts);
-
-  // 2. Create custom agent bounding the hostname to the pre-checked IP
+/** An agent that connects to the address that was checked, whatever DNS says next. */
+function pinnedAgent(url: URL, ipAddress: string): http.Agent {
   const agentOpts = {
     lookup: (_hostname: string, lookupOptions: any, callback?: any) => {
       const lookupCallback =
@@ -171,25 +145,85 @@ export async function safeFetch(
       lookupCallback(null, ipAddress, family);
     },
   };
-  const agent =
-    parsedUrl.protocol === 'https:'
-      ? new https.Agent(agentOpts)
-      : new http.Agent(agentOpts);
+  return url.protocol === 'https:'
+    ? new https.Agent(agentOpts)
+    : new http.Agent(agentOpts);
+}
 
-  // 3. Setup Timeout Controller
+const REDIRECTS = [301, 302, 303, 307, 308];
+const MAX_REDIRECTS = 5;
+
+/** The request sent to where a redirect leads, with the rules fetch itself applies. */
+function redirected(
+  init: RequestInit,
+  status: number,
+  otherOrigin: boolean,
+): RequestInit {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const becomesGet =
+    status === 303
+      ? method !== 'HEAD'
+      : (status === 301 || status === 302) && method === 'POST';
+  const dropped = [
+    ...(becomesGet ? ['content-type', 'content-length'] : []),
+    ...(otherOrigin ? ['authorization', 'cookie'] : []),
+  ];
+  const headers = Object.fromEntries(
+    Object.entries((init.headers ?? {}) as Record<string, string>).filter(
+      ([name]) => !dropped.includes(name.toLowerCase()),
+    ),
+  );
+  return {
+    ...init,
+    headers,
+    ...(becomesGet ? { method: 'GET', body: undefined } : {}),
+  };
+}
+
+/**
+ * A safe fetch wrapper that validates the URL against SSRF before execution, again for
+ * every redirect, and enforces a request timeout.
+ */
+export async function safeFetch(
+  url: string,
+  init?: RequestInit,
+  options?: UrlValidationOptions,
+): Promise<Response> {
+  const opts = { ...DEFAULT_OPTIONS, ...options };
+
+  let target = url;
+  let sent: RequestInit = { ...init };
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs);
+  let timeoutId: NodeJS.Timeout | undefined;
 
   try {
-    // 4. Force using Node-fetch with the custom pinned agent
-    const fetchOptions: RequestInit = {
-      ...init,
-      agent,
-      signal: controller.signal as any,
-    };
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      // 1. Validate the URL (DNS lookup & private IP check)
+      const { parsedUrl, ipAddress } = await validateUrl(target, opts);
+      timeoutId ??= setTimeout(() => controller.abort(), opts.timeoutMs);
 
-    const response = await fetch(url, fetchOptions);
-    return response;
+      // 2. Node-fetch with the custom pinned agent; redirects come back to us
+      const response = await fetch(target, {
+        ...sent,
+        agent: pinnedAgent(parsedUrl, ipAddress),
+        redirect: 'manual',
+        signal: controller.signal as any,
+      });
+
+      const location = REDIRECTS.includes(response.status)
+        ? response.headers.get('location')
+        : null;
+      if (!location) return response;
+
+      const next = new URL(location, parsedUrl);
+      sent = redirected(
+        sent,
+        response.status,
+        next.origin !== parsedUrl.origin,
+      );
+      target = next.toString();
+    }
+    throw new Error('Too many redirects');
   } catch (error: any) {
     if (error.name === 'AbortError') {
       throw new Error(`Request timeout after ${opts.timeoutMs}ms`);

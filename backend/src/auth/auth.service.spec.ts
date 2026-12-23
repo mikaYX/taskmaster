@@ -388,6 +388,24 @@ describe('AuthService', () => {
       });
     });
 
+    it('takes the same work to refuse an unknown name', async () => {
+      (bcrypt.compare as jest.Mock).mockClear();
+      prismaClient.user.findFirst.mockResolvedValue(null);
+      await expect(attempt('wrong', 'nobody')).rejects.toThrow(
+        'Invalid credentials',
+      );
+      prismaClient.user.findFirst.mockResolvedValue({
+        ...account,
+        authProvider: 'AZURE_AD',
+        passwordHash: null,
+      });
+      await expect(attempt('wrong', 'sso')).rejects.toThrow(
+        'Invalid credentials',
+      );
+      // One password check each, as for a wrong password.
+      expect(bcrypt.compare).toHaveBeenCalledTimes(2);
+    });
+
     it('locks the account after five failures, even with the right password', async () => {
       for (let i = 0; i < 5; i++)
         await expect(attempt('wrong')).rejects.toThrow('Invalid credentials');
