@@ -217,6 +217,15 @@ describe('SamlService', () => {
     });
   });
 
+  it('leaves the NameID format to the identity provider', async () => {
+    settingsService.getRawValue.mockResolvedValue('configured');
+
+    await expect(service.getSamlConfig()).resolves.toHaveProperty(
+      'identifierFormat',
+      null,
+    );
+  });
+
   describe('normalizeProfile: identifier of the person', () => {
     const claims = {
       issuer: 'https://idp.example',

@@ -15,6 +15,7 @@ export const mockState = {
   googleClaims: { ...googleFixture },
   azureClaims: { ...azureFixture },
   samlProfile: {
+    issuer: 'https://idp.example.com',
     email: 'test.user@saml.com',
     displayname: 'Test SAML User',
     nameID: 'test.user@saml.com',

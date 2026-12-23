@@ -17,11 +17,16 @@ function table(...rows: Partial<Row>[]) {
     email: null,
     ...row,
   })) as Row[];
-  const matching = (where: Record<string, unknown>) =>
-    users.find((u) => Object.entries(where).every(([k, v]) => u[k] === v)) ??
-    null;
+  const is = (value: unknown, wanted: unknown) =>
+    wanted && typeof wanted === 'object' && 'equals' in wanted
+      ? String(value).toLowerCase() === String(wanted.equals).toLowerCase()
+      : value === wanted;
+  const all = (where: Record<string, unknown>) =>
+    users.filter((u) => Object.entries(where).every(([k, v]) => is(u[k], v)));
+  const matching = (where: Record<string, unknown>) => all(where)[0] ?? null;
   return {
     users,
+    findMany: jest.fn(async ({ where }) => all(where)),
     findFirst: jest.fn(async ({ where }) => matching(where)),
     findUnique: jest.fn(async ({ where }) => matching(where)),
     create: jest.fn(async ({ data }) => {
@@ -124,6 +129,47 @@ describe('resolveExternalAccount', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
+  it('finds an unlinked account by its address when the person was renamed', async () => {
+    const db = table({ username: 'john', email: 'johnny@a.example' });
+
+    const account = await signIn(
+      db,
+      person({ username: 'johnny', email: 'johnny@a.example' }),
+    );
+
+    expect(account.id).toBe(1);
+    expect(db.users).toHaveLength(1);
+  });
+
+  it('finds the unlinked account of the second person with a short name', async () => {
+    const db = table(linked(), {
+      username: 'john@b.example',
+      email: 'john@b.example',
+    });
+
+    const account = await signIn(
+      db,
+      person({ email: 'john@b.example', providerUserId: 'sub-two' }),
+    );
+
+    expect(account.id).toBe(2);
+    expect(db.users).toHaveLength(2);
+    expect(db.users[1].externalId).toBe(
+      externalIdOf('https://idp.example', 'sub-two'),
+    );
+  });
+
+  it('does not choose between two unlinked accounts with one address', async () => {
+    const db = table(
+      { username: 'john', email: 'john@a.example' },
+      { username: 'jdoe', email: 'John@a.example' },
+    );
+
+    await expect(signIn(db, person())).rejects.toThrow(UnauthorizedException);
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the address differs', person({ email: 'john@b.example' })],
     ['anyone can claim the address', person({ emailProvesOwnership: false })],
@@ -157,6 +203,11 @@ describe('resolveExternalAccount', () => {
       'an identity without identifier',
       linked(),
       person({ providerUserId: '' }),
+    ],
+    [
+      'an identity without issuer',
+      { username: 'someone-else' },
+      person({ issuer: '' }),
     ],
   ])('refuses %s', async (_name, row, identity) => {
     const db = table(row);

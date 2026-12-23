@@ -67,6 +67,9 @@ export class SamlService {
       wantAssertionsSigned: true,
       wantAuthnResponseSigned: true,
       signatureAlgorithm: 'sha256',
+      // No format asked for: the provider sends its own, a persistent one preferably.
+      // The library's default asks for the e-mail address, which changes.
+      identifierFormat: null,
     };
   }
 

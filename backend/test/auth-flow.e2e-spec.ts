@@ -416,6 +416,7 @@ describe('Auth Flow Non-Regression (E2E)', () => {
   describe('SAML Flow', () => {
     beforeEach(async () => {
       mockState.samlProfile = {
+        issuer: 'https://idp.example.com',
         email: 'saml.user@saml.com',
         displayname: 'SAML User',
         nameID: 'saml.user@saml.com',

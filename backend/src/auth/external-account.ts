@@ -28,8 +28,7 @@ export const externalIdOf = (issuer: string, providerUserId: string): string =>
  *
  * The account is recognised by the identifier the provider gives the person, not
  * by the user name: two people with the same name before the `@` get two accounts,
- * and a rename keeps the same one. An account created before identifiers were
- * recorded is linked at its next sign-in, if the e-mail address matches.
+ * and a rename keeps the same one.
  */
 export async function resolveExternalAccount(
   users: PrismaService['client']['user'],
@@ -51,7 +50,7 @@ export async function resolveExternalAccount(
     );
   };
 
-  if (!identity.providerUserId) {
+  if (!identity.issuer || !identity.providerUserId) {
     throw refuse('the provider sent no identifier');
   }
   const externalId = externalIdOf(identity.issuer, identity.providerUserId);
@@ -89,38 +88,52 @@ export async function resolveExternalAccount(
     return users.update({ where: { id: linked.id }, data: profile, select });
   }
 
-  const named = await users.findUnique({
-    where: { username },
-    select: {
-      ...select,
-      authProvider: true,
-      email: true,
-      externalId: true,
-      deletedAt: true,
-    },
-  });
-  if (!named) return create(username);
-  if (named.authProvider !== provider) {
-    throw refuse('the name belongs to an account of another kind');
-  }
-  const sameEmail = named.email?.trim().toLowerCase() === email;
-
-  if (!named.externalId) {
-    if (named.deletedAt) throw refuse('the account is deleted');
-    if (!sameEmail || identity.emailProvesOwnership === false) {
+  // An account without identifier (made by an earlier version, or unlinked by an
+  // administrator) is claimed through its e-mail address, whatever its name.
+  const unlinked = (
+    await users.findMany({
+      where: {
+        authProvider: provider,
+        externalId: null,
+        email: { equals: email, mode: 'insensitive' },
+      },
+      select: { ...select, email: true, deletedAt: true },
+    })
+  ).filter((account) => account.email?.toLowerCase() === email);
+  if (unlinked.length > 0) {
+    if (identity.emailProvesOwnership === false) {
+      throw refuse('the e-mail address does not show who this is');
+    }
+    const live = unlinked.filter((account) => !account.deletedAt);
+    if (live.length === 0) throw refuse('the account is deleted');
+    if (live.length > 1) {
       throw refuse(
-        'the account has no identifier yet, and the e-mail address does not show it is the same person',
+        'several accounts without identifier have this e-mail address',
       );
     }
     return users.update({
-      where: { id: named.id },
+      where: { id: live[0].id },
       data: { ...profile, externalId },
       select,
     });
   }
 
+  const named = await users.findUnique({
+    where: { username },
+    select: { ...select, authProvider: true, email: true, externalId: true },
+  });
+  if (!named) return create(username);
+  if (named.authProvider !== provider) {
+    throw refuse('the name belongs to an account of another kind');
+  }
+  if (!named.externalId) {
+    throw refuse(
+      'the account has no identifier yet, and its e-mail address is another one',
+    );
+  }
+
   // The name belongs to another identity.
-  if (sameEmail) {
+  if (named.email?.trim().toLowerCase() === email) {
     throw refuse('another identifier is recorded for this e-mail address');
   }
   if (
