@@ -121,7 +121,6 @@ export const useIsAdmin = () =>
     useAuthStore((state) => state.role === 'SUPER_ADMIN' || state.role === 'ADMIN');
 export const useIsAuthenticated = () => useAuthStore((state) => state.isAuthenticated);
 export const useAuthLoading = () => useAuthStore((state) => state.isLoading);
-export const useIsGuest = () => useAuthStore((state) => state.role === 'GUEST');
 export const useIsReadOnly = () => useAuthStore((state) => state.role === 'GUEST');
 export const useCanUpdateTask = () =>
     useAuthStore((state) =>
