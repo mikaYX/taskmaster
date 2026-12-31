@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-31
+
+First stable release of the 1.2.4 line: it gathers everything from 1.2.4-beta.1 to 1.2.4-beta.3 below. There is no new database migration compared with 1.2.4-beta.3.
+
+### Security
+
+- **Dependencies:** `npm audit` now reports no vulnerability. `glob`, `minimatch` and `js-yaml` are moved to their fixed versions through `overrides`. They only concern the build and test tools and the backup archive code, and no application behaviour changes.
+
 ## [1.2.4-beta.3] - 2026-12-23
 
 **Database migration:** the migrations are folded into one file, `20261223193001_baseline`. Compared with 1.2.4-beta.2 it adds `tasks.planned_since` and `api_keys.site_ids` and removes four indexes that repeated other ones. Run `prisma migrate deploy` **before** starting the new version: the Docker image, the Windows installer and `update.bat` already do. Existing data is kept.
